@@ -1,0 +1,97 @@
+const vndNoSymbolFormatter = new Intl.NumberFormat('vi-VN', {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
+});
+
+const qtyFormatterCache = new Map<number, Intl.NumberFormat>();
+
+function getQtyFormatter(maxDecimals: number): Intl.NumberFormat {
+  let formatter = qtyFormatterCache.get(maxDecimals);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat('vi-VN', {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: maxDecimals,
+    });
+    qtyFormatterCache.set(maxDecimals, formatter);
+  }
+  return formatter;
+}
+
+export function toNumeric(value: number | string | null | undefined): number | null {
+  if (value === null || value === undefined || value === '') {
+    return null;
+  }
+  const num = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(num) ? num : null;
+}
+
+export interface FormatVndOptions {
+  showSymbol?: boolean;
+  emptyText?: string;
+}
+
+/**
+ * Định dạng tiền tệ VNĐ theo chuẩn Việt Nam (dấu chấm phân cách hàng nghìn, không có .00 thừa).
+ * Ví dụ: 1250000 -> "1.250.000 ₫" hoặc "1.250.000"
+ */
+export function formatVnd(
+  value: number | string | null | undefined,
+  options: FormatVndOptions = {},
+): string {
+  const { showSymbol = true, emptyText = '—' } = options;
+  const num = toNumeric(value);
+  if (num === null) {
+    return emptyText;
+  }
+
+  const rounded = Math.round(num);
+  const normalized = Object.is(rounded, -0) ? 0 : rounded;
+  const formatted = vndNoSymbolFormatter.format(normalized);
+  return showSymbol ? `${formatted} ₫` : formatted;
+}
+
+/**
+ * Định dạng số lượng theo locale vi-VN (tối đa 4 chữ số thập phân, bỏ số 0 thừa).
+ */
+export function formatQty(
+  value: number | string | null | undefined,
+  maxDecimals = 4,
+  emptyText = '—',
+): string {
+  const num = toNumeric(value);
+  if (num === null) {
+    return emptyText;
+  }
+
+  return getQtyFormatter(maxDecimals).format(num);
+}
+
+export function formatDateTime(value: string | Date | null | undefined): string {
+  if (!value) {
+    return '—';
+  }
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return '—';
+  }
+  return new Intl.DateTimeFormat('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date);
+}
+
+export function extractHostLabel(serverUrl: string | null | undefined): string {
+  if (!serverUrl) {
+    return 'localhost:5000';
+  }
+  try {
+    const url = new URL(serverUrl);
+    return url.host;
+  } catch {
+    return serverUrl.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  }
+}

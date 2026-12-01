@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest';
+import { extractHostLabel, formatQty, formatVnd } from './formatters';
+
+describe('Vietnamese currency & quantity formatters', () => {
+  it('formats VND with dot thousand separators and no .00 suffix', () => {
+    expect(formatVnd(1250000)).toBe('1.250.000 ₫');
+    expect(formatVnd(1250000, { showSymbol: false })).toBe('1.250.000');
+    expect(formatVnd('0.00')).toBe('0 ₫');
+    expect(formatVnd(-500000)).toBe('-500.000 ₫');
+    expect(formatVnd(null)).toBe('—');
+  });
+
+  it('formats quantities cleanly without trailing zeroes', () => {
+    expect(formatQty(10)).toBe('10');
+    expect(formatQty(1250.5)).toBe('1.250,5');
+    expect(formatQty('2.3450')).toBe('2,345');
+    expect(formatQty(undefined)).toBe('—');
+  });
+
+  it('extracts host:port label from LAN server URLs', () => {
+    expect(extractHostLabel('http://192.168.1.100:5000')).toBe('192.168.1.100:5000');
+    expect(extractHostLabel('http://localhost:5000/')).toBe('localhost:5000');
+  });
+});

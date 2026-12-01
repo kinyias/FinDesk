@@ -1,0 +1,232 @@
+import { useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { Alert, Button, Form, Input, Modal, Tag } from 'antd';
+import {
+  CheckCircleOutlined,
+  DesktopOutlined,
+  LockOutlined,
+  UserOutlined,
+} from '@ant-design/icons';
+import { apiEndpoints } from '../../api/endpoints';
+import { getApiErrorMessage } from '../../api/httpClient';
+import { desktopBridge } from '../../bridge/desktopBridge';
+import { useAppConfigStore } from '../../stores/useAppConfigStore';
+import { useAuthStore } from '../../stores/useAuthStore';
+import { extractHostLabel } from '../../utils/formatters';
+
+export function LoginPage() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const setAuth = useAuthStore((s) => s.setAuth);
+
+  const serverUrl = useAppConfigStore((s) => s.serverUrl);
+  const mode = useAppConfigStore((s) => s.mode);
+  const machineName = useAppConfigStore((s) => s.machineName);
+  const isDesktopShell = useAppConfigStore((s) => s.isDesktopShell);
+  const setServerUrl = useAppConfigStore((s) => s.setServerUrl);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const [lanModalOpen, setLanModalOpen] = useState(false);
+  const [draftServerUrl, setDraftServerUrl] = useState(serverUrl);
+  const [testingLan, setTestingLan] = useState(false);
+  const [lanTestFeedback, setLanTestFeedback] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+
+  const fromPath = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname || '/';
+
+  const onFinish = async (values: { username: string; password: string }) => {
+    setSubmitting(true);
+    setErrorMsg(null);
+    try {
+      const auth = await apiEndpoints.login(values);
+      setAuth(auth);
+      navigate(fromPath === '/login' ? '/' : fromPath, { replace: true });
+    } catch (error) {
+      setErrorMsg(getApiErrorMessage(error, 'Đăng nhập thất bại.'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleOpenLanModal = async () => {
+    if (isDesktopShell) {
+      await desktopBridge.openLanConfig();
+      await useAppConfigStore.getState().hydrate();
+      return;
+    }
+    setDraftServerUrl(serverUrl);
+    setLanTestFeedback(null);
+    setLanModalOpen(true);
+  };
+
+  const handleTestLan = async () => {
+    setTestingLan(true);
+    const res = await desktopBridge.testServerConnection(draftServerUrl);
+    setLanTestFeedback({ ok: res.isHealthy, text: res.message });
+    setTestingLan(false);
+  };
+
+  const handleSaveLan = async () => {
+    await setServerUrl(draftServerUrl);
+    setLanModalOpen(false);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F4F6F8] flex items-center justify-center p-4">
+      <div className="w-full max-w-[880px] bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden grid grid-cols-1 md:grid-cols-12">
+        {/* Cột thông tin FinDesk bên trái */}
+        <div className="md:col-span-5 bg-[#0070F4] text-white p-7 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center gap-2.5 mb-6">
+              <div className="w-9 h-9 rounded-md bg-white text-[#0070F4] font-bold text-base flex items-center justify-center">
+                FD
+              </div>
+              <div>
+                <div className="font-bold text-lg leading-tight">FinDesk</div>
+                <div className="text-xs text-blue-100">Kế toán & Bán hàng Nội địa</div>
+              </div>
+            </div>
+
+            <h1 className="text-xl font-semibold text-white leading-snug m-0 mb-3">
+              Vận hành đa máy trạm trên mạng LAN nội bộ
+            </h1>
+            <p className="text-xs text-blue-100 leading-relaxed m-0">
+              Tính giá vốn bình quân gia quyền di động, kiểm soát công nợ theo sổ cái và in tách biệt
+              Phiếu giao hàng (ẩn giá) cùng Phiếu tính tiền trên cùng một hóa đơn.
+            </p>
+          </div>
+
+          <div className="mt-8 pt-4 border-t border-white/20 space-y-1.5 text-xs">
+            <div className="flex items-center justify-between text-blue-100">
+              <span>Máy trạm:</span>
+              <span className="font-medium text-white">{machineName}</span>
+            </div>
+            <div className="flex items-center justify-between text-blue-100">
+              <span>Chế độ:</span>
+              <Tag color="blue" className="m-0 border-0 bg-white/20 text-white">
+                {mode === 'Server' ? 'Máy chủ' : 'Máy trạm LAN'}
+              </Tag>
+            </div>
+            <div className="flex items-center justify-between text-blue-100">
+              <span>Máy chủ API:</span>
+              <span className="font-medium text-white">{extractHostLabel(serverUrl)}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Form đăng nhập bên phải */}
+        <div className="md:col-span-7 p-7 sm:p-9 flex flex-col justify-center">
+          <div className="mb-6">
+            <h2 className="text-xl font-semibold text-slate-900 m-0">Đăng nhập hệ thống</h2>
+            <p className="text-xs text-slate-500 mt-1 mb-0">
+              Sử dụng tài khoản nội bộ được cấp để làm việc trên máy chủ FinDesk.
+            </p>
+          </div>
+
+          {errorMsg && (
+            <Alert
+              type="error"
+              showIcon
+              message={errorMsg}
+              className="mb-4"
+            />
+          )}
+
+          <Form layout="vertical" onFinish={onFinish} size="large" requiredMark={false}>
+            <Form.Item
+              name="username"
+              label={<span className="text-xs font-medium text-slate-700">Tên đăng nhập</span>}
+              rules={[{ required: true, message: 'Vui lòng nhập tên đăng nhập' }]}
+            >
+              <Input
+                prefix={<UserOutlined className="text-slate-400" />}
+                placeholder="VD: admin"
+                autoComplete="username"
+                autoFocus
+              />
+            </Form.Item>
+
+            <Form.Item
+              name="password"
+              label={<span className="text-xs font-medium text-slate-700">Mật khẩu</span>}
+              rules={[{ required: true, message: 'Vui lòng nhập mật khẩu' }]}
+            >
+              <Input.Password
+                prefix={<LockOutlined className="text-slate-400" />}
+                placeholder="Nhập mật khẩu"
+                autoComplete="current-password"
+              />
+            </Form.Item>
+
+            <Button
+              type="primary"
+              htmlType="submit"
+              block
+              loading={submitting}
+              className="font-semibold mt-2"
+            >
+              Đăng nhập
+            </Button>
+          </Form>
+
+          <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
+            <span className="text-xs text-slate-500">
+              Kết nối tới <strong className="text-slate-700">{extractHostLabel(serverUrl)}</strong>
+            </span>
+            <Button
+              type="link"
+              size="small"
+              icon={<DesktopOutlined />}
+              onClick={() => void handleOpenLanModal()}
+              className="px-0 text-xs"
+            >
+              Cấu hình IP Máy chủ LAN
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      <Modal
+        title="Cấu hình Địa chỉ Máy chủ LAN"
+        open={lanModalOpen}
+        onCancel={() => setLanModalOpen(false)}
+        footer={[
+          <Button key="test" loading={testingLan} onClick={() => void handleTestLan()}>
+            Kiểm tra kết nối
+          </Button>,
+          <Button key="cancel" onClick={() => setLanModalOpen(false)}>
+            Đóng
+          </Button>,
+          <Button key="save" type="primary" onClick={() => void handleSaveLan()}>
+            Lưu địa chỉ
+          </Button>,
+        ]}
+      >
+        <div className="space-y-3 py-2">
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              URL Máy chủ FinDesk API
+            </label>
+            <Input
+              value={draftServerUrl}
+              onChange={(e) => setDraftServerUrl(e.target.value)}
+              placeholder="http://192.168.1.100:5000"
+            />
+          </div>
+          {lanTestFeedback && (
+            <Alert
+              type={lanTestFeedback.ok ? 'success' : 'error'}
+              icon={lanTestFeedback.ok ? <CheckCircleOutlined /> : undefined}
+              showIcon
+              message={lanTestFeedback.text}
+            />
+          )}
+        </div>
+      </Modal>
+    </div>
+  );
+}
