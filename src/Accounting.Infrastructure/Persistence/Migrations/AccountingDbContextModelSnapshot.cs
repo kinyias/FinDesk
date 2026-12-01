@@ -321,6 +321,8 @@ namespace Accounting.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("VoucherDate", "VoucherType");
 
+                    b.HasIndex("Status", "Category", "VoucherDate");
+
                     b.ToTable("CashVouchers", (string)null);
                 });
 
@@ -714,6 +716,8 @@ namespace Accounting.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CustomerId", "InvoiceDate");
 
+                    b.HasIndex("Status", "InvoiceDate");
+
                     b.ToTable("SalesInvoices", (string)null);
                 });
 
@@ -839,6 +843,8 @@ namespace Accounting.Infrastructure.Persistence.Migrations
                     b.HasIndex("SalesInvoiceId");
 
                     b.HasIndex("CustomerId", "ReturnDate");
+
+                    b.HasIndex("Status", "ReturnDate");
 
                     b.ToTable("SalesReturns", (string)null);
                 });

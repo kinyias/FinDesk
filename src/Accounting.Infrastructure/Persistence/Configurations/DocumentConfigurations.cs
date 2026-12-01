@@ -98,6 +98,7 @@ public sealed class SalesInvoiceConfiguration : IEntityTypeConfiguration<SalesIn
         builder.HasIndex(x => x.Code).IsUnique();
         builder.HasIndex(x => new { x.CustomerId, x.InvoiceDate });
         builder.HasIndex(x => x.InvoiceDate);
+        builder.HasIndex(x => new { x.Status, x.InvoiceDate });
     }
 }
 
@@ -156,6 +157,7 @@ public sealed class CashVoucherConfiguration : IEntityTypeConfiguration<CashVouc
 
         builder.HasIndex(x => x.Code).IsUnique();
         builder.HasIndex(x => new { x.VoucherDate, x.VoucherType });
+        builder.HasIndex(x => new { x.Status, x.Category, x.VoucherDate });
         builder.HasIndex(x => x.PartnerId);
     }
 }
@@ -272,6 +274,7 @@ public sealed class SalesReturnConfiguration : IEntityTypeConfiguration<SalesRet
         builder.HasIndex(x => x.Code).IsUnique();
         builder.HasIndex(x => new { x.CustomerId, x.ReturnDate });
         builder.HasIndex(x => x.SalesInvoiceId);
+        builder.HasIndex(x => new { x.Status, x.ReturnDate });
     }
 }
 
