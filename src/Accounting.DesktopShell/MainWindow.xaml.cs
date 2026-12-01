@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Shell;
 using Accounting.DesktopShell.Bridge;
 using Accounting.DesktopShell.Models;
 using Accounting.DesktopShell.Services;
@@ -34,8 +35,35 @@ public partial class MainWindow : Window, IDisposable
             SelectBackupFolder);
 
         Loaded += OnWindowLoaded;
+        StateChanged += OnWindowStateChanged;
         Closed += (_, _) => Dispose();
     }
+
+    private void OnWindowStateChanged(object? sender, EventArgs e)
+    {
+        if (WindowState == WindowState.Maximized)
+        {
+            RootGrid.Margin = new Thickness(7);
+            MaximizeButton.Content = "\uE923";
+            MaximizeButton.ToolTip = "Thu gọn";
+        }
+        else
+        {
+            RootGrid.Margin = new Thickness(0);
+            MaximizeButton.Content = "\uE922";
+            MaximizeButton.ToolTip = "Phóng to";
+        }
+    }
+
+    private void OnMinimizeClick(object sender, RoutedEventArgs e) =>
+        WindowState = WindowState.Minimized;
+
+    private void OnMaximizeRestoreClick(object sender, RoutedEventArgs e) =>
+        WindowState = WindowState == WindowState.Maximized
+            ? WindowState.Normal
+            : WindowState.Maximized;
+
+    private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
 
     public void Dispose()
     {
