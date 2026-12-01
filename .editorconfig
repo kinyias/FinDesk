@@ -45,3 +45,12 @@ dotnet_diagnostic.CA1716.severity = none
 dotnet_diagnostic.CA1062.severity = none
 dotnet_diagnostic.CA1848.severity = suggestion
 dotnet_diagnostic.CA2007.severity = none
+
+[tests/**/*.cs]
+dotnet_diagnostic.CA1707.severity = none
+
+[**/Migrations/*.cs]
+generated_code = true
+dotnet_diagnostic.IDE0161.severity = none
+dotnet_diagnostic.CA1861.severity = none
+

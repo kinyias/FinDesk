@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Accounting.Domain</RootNamespace>
+    <AssemblyName>Accounting.Domain</AssemblyName>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,15 @@
+<Window x:Class="Accounting.DesktopShell.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="FinDesk - Phần mềm Kế toán &amp; Bán hàng"
+        Height="720"
+        Width="1280"
+        WindowStartupLocation="CenterScreen">
+    <Grid Background="#F4F6F8">
+        <TextBlock Text="FinDesk Desktop Shell — Khung WPF sẽ được tích hợp WebView2 ở Sprint 2."
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"
+                   FontSize="16"
+                   Foreground="#1E293B" />
+    </Grid>
+</Window>
