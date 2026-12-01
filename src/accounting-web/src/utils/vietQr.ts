@@ -4,7 +4,13 @@ export interface VietQrBankOption {
   bin: string;
   shortName: string;
   name: string;
+  code?: string;
+  logo?: string;
 }
+
+export const VIETQR_BANKS_API_URL = 'https://api.vietqr.io/v2/banks';
+export const VIETQR_BANKS_CACHE_KEY = 'findesk-vietqr-banks-cache-v1';
+export const VIETQR_BANKS_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const VIETQR_BANKS: VietQrBankOption[] = [
   { bin: '970436', shortName: 'Vietcombank', name: 'Ngân hàng TMCP Ngoại thương Việt Nam' },
@@ -140,4 +146,197 @@ export function createVietQrSvgData(input: VietQrPayloadInput): QrSvgMatrixResul
     viewBoxSize,
     rectsPath: pathCommands,
   };
+}
+
+interface VietQrApiBankItem {
+  bin?: unknown;
+  shortName?: unknown;
+  short_name?: unknown;
+  name?: unknown;
+  code?: unknown;
+  logo?: unknown;
+  transferSupported?: unknown;
+  isTransfer?: unknown;
+}
+
+export interface VietQrBanksLoadResult {
+  banks: VietQrBankOption[];
+  source: 'api' | 'cache' | 'fallback';
+  cachedAt?: number;
+}
+
+function getSafeLocalStorage(): Storage | null {
+  try {
+    if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+      return window.localStorage;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function parseVietQrBanksApiResponse(payload: unknown): VietQrBankOption[] {
+  if (!payload || typeof payload !== 'object') {
+    return [];
+  }
+  const obj = payload as { code?: unknown; data?: unknown };
+  if (obj.code !== '00' || !Array.isArray(obj.data)) {
+    return [];
+  }
+
+  const seenBins = new Set<string>();
+  const result: VietQrBankOption[] = [];
+
+  for (const raw of obj.data as VietQrApiBankItem[]) {
+    if (!raw || typeof raw !== 'object') {
+      continue;
+    }
+    const supportsTransfer = raw.transferSupported === 1 || raw.isTransfer === 1;
+    if (!supportsTransfer) {
+      continue;
+    }
+
+    const bin = typeof raw.bin === 'string' ? raw.bin.trim() : '';
+    const shortNameRaw =
+      typeof raw.shortName === 'string'
+        ? raw.shortName
+        : typeof raw.short_name === 'string'
+          ? raw.short_name
+          : '';
+    const shortName = shortNameRaw.trim();
+    const name = typeof raw.name === 'string' ? raw.name.trim() : shortName;
+    if (!bin || !shortName || seenBins.has(bin)) {
+      continue;
+    }
+
+    seenBins.add(bin);
+    result.push({
+      bin,
+      shortName,
+      name,
+      code: typeof raw.code === 'string' ? raw.code.trim() : undefined,
+      logo: typeof raw.logo === 'string' ? raw.logo.trim() : undefined,
+    });
+  }
+
+  return result;
+}
+
+export function readCachedVietQrBanks(
+  now = Date.now(),
+): { banks: VietQrBankOption[]; cachedAt: number; isFresh: boolean } | null {
+  const storage = getSafeLocalStorage();
+  if (!storage) {
+    return null;
+  }
+
+  try {
+    const raw = storage.getItem(VIETQR_BANKS_CACHE_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as { cachedAt?: unknown; banks?: unknown };
+    if (typeof parsed?.cachedAt !== 'number' || !Array.isArray(parsed.banks)) {
+      return null;
+    }
+
+    const banks = parsed.banks.filter(
+      (b): b is VietQrBankOption =>
+        Boolean(b) &&
+        typeof (b as VietQrBankOption).bin === 'string' &&
+        typeof (b as VietQrBankOption).shortName === 'string' &&
+        typeof (b as VietQrBankOption).name === 'string',
+    );
+    if (banks.length === 0) {
+      return null;
+    }
+
+    const age = now - parsed.cachedAt;
+    return {
+      banks,
+      cachedAt: parsed.cachedAt,
+      isFresh: age >= 0 && age < VIETQR_BANKS_CACHE_TTL_MS,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedVietQrBanks(banks: VietQrBankOption[], now = Date.now()): void {
+  const storage = getSafeLocalStorage();
+  if (!storage || banks.length === 0) {
+    return;
+  }
+
+  try {
+    storage.setItem(
+      VIETQR_BANKS_CACHE_KEY,
+      JSON.stringify({ cachedAt: now, banks }),
+    );
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
+export async function fetchVietQrBanks(options?: {
+  forceRefresh?: boolean;
+  timeoutMs?: number;
+}): Promise<VietQrBanksLoadResult> {
+  const cached = readCachedVietQrBanks();
+  if (!options?.forceRefresh && cached?.isFresh) {
+    return {
+      banks: cached.banks,
+      source: 'cache',
+      cachedAt: cached.cachedAt,
+    };
+  }
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutMs = options?.timeoutMs ?? 5000;
+  const timer =
+    controller && typeof globalThis.setTimeout === 'function'
+      ? globalThis.setTimeout(() => controller.abort(), timeoutMs)
+      : undefined;
+
+  try {
+    const response = await fetch(VIETQR_BANKS_API_URL, {
+      method: 'GET',
+      signal: controller?.signal,
+    });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+
+    const json: unknown = await response.json();
+    const banks = parseVietQrBanksApiResponse(json);
+    if (banks.length === 0) {
+      throw new Error('Danh sách ngân hàng VietQR trống.');
+    }
+
+    const now = Date.now();
+    writeCachedVietQrBanks(banks, now);
+    return {
+      banks,
+      source: 'api',
+      cachedAt: now,
+    };
+  } catch {
+    if (cached && cached.banks.length > 0) {
+      return {
+        banks: cached.banks,
+        source: 'cache',
+        cachedAt: cached.cachedAt,
+      };
+    }
+
+    return {
+      banks: VIETQR_BANKS,
+      source: 'fallback',
+    };
+  } finally {
+    if (timer !== undefined) {
+      globalThis.clearTimeout(timer);
+    }
+  }
 }

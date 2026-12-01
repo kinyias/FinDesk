@@ -46,7 +46,12 @@ import type {
   UserDto,
 } from '../../types/api';
 import { formatDateTime } from '../../utils/formatters';
-import { createVietQrSvgData, VIETQR_BANKS } from '../../utils/vietQr';
+import {
+  createVietQrSvgData,
+  fetchVietQrBanks,
+  readCachedVietQrBanks,
+  VIETQR_BANKS,
+} from '../../utils/vietQr';
 import { AuditLogsTab } from './AuditLogsTab';
 import { BackupRestoreTab } from './BackupRestoreTab';
 import { PeriodLockTab } from './PeriodLockTab';
@@ -136,6 +141,46 @@ export function SettingsPage() {
     queryKey: ['system-settings'],
     queryFn: apiEndpoints.getSystemSettings,
   });
+
+  const [refreshingBanks, setRefreshingBanks] = useState(false);
+
+  const vietQrBanksQuery = useQuery({
+    queryKey: ['vietqr-banks'],
+    queryFn: () => fetchVietQrBanks(),
+    initialData: () => {
+      const cached = readCachedVietQrBanks();
+      return cached?.banks.length
+        ? { banks: cached.banks, source: 'cache' as const, cachedAt: cached.cachedAt }
+        : { banks: VIETQR_BANKS, source: 'fallback' as const };
+    },
+    initialDataUpdatedAt: () => {
+      const cached = readCachedVietQrBanks();
+      return cached?.isFresh ? cached.cachedAt : 0;
+    },
+    staleTime: 24 * 60 * 60 * 1000,
+  });
+
+  const vietQrBanks = vietQrBanksQuery.data.banks;
+  const vietQrBanksSource = vietQrBanksQuery.data.source;
+
+  const handleRefreshVietQrBanks = async () => {
+    setRefreshingBanks(true);
+    try {
+      const result = await fetchVietQrBanks({ forceRefresh: true });
+      queryClient.setQueryData(['vietqr-banks'], result);
+      if (result.source === 'api') {
+        message.success(`Đã cập nhật ${result.banks.length} ngân hàng hỗ trợ VietQR.`);
+      } else {
+        message.info(
+          `Không kết nối được VietQR API — đang dùng ${result.banks.length} ngân hàng ${
+            result.source === 'cache' ? 'từ bộ nhớ đệm cục bộ' : 'mặc định (Offline)'
+          }.`,
+        );
+      }
+    } finally {
+      setRefreshingBanks(false);
+    }
+  };
 
   const companyInfoFromApi = useMemo(
     () => buildCompanyInfoFromSettings(settingsQuery.data),
@@ -703,7 +748,38 @@ export function SettingsPage() {
           </div>
 
           <div className="p-3 rounded-md border border-slate-200 bg-slate-50 space-y-2.5">
-            <div className="font-semibold text-slate-800">Cấu hình Tài khoản VietQR Động</div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-semibold text-slate-800">Cấu hình Tài khoản VietQR Động</div>
+              <div className="flex items-center gap-1.5">
+                <Tag
+                  color={
+                    vietQrBanksSource === 'api'
+                      ? 'green'
+                      : vietQrBanksSource === 'cache'
+                        ? 'blue'
+                        : 'default'
+                  }
+                  className="m-0 text-[10px]"
+                >
+                  {vietQrBanks.length} ngân hàng (
+                  {vietQrBanksSource === 'api'
+                    ? 'VietQR API'
+                    : vietQrBanksSource === 'cache'
+                      ? 'Cache cục bộ'
+                      : 'Offline'}
+                  )
+                </Tag>
+                <Button
+                  size="small"
+                  type="link"
+                  className="px-1 h-auto text-[11px]"
+                  loading={refreshingBanks}
+                  onClick={() => void handleRefreshVietQrBanks()}
+                >
+                  Cập nhật DS
+                </Button>
+              </div>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
               <div className="sm:col-span-2 space-y-2">
                 <div>
@@ -718,13 +794,13 @@ export function SettingsPage() {
                     placeholder="Chọn ngân hàng..."
                     value={bankBinDraft || undefined}
                     onChange={(bin) => {
-                      const found = VIETQR_BANKS.find((b) => b.bin === bin);
+                      const found = vietQrBanks.find((b) => b.bin === bin);
                       setBankBinDraft(bin ?? '');
                       setBankNameDraft(found?.shortName ?? '');
                     }}
-                    options={VIETQR_BANKS.map((b) => ({
+                    options={vietQrBanks.map((b) => ({
                       value: b.bin,
-                      label: `${b.shortName} (${b.bin}) — ${b.name}`,
+                      label: `${b.shortName}${b.code ? ` / ${b.code}` : ''} (${b.bin}) — ${b.name}`,
                     }))}
                   />
                 </div>
