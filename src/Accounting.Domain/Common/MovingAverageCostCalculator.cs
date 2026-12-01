@@ -1,3 +1,5 @@
+using Accounting.Domain.Enums;
+
 namespace Accounting.Domain.Common;
 
 /// <summary>
@@ -6,6 +8,29 @@ namespace Accounting.Domain.Common;
 /// </summary>
 public static class MovingAverageCostCalculator
 {
+    public sealed record LedgerReplayEntry(
+        Guid Id,
+        InventoryRefType RefType,
+        Guid RefId,
+        decimal QtyChange,
+        decimal UnitCost,
+        decimal TotalCostChange,
+        DateTimeOffset TransactionDate,
+        DateTimeOffset CreatedAt);
+
+    public sealed record LedgerReplayStepResult(
+        Guid TransactionId,
+        InventoryRefType RefType,
+        Guid RefId,
+        decimal UnitCost,
+        decimal TotalCostChange,
+        decimal BalanceQtyAfter,
+        decimal AvgCostAfter);
+
+    public sealed record LedgerReplaySummary(
+        decimal FinalStock,
+        decimal FinalAvgCost,
+        IReadOnlyList<LedgerReplayStepResult> Steps);
     public sealed record PurchaseLineInput(
         decimal Quantity,
         decimal UnitPrice,
@@ -211,5 +236,98 @@ public static class MovingAverageCostCalculator
     {
         decimal newStock = AccountingMath.RoundQuantity(currentStockQty - Math.Abs(outboundQty));
         return (newStock, AccountingMath.RoundUnitPrice(currentAvgCost));
+    }
+
+    /// <summary>
+    /// Phát lại (replay) chuỗi giao dịch kho từ mốc số dư đầu (startingQty, startingAvgCost) theo đúng trình tự thời gian,
+    /// tự động tính lại giá vốn MAC tiến cho các giao dịch nhập, giá vốn xuất cho các lần bán,
+    /// và khấu trừ đích danh giá vốn lô cho các lần trả hàng nhập / hủy phiếu nhập.
+    /// </summary>
+    public static LedgerReplaySummary ReplayLedger(
+        decimal startingQty,
+        decimal startingAvgCost,
+        IReadOnlyList<LedgerReplayEntry> entries,
+        bool allowNegativeStock)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+
+        decimal runningQty = AccountingMath.RoundQuantity(startingQty);
+        decimal runningAvgCost = AccountingMath.RoundUnitPrice(startingAvgCost);
+
+        List<LedgerReplayEntry> ordered = entries
+            .OrderBy(e => e.TransactionDate)
+            .ThenBy(e => e.CreatedAt)
+            .ThenBy(e => e.Id)
+            .ToList();
+
+        List<LedgerReplayStepResult> steps = new(ordered.Count);
+
+        foreach (LedgerReplayEntry entry in ordered)
+        {
+            decimal qtyChange = AccountingMath.RoundQuantity(entry.QtyChange);
+            decimal updatedUnitCost = AccountingMath.RoundUnitPrice(entry.UnitCost);
+            decimal updatedTotalCostChange = AccountingMath.RoundMoney(entry.TotalCostChange);
+
+            bool isOutboundSaleOrNegAdj =
+                entry.RefType == InventoryRefType.Sale ||
+                (entry.RefType == InventoryRefType.Adjustment && qtyChange < 0m);
+
+            bool isBatchCostReversal =
+                entry.RefType is InventoryRefType.PurchaseReturn or InventoryRefType.CancelPurchase;
+
+            if (isOutboundSaleOrNegAdj)
+            {
+                updatedUnitCost = runningAvgCost;
+                updatedTotalCostChange = AccountingMath.RoundMoney(qtyChange * updatedUnitCost);
+                decimal nextQty = AccountingMath.RoundQuantity(runningQty + qtyChange);
+
+                if (!allowNegativeStock && nextQty < 0m)
+                {
+                    throw new InvalidOperationException(
+                        $"Tồn kho bị âm ({nextQty:0.####}) tại chứng từ phát sinh lúc {entry.TransactionDate:dd/MM/yyyy HH:mm}. Vui lòng kiểm tra lại hoặc bật cho phép xuất âm kho.");
+                }
+
+                runningQty = nextQty;
+            }
+            else if (isBatchCostReversal)
+            {
+                decimal nextQty = AccountingMath.RoundQuantity(runningQty + qtyChange);
+
+                if (!allowNegativeStock && nextQty < 0m)
+                {
+                    throw new InvalidOperationException(
+                        $"Tồn kho bị âm ({nextQty:0.####}) sau khi hoàn trả/hủy nhập hàng tại thời điểm {entry.TransactionDate:dd/MM/yyyy HH:mm}.");
+                }
+
+                if (runningQty > 0m && nextQty > 0m)
+                {
+                    decimal remainingPool = (runningQty * runningAvgCost) + updatedTotalCostChange;
+                    if (remainingPool >= 0m)
+                    {
+                        runningAvgCost = AccountingMath.RoundUnitPrice(remainingPool / nextQty);
+                    }
+                }
+
+                runningQty = nextQty;
+            }
+            else
+            {
+                // Nhập hàng (Purchase), Nhập điều chỉnh dương (Adjustment >= 0), Khách trả hàng / Hủy xuất bán (SalesReturn / CancelSale)
+                decimal newAvg = CalculateMovingAverageCost(runningQty, runningAvgCost, qtyChange, updatedUnitCost);
+                runningQty = AccountingMath.RoundQuantity(runningQty + qtyChange);
+                runningAvgCost = newAvg;
+            }
+
+            steps.Add(new LedgerReplayStepResult(
+                entry.Id,
+                entry.RefType,
+                entry.RefId,
+                updatedUnitCost,
+                updatedTotalCostChange,
+                runningQty,
+                runningAvgCost));
+        }
+
+        return new LedgerReplaySummary(runningQty, runningAvgCost, steps);
     }
 }

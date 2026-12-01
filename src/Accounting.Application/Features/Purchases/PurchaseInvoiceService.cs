@@ -122,6 +122,18 @@ public sealed record CompletePurchaseInvoiceRequest(
     DateTimeOffset? PaymentDate = null,
     string? Notes = null);
 
+public sealed record CancelPurchaseInvoiceRequest(string CancelReason);
+
+public sealed class CancelPurchaseInvoiceRequestValidator : AbstractValidator<CancelPurchaseInvoiceRequest>
+{
+    public CancelPurchaseInvoiceRequestValidator()
+    {
+        RuleFor(x => x.CancelReason)
+            .NotEmpty().WithMessage("Vui lòng nhập lý do hủy phiếu nhập hàng.")
+            .MaximumLength(500);
+    }
+}
+
 public sealed record PurchaseStockUpdateDto(
     Guid ProductId,
     string Sku,
@@ -195,13 +207,20 @@ public interface IPurchaseInvoiceService
         Guid id,
         SavePurchaseInvoiceRequest request,
         CancellationToken cancellationToken = default);
+
+    Task<PurchaseInvoiceCompletionResult> CancelAsync(
+        Guid id,
+        CancelPurchaseInvoiceRequest request,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed class PurchaseInvoiceService(
     IAccountingDbContext dbContext,
     ICurrentUserService currentUserService,
     IDateTimeProvider dateTimeProvider,
-    IValidator<SavePurchaseInvoiceRequest> saveValidator) : IPurchaseInvoiceService
+    IRecalculateCostEngine recalculateCostEngine,
+    IValidator<SavePurchaseInvoiceRequest> saveValidator,
+    IValidator<CancelPurchaseInvoiceRequest> cancelValidator) : IPurchaseInvoiceService
 {
     private static readonly JsonSerializerOptions AuditJsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -219,12 +238,14 @@ public sealed class PurchaseInvoiceService(
 
         if (filter.FromDate.HasValue)
         {
-            query = query.Where(x => x.InvoiceDate >= filter.FromDate.Value);
+            DateTimeOffset fromUtc = filter.FromDate.Value.ToUniversalTime();
+            query = query.Where(x => x.InvoiceDate >= fromUtc);
         }
 
         if (filter.ToDate.HasValue)
         {
-            query = query.Where(x => x.InvoiceDate <= filter.ToDate.Value);
+            DateTimeOffset toUtc = filter.ToDate.Value.ToUniversalTime();
+            query = query.Where(x => x.InvoiceDate <= toUtc);
         }
 
         if (filter.SupplierId.HasValue)
@@ -564,6 +585,185 @@ public sealed class PurchaseInvoiceService(
         }
     }
 
+    public async Task<PurchaseInvoiceCompletionResult> CancelAsync(
+        Guid id,
+        CancelPurchaseInvoiceRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        await cancelValidator.ValidateAndThrowAsync(request, cancellationToken);
+        string reason = request.CancelReason.Trim();
+        DateTimeOffset now = dateTimeProvider.UtcNow;
+        string actor = currentUserService.Username;
+
+        await using IAsyncDisposable tx = await dbContext.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            PurchaseInvoice invoice = await dbContext.PurchaseInvoices
+                .Include(x => x.Items)
+                .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+                ?? throw new NotFoundException($"Không tìm thấy phiếu nhập hàng với ID '{id}'.");
+
+            if (invoice.Status != InvoiceStatus.Completed)
+            {
+                throw new BusinessRuleException(
+                    $"Chỉ được hủy phiếu nhập ở trạng thái Đã hoàn thành (hiện tại: {invoice.Status}).",
+                    "PURCHASE_CANNOT_CANCEL_STATE");
+            }
+
+            await EnsurePeriodUnlockedAsync(invoice.InvoiceDate, cancellationToken);
+            await EnsurePeriodUnlockedAsync(now, cancellationToken);
+
+            PurchaseReturn? activeReturn = await dbContext.PurchaseReturns
+                .AsNoTracking()
+                .FirstOrDefaultAsync(r => r.PurchaseInvoiceId == invoice.Id && r.Status == InvoiceStatus.Completed, cancellationToken);
+
+            if (activeReturn is not null)
+            {
+                throw new BusinessRuleException(
+                    $"Phiếu nhập {invoice.Code} đã phát sinh phiếu trả hàng nhập {activeReturn.Code}. Không thể hủy toàn bộ hóa đơn gốc.",
+                    "PURCHASE_HAS_ACTIVE_RETURNS");
+            }
+
+            List<Guid> orderedProductIds = invoice.Items
+                .Select(i => i.ProductId)
+                .Distinct()
+                .OrderBy(pid => pid)
+                .ToList();
+
+            await dbContext.LockProductsForUpdateAsync(orderedProductIds, cancellationToken);
+            await dbContext.LockPartnersForUpdateAsync([invoice.SupplierId], cancellationToken);
+
+            Partner supplier = await dbContext.Partners
+                .FirstOrDefaultAsync(p => p.Id == invoice.SupplierId, cancellationToken)
+                ?? throw new NotFoundException($"Không tìm thấy nhà cung cấp với ID '{invoice.SupplierId}'.");
+
+            // Ghi bút toán đảo CancelPurchase tại mốc TransactionDate của phiếu bị hủy để Replay tính lại toàn bộ giá vốn phía sau
+            foreach (PurchaseInvoiceItem item in invoice.Items)
+            {
+                decimal effectiveTotalCost = AccountingMath.RoundMoney(item.TotalLineAmount + item.AllocatedCost);
+                dbContext.InventoryTransactions.Add(new InventoryTransaction
+                {
+                    ProductId = item.ProductId,
+                    TransactionDate = invoice.InvoiceDate,
+                    RefType = InventoryRefType.CancelPurchase,
+                    RefId = invoice.Id,
+                    RefCode = $"HUY-{invoice.Code}",
+                    QtyChange = -item.Quantity,
+                    UnitCost = item.NetUnitCost,
+                    TotalCostChange = -effectiveTotalCost,
+                    BalanceQtyAfter = 0m,
+                    AvgCostAfter = item.NetUnitCost,
+                    Notes = $"Hủy phiếu nhập {invoice.Code}: {reason}",
+                    IsVoided = false,
+                    CreatedAt = now,
+                    CreatedBy = actor
+                });
+            }
+
+            // Flush để RecalculateCostEngine truy vấn được bút toán CancelPurchase trong cùng Transaction PostgreSQL
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            IReadOnlyList<ProductRecalculatedState> recalculated = await recalculateCostEngine
+                .RecalculateProductsInTransactionAsync(orderedProductIds, invoice.InvoiceDate, cancellationToken);
+
+            // Đảo công nợ phải trả NCC (-TotalAmount)
+            decimal runningPayable = AccountingMath.RoundMoney(supplier.CurrentPayable - invoice.TotalAmount);
+            dbContext.DebtTransactions.Add(new DebtTransaction
+            {
+                PartnerId = supplier.Id,
+                DebtType = DebtType.Payable,
+                TransactionDate = now,
+                RefType = DebtRefType.CancelPurchaseInvoice,
+                RefId = invoice.Id,
+                RefCode = invoice.Code,
+                AmountChange = -invoice.TotalAmount,
+                BalanceAfter = runningPayable,
+                Notes = $"Hủy phiếu nhập {invoice.Code}: {reason}",
+                CreatedAt = now,
+                CreatedBy = actor
+            });
+
+            // Hủy các phiếu chi thanh toán gắn trực tiếp với phiếu nhập và hoàn lại số dư công nợ tương ứng
+            List<CashVoucher> linkedVouchers = await dbContext.CashVouchers
+                .Where(v => v.ReferenceInvoiceId == invoice.Id && v.Status == InvoiceStatus.Completed)
+                .ToListAsync(cancellationToken);
+
+            foreach (CashVoucher voucher in linkedVouchers)
+            {
+                voucher.Status = InvoiceStatus.Cancelled;
+                voucher.CancelReason = $"Hủy tự động do hủy phiếu nhập {invoice.Code}: {reason}";
+                voucher.CancelledAt = now;
+                voucher.CancelledBy = actor;
+                voucher.UpdatedAt = now;
+                voucher.UpdatedBy = actor;
+
+                decimal adjustment = voucher.VoucherType == VoucherType.Payment
+                    ? voucher.Amount
+                    : -voucher.Amount;
+
+                runningPayable = AccountingMath.RoundMoney(runningPayable + adjustment);
+                dbContext.DebtTransactions.Add(new DebtTransaction
+                {
+                    PartnerId = supplier.Id,
+                    DebtType = DebtType.Payable,
+                    TransactionDate = now,
+                    RefType = DebtRefType.CancelPurchaseInvoice,
+                    RefId = voucher.Id,
+                    RefCode = voucher.Code,
+                    AmountChange = adjustment,
+                    BalanceAfter = runningPayable,
+                    Notes = $"Hủy phiếu chi {voucher.Code} gắn phiếu nhập {invoice.Code}",
+                    CreatedAt = now,
+                    CreatedBy = actor
+                });
+            }
+
+            supplier.CurrentPayable = runningPayable;
+            supplier.UpdatedAt = now;
+            supplier.UpdatedBy = actor;
+
+            invoice.Status = InvoiceStatus.Cancelled;
+            invoice.CancelReason = reason;
+            invoice.CancelledAt = now;
+            invoice.CancelledBy = actor;
+            invoice.UpdatedAt = now;
+            invoice.UpdatedBy = actor;
+
+            dbContext.AuditLogs.Add(new AuditLog
+            {
+                UserId = currentUserService.UserId,
+                UserName = actor,
+                Timestamp = now,
+                MachineName = currentUserService.MachineName,
+                EntityName = nameof(PurchaseInvoice),
+                EntityId = invoice.Id.ToString(),
+                Action = "Cancel",
+                AfterJson = JsonSerializer.Serialize(new
+                {
+                    invoice.Code,
+                    invoice.CancelReason,
+                    CancelledVoucherCount = linkedVouchers.Count,
+                    RecalculatedProducts = recalculated.Count
+                }, AuditJsonOptions)
+            });
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await dbContext.CommitTransactionAsync(cancellationToken);
+
+            PurchaseInvoiceDetailDto detail = await GetDetailInternalAsync(invoice.Id, cancellationToken);
+            List<PurchaseStockUpdateDto> updatedStocks = recalculated
+                .Select(r => new PurchaseStockUpdateDto(r.ProductId, r.Sku, r.FinalStock))
+                .ToList();
+
+            return new PurchaseInvoiceCompletionResult(detail, updatedStocks);
+        }
+        catch
+        {
+            await dbContext.RollbackTransactionAsync(cancellationToken);
+            throw;
+        }
+    }
+
     private async Task<IReadOnlyList<PurchaseStockUpdateDto>> CompleteInTransactionAsync(
         PurchaseInvoice invoice,
         PaymentMethod paymentMethod,
@@ -623,6 +823,18 @@ public sealed class PurchaseInvoiceService(
         invoice.UpdatedAt = now;
         invoice.UpdatedBy = actor;
 
+        // Kiểm tra xem có giao dịch kho nào tồn tại sau ngày nhập hay không (nhập lùi ngày / backdated)
+        Dictionary<Guid, DateTimeOffset> latestDateByProduct = await dbContext.InventoryTransactions
+            .AsNoTracking()
+            .Where(t => orderedProductIds.Contains(t.ProductId) && !t.IsVoided)
+            .GroupBy(t => t.ProductId)
+            .Select(g => new { ProductId = g.Key, MaxDate = g.Max(t => t.TransactionDate) })
+            .ToDictionaryAsync(x => x.ProductId, x => x.MaxDate, cancellationToken);
+
+        List<Guid> backdatedProductIds = orderedProductIds
+            .Where(pid => latestDateByProduct.TryGetValue(pid, out DateTimeOffset maxDate) && invoice.InvoiceDate.ToUniversalTime() < maxDate)
+            .ToList();
+
         for (int i = 0; i < itemList.Count; i++)
         {
             PurchaseInvoiceItem item = itemList[i];
@@ -669,6 +881,16 @@ public sealed class PurchaseInvoiceService(
             product.CurrentAvgCost = newAvgCost;
             product.UpdatedAt = now;
             product.UpdatedBy = actor;
+        }
+
+        // Nếu phiếu nhập lùi ngày trước các giao dịch khác -> kích hoạt RecalculateCostEngine replay toàn bộ lịch sử giá vốn phía sau
+        if (backdatedProductIds.Count > 0)
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await recalculateCostEngine.RecalculateProductsInTransactionAsync(
+                backdatedProductIds,
+                invoice.InvoiceDate,
+                cancellationToken);
         }
 
         // Ghi sổ công nợ phải trả (+TotalAmount)

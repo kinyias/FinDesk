@@ -103,6 +103,18 @@ public sealed class PurchaseInvoicesController(
         return Ok(result.Invoice);
     }
 
+    [HttpPost("{id:guid}/cancel")]
+    [Authorize(Policy = PolicyNames.RequireAdminOrAccountant)]
+    public async Task<ActionResult<PurchaseInvoiceDetailDto>> Cancel(
+        Guid id,
+        [FromBody] CancelPurchaseInvoiceRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        PurchaseInvoiceCompletionResult result = await purchaseInvoiceService.CancelAsync(id, request, cancellationToken);
+        await BroadcastStockUpdatedAsync(result.UpdatedStocks, cancellationToken);
+        return Ok(result.Invoice);
+    }
+
     private Task BroadcastStockUpdatedAsync(
         IReadOnlyList<PurchaseStockUpdateDto> updatedStocks,
         CancellationToken cancellationToken) =>

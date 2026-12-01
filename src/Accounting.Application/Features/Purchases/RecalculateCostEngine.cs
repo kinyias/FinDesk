@@ -1,0 +1,248 @@
+using Accounting.Application.Abstractions;
+using Accounting.Application.Common.Exceptions;
+using Accounting.Domain.Common;
+using Accounting.Domain.Entities.Catalog;
+using Accounting.Domain.Entities.Documents;
+using Accounting.Domain.Entities.Ledgers;
+using Accounting.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
+
+namespace Accounting.Application.Features.Purchases;
+
+public sealed record ProductRecalculatedState(
+    Guid ProductId,
+    string Sku,
+    decimal FinalStock,
+    decimal FinalAvgCost,
+    int ReplayedTransactionCount,
+    int UpdatedSalesItemCount);
+
+public interface IRecalculateCostEngine
+{
+    Task<IReadOnlyList<ProductRecalculatedState>> RecalculateProductAsync(
+        Guid productId,
+        DateTimeOffset fromTransactionDate,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<ProductRecalculatedState>> RecalculateProductsAsync(
+        IReadOnlyList<Guid> productIds,
+        DateTimeOffset fromTransactionDate,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<ProductRecalculatedState>> RecalculateProductsInTransactionAsync(
+        IReadOnlyList<Guid> productIds,
+        DateTimeOffset fromTransactionDate,
+        CancellationToken cancellationToken = default);
+}
+
+public sealed class RecalculateCostEngine(
+    IAccountingDbContext dbContext,
+    ICurrentUserService currentUserService,
+    IDateTimeProvider dateTimeProvider) : IRecalculateCostEngine
+{
+    public Task<IReadOnlyList<ProductRecalculatedState>> RecalculateProductAsync(
+        Guid productId,
+        DateTimeOffset fromTransactionDate,
+        CancellationToken cancellationToken = default) =>
+        RecalculateProductsAsync([productId], fromTransactionDate, cancellationToken);
+
+    public async Task<IReadOnlyList<ProductRecalculatedState>> RecalculateProductsAsync(
+        IReadOnlyList<Guid> productIds,
+        DateTimeOffset fromTransactionDate,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(productIds);
+        if (productIds.Count == 0)
+        {
+            return [];
+        }
+
+        await using IAsyncDisposable tx = await dbContext.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            IReadOnlyList<ProductRecalculatedState> results = await RecalculateProductsInTransactionAsync(
+                productIds,
+                fromTransactionDate,
+                cancellationToken);
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await dbContext.CommitTransactionAsync(cancellationToken);
+            return results;
+        }
+        catch
+        {
+            await dbContext.RollbackTransactionAsync(cancellationToken);
+            throw;
+        }
+    }
+
+    public async Task<IReadOnlyList<ProductRecalculatedState>> RecalculateProductsInTransactionAsync(
+        IReadOnlyList<Guid> productIds,
+        DateTimeOffset fromTransactionDate,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(productIds);
+        fromTransactionDate = fromTransactionDate.ToUniversalTime();
+
+        List<Guid> orderedProductIds = productIds
+            .Distinct()
+            .OrderBy(id => id)
+            .ToList();
+
+        if (orderedProductIds.Count == 0)
+        {
+            return [];
+        }
+
+        // Khóa bi quan theo thứ tự ProductId tăng dần để tránh race condition và deadlock trên LAN
+        await dbContext.LockProductsForUpdateAsync(orderedProductIds, cancellationToken);
+
+        Dictionary<Guid, Product> products = await dbContext.Products
+            .Where(p => orderedProductIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, cancellationToken);
+
+        if (products.Count != orderedProductIds.Count)
+        {
+            throw new NotFoundException("Một hoặc nhiều sản phẩm cần tính lại giá vốn không tồn tại.");
+        }
+
+        string? allowNegRaw = await dbContext.SystemSettings
+            .AsNoTracking()
+            .Where(s => s.Key == "AllowNegativeStock")
+            .Select(s => s.Value)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        bool allowNegativeStock = string.Equals(allowNegRaw, "true", StringComparison.OrdinalIgnoreCase);
+
+        // Nạp toàn bộ giao dịch kho hợp lệ từ mốc thời gian cần tính lại đến hiện tại
+        List<InventoryTransaction> replayTxs = await dbContext.InventoryTransactions
+            .Where(t => orderedProductIds.Contains(t.ProductId) &&
+                        !t.IsVoided &&
+                        t.TransactionDate >= fromTransactionDate)
+            .OrderBy(t => t.TransactionDate)
+            .ThenBy(t => t.CreatedAt)
+            .ThenBy(t => t.Id)
+            .ToListAsync(cancellationToken);
+
+        // Nạp giao dịch chốt số dư cuối cùng ngay trước fromTransactionDate cho từng ProductId
+        List<InventoryTransaction> priorTxs = await dbContext.InventoryTransactions
+            .AsNoTracking()
+            .Where(t => orderedProductIds.Contains(t.ProductId) &&
+                        !t.IsVoided &&
+                        t.TransactionDate < fromTransactionDate)
+            .ToListAsync(cancellationToken);
+
+        Dictionary<Guid, InventoryTransaction> openingSnapshotMap = priorTxs
+            .GroupBy(t => t.ProductId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderByDescending(t => t.TransactionDate)
+                      .ThenByDescending(t => t.CreatedAt)
+                      .ThenByDescending(t => t.Id)
+                      .First());
+
+        // Nạp sẵn các dòng chi tiết hóa đơn bán hàng cần đồng bộ UnitCostSnapshot
+        List<Guid> saleInvoiceIds = replayTxs
+            .Where(t => t.RefType == InventoryRefType.Sale)
+            .Select(t => t.RefId)
+            .Distinct()
+            .ToList();
+
+        Dictionary<(Guid SalesInvoiceId, Guid ProductId), List<SalesInvoiceItem>> salesItemsByKey = new();
+        if (saleInvoiceIds.Count > 0)
+        {
+            List<SalesInvoiceItem> salesItems = await dbContext.SalesInvoiceItems
+                .Where(i => saleInvoiceIds.Contains(i.SalesInvoiceId) &&
+                            orderedProductIds.Contains(i.ProductId))
+                .OrderBy(i => i.Id)
+                .ToListAsync(cancellationToken);
+
+            salesItemsByKey = salesItems
+                .GroupBy(i => (i.SalesInvoiceId, i.ProductId))
+                .ToDictionary(g => g.Key, g => g.ToList());
+        }
+
+        DateTimeOffset now = dateTimeProvider.UtcNow;
+        string actor = currentUserService.Username;
+        Dictionary<Guid, List<InventoryTransaction>> replayByProduct = replayTxs
+            .GroupBy(t => t.ProductId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        List<ProductRecalculatedState> results = new(orderedProductIds.Count);
+
+        foreach (Guid productId in orderedProductIds)
+        {
+            Product product = products[productId];
+            openingSnapshotMap.TryGetValue(productId, out InventoryTransaction? prior);
+
+            decimal startingQty = prior?.BalanceQtyAfter ?? 0m;
+            decimal startingAvgCost = prior?.AvgCostAfter ?? 0m;
+
+            List<InventoryTransaction> productTxs = replayByProduct.GetValueOrDefault(productId, []);
+            List<MovingAverageCostCalculator.LedgerReplayEntry> entries = productTxs
+                .Select(t => new MovingAverageCostCalculator.LedgerReplayEntry(
+                    t.Id,
+                    t.RefType,
+                    t.RefId,
+                    t.QtyChange,
+                    t.UnitCost,
+                    t.TotalCostChange,
+                    t.TransactionDate,
+                    t.CreatedAt))
+                .ToList();
+
+            MovingAverageCostCalculator.LedgerReplaySummary summary;
+            try
+            {
+                summary = MovingAverageCostCalculator.ReplayLedger(
+                    startingQty,
+                    startingAvgCost,
+                    entries,
+                    allowNegativeStock);
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new BusinessRuleException(
+                    $"Sản phẩm '{product.Sku} — {product.Name}': {ex.Message}",
+                    "INSUFFICIENT_STOCK_ON_REPLAY");
+            }
+
+            Dictionary<Guid, InventoryTransaction> txById = productTxs.ToDictionary(t => t.Id);
+            int updatedSalesItems = 0;
+
+            foreach (MovingAverageCostCalculator.LedgerReplayStepResult step in summary.Steps)
+            {
+                InventoryTransaction tx = txById[step.TransactionId];
+                tx.UnitCost = step.UnitCost;
+                tx.TotalCostChange = step.TotalCostChange;
+                tx.BalanceQtyAfter = step.BalanceQtyAfter;
+                tx.AvgCostAfter = step.AvgCostAfter;
+
+                if (step.RefType == InventoryRefType.Sale &&
+                    salesItemsByKey.TryGetValue((step.RefId, productId), out List<SalesInvoiceItem>? matchingItems))
+                {
+                    foreach (SalesInvoiceItem saleItem in matchingItems)
+                    {
+                        saleItem.UnitCostSnapshot = step.UnitCost;
+                        updatedSalesItems++;
+                    }
+                }
+            }
+
+            product.CurrentStock = summary.FinalStock;
+            product.CurrentAvgCost = summary.FinalAvgCost;
+            product.UpdatedAt = now;
+            product.UpdatedBy = actor;
+
+            results.Add(new ProductRecalculatedState(
+                product.Id,
+                product.Sku,
+                summary.FinalStock,
+                summary.FinalAvgCost,
+                productTxs.Count,
+                updatedSalesItems));
+        }
+
+        return results;
+    }
+}

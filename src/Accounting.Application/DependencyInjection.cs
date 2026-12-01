@@ -27,7 +27,9 @@ public static class DependencyInjection
         services.AddScoped<IProductService, ProductService>();
         services.AddScoped<IPartnerService, PartnerService>();
         services.AddScoped<ICashVoucherService, CashVoucherService>();
+        services.AddScoped<IRecalculateCostEngine, RecalculateCostEngine>();
         services.AddScoped<IPurchaseInvoiceService, PurchaseInvoiceService>();
+        services.AddScoped<IPurchaseReturnService, PurchaseReturnService>();
         services.AddScoped<ISalesInvoiceReadService, SalesInvoiceReadService>();
 
         return services;
