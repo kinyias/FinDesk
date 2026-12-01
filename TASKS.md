@@ -164,21 +164,21 @@
 **Mục tiêu Sprint:** Xử lý triệt để các kịch bản thực tế làm thay đổi lịch sử giá vốn (nhập lùi ngày, hủy phiếu nhập cũ, xuất âm bù sau, trả hàng nhập) và đối soát khớp 100% Excel mẫu.
 
 * **Động cơ Tính lại Giá vốn (`RecalculateCostEngine`)**
-  * [ ] **P3-S5-01** `[Application]` `P0` Xây dựng `RecalculateCostEngine` chạy trong Transaction PostgreSQL khóa theo danh sách `ProductId` (`SELECT ... FOR UPDATE ORDER BY Id`):
+  * [x] **P3-S5-01** `[Application]` `P0` Xây dựng `RecalculateCostEngine` chạy trong Transaction PostgreSQL khóa theo danh sách `ProductId` (`SELECT ... FOR UPDATE ORDER BY Id`):
     * Nhận đầu vào `(ProductId, FromTransactionDate)`.
     * Xác định số dư đầu mốc (`BalanceQty`, `AvgCost`) ngay trước `FromTransactionDate`.
     * Đọc và phát lại (replay) toàn bộ `InventoryTransactions` hợp lệ theo đúng thứ tự thời gian `(TransactionDate, CreatedAt, Id)` đến hiện tại.
     * Với giao dịch nhập (`Purchase` / `Adjustment` dương): cập nhật lại `AvgCostAfter` theo công thức MAC.
     * Với giao dịch xuất (`Sale` / `CancelPurchase`): cập nhật lại `UnitCost`, `TotalCostChange`, `AvgCostAfter` trên `InventoryTransactions` và đồng bộ ngược `UnitCostSnapshot` trên `SalesInvoiceItems` tương ứng.
     * Cuối chuỗi replay: cập nhật `Products.CurrentStock` và `Products.CurrentAvgCost`.
-  * [ ] **P3-S5-02** `[Application]` `P0` Tích hợp `RecalculateCostEngine` vào luồng **Nhập hóa đơn mua hàng lùi ngày (Backdated)** (`InvoiceDate < thời điểm giao dịch gần nhất của sản phẩm`).
-  * [ ] **P3-S5-03** `[Application]` `P0` Xây dựng Use Case **Hủy Hóa đơn Nhập hàng** (`Completed` -> `Cancelled`, bắt buộc nhập `CancelReason`): sinh bút toán đảo `CancelPurchase` trong `InventoryTransactions`, đảo công nợ `DebtTransactions` (và hủy/đảo phiếu chi liên quan nếu cần), sau đó gọi `RecalculateCostEngine` cho các mã hàng bị ảnh hưởng.
-  * [ ] **P3-S5-04** `[Application]` `P1` Hỗ trợ chế độ cấu hình **Cho phép/Chặn xuất âm kho** (`AllowNegativeStock` trong `SystemSettings`): khi bật cho phép xuất âm, xuất kho tạm tính theo giá vốn gần nhất; ngay khi có phiếu nhập bù sau đó (hoặc nhập lùi ngày), `RecalculateCostEngine` tự động tính lại giá vốn chuẩn cho các lần bán âm trước đó.
+  * [x] **P3-S5-02** `[Application]` `P0` Tích hợp `RecalculateCostEngine` vào luồng **Nhập hóa đơn mua hàng lùi ngày (Backdated)** (`InvoiceDate < thời điểm giao dịch gần nhất của sản phẩm`).
+  * [x] **P3-S5-03** `[Application]` `P0` Xây dựng Use Case **Hủy Hóa đơn Nhập hàng** (`Completed` -> `Cancelled`, bắt buộc nhập `CancelReason`): sinh bút toán đảo `CancelPurchase` trong `InventoryTransactions`, đảo công nợ `DebtTransactions` (và hủy/đảo phiếu chi liên quan nếu cần), sau đó gọi `RecalculateCostEngine` cho các mã hàng bị ảnh hưởng.
+  * [x] **P3-S5-04** `[Application]` `P1` Hỗ trợ chế độ cấu hình **Cho phép/Chặn xuất âm kho** (`AllowNegativeStock` trong `SystemSettings`): khi bật cho phép xuất âm, xuất kho tạm tính theo giá vốn gần nhất; ngay khi có phiếu nhập bù sau đó (hoặc nhập lùi ngày), `RecalculateCostEngine` tự động tính lại giá vốn chuẩn cho các lần bán âm trước đó.
 
 * **Trả hàng nhập (Purchase Return) & Kiểm thử đối soát**
-  * [ ] **P3-S5-05** `[Application]` `P1` Xây dựng Use Case **Trả hàng nhập** (gắn hoặc tham chiếu phiếu nhập gốc, xuất trả kho theo đúng `NetUnitCost` của lô nhập gốc, giảm công nợ phải trả hoặc tạo phiếu thu hoàn tiền NCC, kích hoạt `RecalculateCostEngine` nếu cần) + UI tạo phiếu Trả hàng nhập.
-  * [ ] **P3-S5-06** `[Web]` `P1` Bổ sung nút **Hủy phiếu nhập** (Modal nhập lý do hủy, cảnh báo rõ ảnh hưởng giá vốn các phiếu bán sau đó) và nút **Trả hàng nhập** trên màn hình chi tiết phiếu nhập.
-  * [ ] **P3-S5-07** `[Test]` `P0` Xây dựng bộ Test Case đối chiếu bảng tính Excel mẫu (nhiều lô giá khác nhau -> bán xen kẽ -> nhập lùi ngày -> hủy phiếu nhập cũ -> trả hàng nhập -> bán tiếp), verify 100% `CurrentAvgCost`, `UnitCostSnapshot`, `BalanceQtyAfter`, `AvgCostAfter` khớp tuyệt đối đến từng đồng.
+  * [x] **P3-S5-05** `[Application]` `P1` Xây dựng Use Case **Trả hàng nhập** (gắn hoặc tham chiếu phiếu nhập gốc, xuất trả kho theo đúng `NetUnitCost` của lô nhập gốc, giảm công nợ phải trả hoặc tạo phiếu thu hoàn tiền NCC, kích hoạt `RecalculateCostEngine` nếu cần) + UI tạo phiếu Trả hàng nhập.
+  * [x] **P3-S5-06** `[Web]` `P1` Bổ sung nút **Hủy phiếu nhập** (Modal nhập lý do hủy, cảnh báo rõ ảnh hưởng giá vốn các phiếu bán sau đó) và nút **Trả hàng nhập** trên màn hình chi tiết phiếu nhập.
+  * [x] **P3-S5-07** `[Test]` `P0` Xây dựng bộ Test Case đối chiếu bảng tính Excel mẫu (nhiều lô giá khác nhau -> bán xen kẽ -> nhập lùi ngày -> hủy phiếu nhập cũ -> trả hàng nhập -> bán tiếp), verify 100% `CurrentAvgCost`, `UnitCostSnapshot`, `BalanceQtyAfter`, `AvgCostAfter` khớp tuyệt đối đến từng đồng.
 
 **Definition of Done (Sprint 5 / Phase 3):**
 * Pass 100% bộ Unit Test và Integration Test của `RecalculateCostEngine` (khớp tuyệt đối với bảng tính Excel mẫu).
@@ -398,7 +398,7 @@
 | :--- | :--- | :--- | :--- |
 | Import danh mục hàng hóa Excel | 1.000 mã hàng `< 3 giây` | Sprint 3 | [x] |
 | Tìm kiếm không dấu & quét Barcode | Phản hồi `< 150ms` | Sprint 3 | [x] |
-| Thuật toán Giá vốn MAC & Replay lùi ngày | Khớp 100% Excel mẫu, dùng `decimal` chuẩn | Sprint 4 – 5 | [ ] |
+| Thuật toán Giá vốn MAC & Replay lùi ngày | Khớp 100% Excel mẫu, dùng `decimal` chuẩn | Sprint 4 – 5 | [x] |
 | Bảo mật giá vốn/lợi nhuận Role Bán hàng | Loại bỏ khỏi API JSON (không chỉ ẩn UI) | Sprint 1 & 6 | [ ] |
 | In Kép (Dual Print) & Silent Print | 1 click/F9 ra 2 mẫu đúng máy in, Phiếu giao ẩn 100% giá/nợ | Sprint 7 | [ ] |
 | Khả năng in hóa đơn dài | `> 20 dòng` không cắt chữ/vỡ bảng trên A4, A5, K80 | Sprint 7 | [ ] |
