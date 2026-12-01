@@ -57,6 +57,9 @@ try
     });
 
     bool migrateOnly = args.Any(a => string.Equals(a, "--migrate-only", StringComparison.OrdinalIgnoreCase));
+    bool seedPaintDemo = args.Any(a => string.Equals(a, "--seed-paint-demo", StringComparison.OrdinalIgnoreCase));
+    bool resetPaintDemo = args.Any(a => string.Equals(a, "--reset-paint-demo", StringComparison.OrdinalIgnoreCase));
+    bool cliCommandOnly = migrateOnly || seedPaintDemo || resetPaintDemo;
 
     builder.Host.UseSerilog((context, services, configuration) => configuration
         .ReadFrom.Configuration(context.Configuration)
@@ -70,7 +73,16 @@ try
             retainedFileCountLimit: 30));
 
     builder.Services.AddHttpContextAccessor();
-    builder.Services.AddScoped<ICurrentUserService, HttpCurrentUserService>();
+    if (seedPaintDemo || resetPaintDemo)
+    {
+        builder.Services.AddSingleton<SeedCurrentUserContext>();
+        builder.Services.AddScoped<ICurrentUserService>(sp => sp.GetRequiredService<SeedCurrentUserContext>());
+    }
+    else
+    {
+        builder.Services.AddScoped<SeedCurrentUserContext>();
+        builder.Services.AddScoped<ICurrentUserService, HttpCurrentUserService>();
+    }
 
     builder.Services.AddApplication();
     builder.Services.AddInfrastructure();
@@ -79,7 +91,7 @@ try
     builder.Services.AddSignalR();
     builder.Services.AddSingleton<ILanConnectionTracker, InMemoryLanConnectionTracker>();
     builder.Services.AddSingleton<IMaintenanceModeCoordinator, MaintenanceModeCoordinator>();
-    if (!migrateOnly)
+    if (!cliCommandOnly)
     {
         builder.Services.AddHostedService<PgBackupBackgroundService>();
     }
@@ -221,7 +233,7 @@ try
         });
     }
 
-    if (migrateOnly || app.Configuration.GetValue("Database:AutoMigrateAndSeed", false))
+    if (cliCommandOnly || app.Configuration.GetValue("Database:AutoMigrateAndSeed", false))
     {
         using IServiceScope scope = app.Services.CreateScope();
         AccountingDbContext dbContext = scope.ServiceProvider.GetRequiredService<AccountingDbContext>();
@@ -229,6 +241,26 @@ try
 
         DbSeeder seeder = scope.ServiceProvider.GetRequiredService<DbSeeder>();
         await seeder.SeedAsync();
+
+        if (seedPaintDemo || resetPaintDemo)
+        {
+            PaintDemoSeeder paintSeeder = scope.ServiceProvider.GetRequiredService<PaintDemoSeeder>();
+            PaintDemoSeedSummary summary = await paintSeeder.SeedAsync(forceReset: resetPaintDemo);
+            Log.Information(
+                "{Message} Users={Users}, Units={Units}, Categories={Categories}, Products={Products}, Partners={Partners}, Purchases={Purchases}, Sales={Sales}, PurchaseReturns={PurchaseReturns}, SalesReturns={SalesReturns}, CashVouchers={CashVouchers}",
+                summary.Message,
+                summary.UsersCount,
+                summary.UnitsCount,
+                summary.CategoriesCount,
+                summary.ProductsCount,
+                summary.PartnersCount,
+                summary.PurchaseInvoicesCount,
+                summary.SalesInvoicesCount,
+                summary.PurchaseReturnsCount,
+                summary.SalesReturnsCount,
+                summary.CashVouchersCount);
+            return;
+        }
 
         if (migrateOnly)
         {

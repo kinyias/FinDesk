@@ -36,6 +36,7 @@ public static class DependencyInjection
         services.AddScoped<IAccountingDbContext>(sp => sp.GetRequiredService<AccountingDbContext>());
         services.AddSingleton<IDbConnectionFactory, NpgsqlConnectionFactory>();
         services.AddScoped<DbSeeder>();
+        services.AddScoped<PaintDemoSeeder>();
         services.AddScoped<IProductQuickSearchQuery, ProductQuickSearchRepository>();
         services.AddScoped<IProductExcelService, ProductExcelService>();
         services.AddScoped<ICashbookExcelService, CashbookExcelService>();
