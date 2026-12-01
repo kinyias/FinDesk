@@ -1,6 +1,7 @@
 using Accounting.Application.Abstractions;
 using Accounting.Application.Features.Cashbook;
 using Accounting.Application.Features.Catalog;
+using Accounting.Application.Features.Reports;
 using Accounting.Infrastructure.Excel;
 using Accounting.Infrastructure.Persistence;
 using Accounting.Infrastructure.Persistence.Queries;
@@ -28,10 +29,15 @@ public static class DependencyInjection
         });
 
         services.AddScoped<IAccountingDbContext>(sp => sp.GetRequiredService<AccountingDbContext>());
+        services.AddSingleton<IDbConnectionFactory, NpgsqlConnectionFactory>();
         services.AddScoped<DbSeeder>();
         services.AddScoped<IProductQuickSearchQuery, ProductQuickSearchRepository>();
         services.AddScoped<IProductExcelService, ProductExcelService>();
         services.AddScoped<ICashbookExcelService, CashbookExcelService>();
+        services.AddScoped<IDebtReportService, DebtReportRepository>();
+        services.AddScoped<IDebtReportExcelExporter, DebtReportExcelExporter>();
+        services.AddScoped<IInventoryReportService, InventoryReportRepository>();
+        services.AddScoped<IInventoryReportExcelExporter, InventoryReportExcelExporter>();
 
         services.AddOptions<JwtOptions>()
             .Configure<IConfiguration>((opts, config) =>

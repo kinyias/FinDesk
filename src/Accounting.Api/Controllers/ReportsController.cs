@@ -1,0 +1,130 @@
+using Accounting.Application.Abstractions;
+using Accounting.Application.Features.Reports;
+using Accounting.Domain.Enums;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Accounting.Api.Controllers;
+
+[ApiController]
+[Route("api/reports")]
+[Authorize]
+public sealed class ReportsController(
+    IDebtReportService debtReportService,
+    IDebtReportExcelExporter debtExcelExporter,
+    IInventoryReportService inventoryReportService,
+    IInventoryReportExcelExporter inventoryExcelExporter,
+    ICurrentUserService currentUserService) : ControllerBase
+{
+    private const string XlsxContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+    [HttpGet("debt/summary")]
+    public async Task<ActionResult<DebtSummaryReportResponse>> GetDebtSummary(
+        [FromQuery] DebtType debtType = DebtType.Receivable,
+        [FromQuery] DateTimeOffset? fromDate = null,
+        [FromQuery] DateTimeOffset? toDate = null,
+        [FromQuery] bool onlyWithBalance = false,
+        [FromQuery] string? search = null,
+        CancellationToken cancellationToken = default)
+    {
+        return Ok(await debtReportService.GetDebtSummaryAsync(
+            new DebtSummaryFilterRequest(debtType, fromDate, toDate, onlyWithBalance, search),
+            cancellationToken));
+    }
+
+    [HttpGet("debt/ledger/{partnerId:guid}")]
+    public async Task<ActionResult<PartnerDebtLedgerResponse>> GetPartnerDebtLedger(
+        Guid partnerId,
+        [FromQuery] DebtType debtType = DebtType.Receivable,
+        [FromQuery] DateTimeOffset? fromDate = null,
+        [FromQuery] DateTimeOffset? toDate = null,
+        CancellationToken cancellationToken = default)
+    {
+        return Ok(await debtReportService.GetPartnerLedgerAsync(
+            partnerId, debtType, fromDate, toDate, cancellationToken));
+    }
+
+    [HttpGet("debt/export")]
+    public async Task<IActionResult> ExportDebtSummary(
+        [FromQuery] DebtType debtType = DebtType.Receivable,
+        [FromQuery] DateTimeOffset? fromDate = null,
+        [FromQuery] DateTimeOffset? toDate = null,
+        [FromQuery] bool onlyWithBalance = false,
+        [FromQuery] string? search = null,
+        CancellationToken cancellationToken = default)
+    {
+        byte[] bytes = await debtExcelExporter.ExportDebtSummaryAsync(
+            new DebtSummaryFilterRequest(debtType, fromDate, toDate, onlyWithBalance, search),
+            cancellationToken);
+        string kind = debtType == DebtType.Receivable ? "PhaiThu" : "PhaiTra";
+        return File(bytes, XlsxContentType, $"FinDesk_CongNo_{kind}_{DateTime.UtcNow:yyyyMMdd_HHmm}.xlsx");
+    }
+
+    [HttpGet("debt/ledger/{partnerId:guid}/export")]
+    public async Task<IActionResult> ExportPartnerDebtLedger(
+        Guid partnerId,
+        [FromQuery] DebtType debtType = DebtType.Receivable,
+        [FromQuery] DateTimeOffset? fromDate = null,
+        [FromQuery] DateTimeOffset? toDate = null,
+        CancellationToken cancellationToken = default)
+    {
+        byte[] bytes = await debtExcelExporter.ExportPartnerLedgerAsync(
+            partnerId, debtType, fromDate, toDate, cancellationToken);
+        return File(bytes, XlsxContentType, $"FinDesk_DoiChieuCongNo_{DateTime.UtcNow:yyyyMMdd_HHmm}.xlsx");
+    }
+
+    [HttpGet("inventory/summary")]
+    public async Task<ActionResult<InventorySummaryReportResponse>> GetInventorySummary(
+        [FromQuery] DateTimeOffset? fromDate = null,
+        [FromQuery] DateTimeOffset? toDate = null,
+        [FromQuery] Guid? categoryId = null,
+        [FromQuery] Guid? productId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] bool onlyWithActivity = false,
+        CancellationToken cancellationToken = default)
+    {
+        return Ok(await inventoryReportService.GetInventorySummaryAsync(
+            new InventorySummaryFilterRequest(fromDate, toDate, categoryId, productId, search, onlyWithActivity),
+            cancellationToken));
+    }
+
+    [HttpGet("inventory/stock-card/{productId:guid}")]
+    public async Task<ActionResult<ProductStockCardResponse>> GetStockCard(
+        Guid productId,
+        [FromQuery] DateTimeOffset? fromDate = null,
+        [FromQuery] DateTimeOffset? toDate = null,
+        CancellationToken cancellationToken = default)
+    {
+        return Ok(await inventoryReportService.GetStockCardAsync(
+            productId, fromDate, toDate, cancellationToken));
+    }
+
+    [HttpGet("inventory/export")]
+    public async Task<IActionResult> ExportInventorySummary(
+        [FromQuery] DateTimeOffset? fromDate = null,
+        [FromQuery] DateTimeOffset? toDate = null,
+        [FromQuery] Guid? categoryId = null,
+        [FromQuery] Guid? productId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] bool onlyWithActivity = false,
+        CancellationToken cancellationToken = default)
+    {
+        byte[] bytes = await inventoryExcelExporter.ExportInventorySummaryAsync(
+            new InventorySummaryFilterRequest(fromDate, toDate, categoryId, productId, search, onlyWithActivity),
+            currentUserService.CanViewCostAndProfit,
+            cancellationToken);
+        return File(bytes, XlsxContentType, $"FinDesk_XuatNhapTon_{DateTime.UtcNow:yyyyMMdd_HHmm}.xlsx");
+    }
+
+    [HttpGet("inventory/stock-card/{productId:guid}/export")]
+    public async Task<IActionResult> ExportStockCard(
+        Guid productId,
+        [FromQuery] DateTimeOffset? fromDate = null,
+        [FromQuery] DateTimeOffset? toDate = null,
+        CancellationToken cancellationToken = default)
+    {
+        byte[] bytes = await inventoryExcelExporter.ExportStockCardAsync(
+            productId, fromDate, toDate, currentUserService.CanViewCostAndProfit, cancellationToken);
+        return File(bytes, XlsxContentType, $"FinDesk_TheKho_{DateTime.UtcNow:yyyyMMdd_HHmm}.xlsx");
+    }
+}
