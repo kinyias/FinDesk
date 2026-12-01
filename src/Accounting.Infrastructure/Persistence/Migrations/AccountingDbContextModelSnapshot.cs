@@ -943,6 +943,8 @@ namespace Accounting.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("PartnerId", "TransactionDate", "Id");
 
+                    b.HasIndex("DebtType", "PartnerId", "TransactionDate", "Id");
+
                     b.ToTable("DebtTransactions", (string)null);
                 });
 
@@ -1009,6 +1011,8 @@ namespace Accounting.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("RefType", "RefId");
+
+                    b.HasIndex("IsVoided", "TransactionDate", "ProductId");
 
                     b.HasIndex("ProductId", "TransactionDate", "Id");
 

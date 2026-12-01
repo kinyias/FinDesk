@@ -29,6 +29,7 @@ public sealed class InventoryTransactionConfiguration : IEntityTypeConfiguration
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(x => new { x.ProductId, x.TransactionDate, x.Id });
+        builder.HasIndex(x => new { x.IsVoided, x.TransactionDate, x.ProductId });
         builder.HasIndex(x => new { x.RefType, x.RefId });
     }
 }
@@ -55,6 +56,7 @@ public sealed class DebtTransactionConfiguration : IEntityTypeConfiguration<Debt
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(x => new { x.PartnerId, x.TransactionDate, x.Id });
+        builder.HasIndex(x => new { x.DebtType, x.PartnerId, x.TransactionDate, x.Id });
         builder.HasIndex(x => new { x.RefType, x.RefId });
     }
 }
