@@ -366,7 +366,7 @@
 **Mục tiêu Sprint:** Hoàn thiện bộ cài đặt một chạm cho máy không rành IT, vượt qua bài test áp lực đa máy LAN và test bất biến kế toán ngẫu nhiên.
 
 * **Windows Service & Bộ cài đặt Inno Setup (`PLAN.md` §2, §6, §8.2)**
-  * [ ] **P6-S12-01** `[Api]` `P0` Cấu hình `Accounting.Api` chạy ổn định dưới dạng **Windows Service** (`Microsoft.Extensions.Hosting.WindowsServices`, tên service `LanAccountingServer`, tự khởi động `Automatic` cùng Windows và tự phục hồi khi lỗi).
+  * [x] **P6-S12-01** `[Api]` `P0` Cấu hình `Accounting.Api` chạy ổn định dưới dạng **Windows Service** (`Microsoft.Extensions.Hosting.WindowsServices`, tên service `LanAccountingServer`, tự khởi động `Automatic` cùng Windows và tự phục hồi khi lỗi).
   * [ ] **P6-S12-02** `[Installer]` `P0` Xây dựng script Inno Setup `installer/ServerSetup.iss` xuất ra **`ServerSetup.exe`**:
     * Đóng gói `Accounting.Api` (self-contained `.NET 10`), `Accounting.DesktopShell`, `accounting-web` build tĩnh (phục vụ trực tiếp từ Kestrel/WebView2), PostgreSQL 16 Silent Installer (hoặc kiểm tra nếu đã có) và WebView2 Runtime Bootstrapper.
     * Tự động chạy script khởi tạo user/database PostgreSQL, chạy EF Core migration, đăng ký và khởi động Windows Service cổng `5000`.
@@ -377,13 +377,13 @@
     * Mở sẵn dialog nhập IP Server LAN ở lần chạy đầu tiên.
 
 * **Kiểm thử Bất biến Kế toán, Tải đa máy LAN & UAT (`PLAN.md` §8.1, §8.4)**
-  * [ ] **P6-S12-04** `[Test]` `P0` Xây dựng bộ **Automated Accounting Invariants Test** (`Accounting.Integration.Tests`): sinh chuỗi giao dịch ngẫu nhiên phức hợp (**Mua nhiều lô -> Bán -> Thu/Chi nợ -> Hủy phiếu mua cũ -> Nhập bù -> Trả hàng -> Bán tiếp**) và kiểm chứng các phương trình kế toán cân bằng tuyệt đối đến từng đồng (`0.00`).
-  * [ ] **P6-S12-05** `[Test]` `P0` Viết **Multi-Client LAN Concurrency Load Test**: dùng `k6` hoặc xUnit parallel tasks giả lập **5 máy trạm LAN đồng thời** liên tục chốt hóa đơn bán hàng có trùng lặp `ProductId` và `PartnerId`:
+  * [x] **P6-S12-04** `[Test]` `P0` Xây dựng bộ **Automated Accounting Invariants Test** (`Accounting.Integration.Tests`): sinh chuỗi giao dịch ngẫu nhiên phức hợp (**Mua nhiều lô -> Bán -> Thu/Chi nợ -> Hủy phiếu mua cũ -> Nhập bù -> Trả hàng -> Bán tiếp**) và kiểm chứng các phương trình kế toán cân bằng tuyệt đối đến từng đồng (`0.00`).
+  * [x] **P6-S12-05** `[Test]` `P0` Viết **Multi-Client LAN Concurrency Load Test**: dùng `k6` hoặc xUnit parallel tasks giả lập **5 máy trạm LAN đồng thời** liên tục chốt hóa đơn bán hàng có trùng lặp `ProductId` và `PartnerId`:
     * Xác nhận 0 Deadlock, 0 Race Condition, `CurrentStock == Sum(InventoryTransactions.QtyChange)`, `CurrentReceivable == Sum(DebtTransactions.AmountChange)`.
   * [ ] **P6-S12-06** `[Test]` `P0` Thực hiện **UAT & Clean Windows Install Test** trên máy ảo Windows 10/11 sạch (không có sẵn .NET SDK / Node / Postgres):
     * Đo thời gian cài đặt `ServerSetup.exe` & `ClientSetup.exe` (`< 10 phút`).
     * Kiểm thử luồng End-to-End thực tế: Import 1.000 SP -> Nhập hàng -> Bán 20+ dòng -> `F9` In kép A5/K80 -> Thu nợ -> Xem XNT/Công nợ/Lợi nhuận -> Xuất Excel -> Khóa sổ -> Backup & Restore.
-  * [ ] **P6-S12-07** `[Installer]` `P2` Soạn tài liệu hướng dẫn ngắn (Deployment & Troubleshooting Checklist): đặt IP LAN tĩnh trên Windows, xử lý Firewall mạng LAN, đổi máy in mặc định và quy trình khôi phục dữ liệu khi thay máy chủ.
+  * [x] **P6-S12-07** `[Installer]` `P2` Soạn tài liệu hướng dẫn ngắn (Deployment & Troubleshooting Checklist): đặt IP LAN tĩnh trên Windows, xử lý Firewall mạng LAN, đổi máy in mặc định và quy trình khôi phục dữ liệu khi thay máy chủ.
 
 **Definition of Done (Sprint 12 / Phase 6):**
 * Cài đặt mới trên máy Windows sạch hoàn tất dưới 10 phút (cả Server và Client).
