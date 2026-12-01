@@ -142,3 +142,40 @@ public sealed class PurchaseReturnItem : BaseEntity
     public decimal TotalLineAmount { get; set; }
     public string? Notes { get; set; }
 }
+
+public sealed class SalesReturn : AuditableEntity, IConcurrencyToken
+{
+    public string Code { get; set; } = string.Empty;
+    public Guid CustomerId { get; set; }
+    public Partner? Customer { get; set; }
+    public Guid SalesInvoiceId { get; set; }
+    public SalesInvoice? SalesInvoice { get; set; }
+    public DateTimeOffset ReturnDate { get; set; } = DateTimeOffset.UtcNow;
+
+    public decimal TotalAmount { get; set; }
+    public decimal RefundedAmount { get; set; }
+
+    public InvoiceStatus Status { get; set; } = InvoiceStatus.Completed;
+    public string? Notes { get; set; }
+    public string? CancelReason { get; set; }
+    public DateTimeOffset? CancelledAt { get; set; }
+    public string? CancelledBy { get; set; }
+    public uint RowVersion { get; set; }
+
+    public ICollection<SalesReturnItem> Items { get; set; } = [];
+}
+
+public sealed class SalesReturnItem : BaseEntity
+{
+    public Guid SalesReturnId { get; set; }
+    public SalesReturn? SalesReturn { get; set; }
+    public Guid ProductId { get; set; }
+    public Product? Product { get; set; }
+    public Guid? SalesInvoiceItemId { get; set; }
+
+    public decimal Quantity { get; set; }
+    public decimal UnitPrice { get; set; }
+    public decimal UnitCostSnapshot { get; set; }
+    public decimal TotalLineAmount { get; set; }
+    public string? Notes { get; set; }
+}

@@ -218,3 +218,63 @@ public sealed class PurchaseReturnItemConfiguration : IEntityTypeConfiguration<P
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+public sealed class SalesReturnConfiguration : IEntityTypeConfiguration<SalesReturn>
+{
+    public void Configure(EntityTypeBuilder<SalesReturn> builder)
+    {
+        builder.ToTable("SalesReturns");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.Code).HasMaxLength(32).IsRequired();
+        builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(x => x.Notes).HasMaxLength(1000);
+        builder.Property(x => x.CancelReason).HasMaxLength(500);
+        builder.Property(x => x.CancelledBy).HasMaxLength(100);
+        builder.Property(x => x.CreatedBy).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.UpdatedBy).HasMaxLength(100);
+
+        builder.Property(x => x.TotalAmount).HasPrecision(18, 2);
+        builder.Property(x => x.RefundedAmount).HasPrecision(18, 2);
+        builder.Property(x => x.RowVersion).IsRowVersion();
+
+        builder.HasOne(x => x.Customer)
+            .WithMany()
+            .HasForeignKey(x => x.CustomerId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(x => x.SalesInvoice)
+            .WithMany()
+            .HasForeignKey(x => x.SalesInvoiceId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(x => x.Code).IsUnique();
+        builder.HasIndex(x => new { x.CustomerId, x.ReturnDate });
+        builder.HasIndex(x => x.SalesInvoiceId);
+    }
+}
+
+public sealed class SalesReturnItemConfiguration : IEntityTypeConfiguration<SalesReturnItem>
+{
+    public void Configure(EntityTypeBuilder<SalesReturnItem> builder)
+    {
+        builder.ToTable("SalesReturnItems");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.Quantity).HasPrecision(18, 4);
+        builder.Property(x => x.UnitPrice).HasPrecision(18, 4);
+        builder.Property(x => x.UnitCostSnapshot).HasPrecision(18, 4);
+        builder.Property(x => x.TotalLineAmount).HasPrecision(18, 2);
+        builder.Property(x => x.Notes).HasMaxLength(500);
+
+        builder.HasOne(x => x.SalesReturn)
+            .WithMany(x => x.Items)
+            .HasForeignKey(x => x.SalesReturnId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne(x => x.Product)
+            .WithMany()
+            .HasForeignKey(x => x.ProductId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}

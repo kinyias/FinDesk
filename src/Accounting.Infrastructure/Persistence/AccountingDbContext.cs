@@ -27,6 +27,8 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
     public DbSet<PurchaseReturnItem> PurchaseReturnItems => Set<PurchaseReturnItem>();
     public DbSet<SalesInvoice> SalesInvoices => Set<SalesInvoice>();
     public DbSet<SalesInvoiceItem> SalesInvoiceItems => Set<SalesInvoiceItem>();
+    public DbSet<SalesReturn> SalesReturns => Set<SalesReturn>();
+    public DbSet<SalesReturnItem> SalesReturnItems => Set<SalesReturnItem>();
     public DbSet<CashVoucher> CashVouchers => Set<CashVoucher>();
 
     public DbSet<InventoryTransaction> InventoryTransactions => Set<InventoryTransaction>();
@@ -125,6 +127,17 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
         await Database.ExecuteSqlRawAsync(
             "SELECT \"Id\" FROM \"Partners\" WHERE \"Id\" = ANY(@p0) ORDER BY \"Id\" FOR UPDATE",
             [sortedIds],
+            cancellationToken);
+    }
+
+    public async Task AcquireTransactionLockAsync(
+        string lockKey,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(lockKey);
+        await Database.ExecuteSqlRawAsync(
+            "SELECT pg_advisory_xact_lock(hashtext(@p0)::bigint)",
+            [lockKey],
             cancellationToken);
     }
 

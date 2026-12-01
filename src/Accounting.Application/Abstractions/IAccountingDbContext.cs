@@ -20,6 +20,8 @@ public interface IAccountingDbContext
     DbSet<PurchaseReturnItem> PurchaseReturnItems { get; }
     DbSet<SalesInvoice> SalesInvoices { get; }
     DbSet<SalesInvoiceItem> SalesInvoiceItems { get; }
+    DbSet<SalesReturn> SalesReturns { get; }
+    DbSet<SalesReturnItem> SalesReturnItems { get; }
     DbSet<CashVoucher> CashVouchers { get; }
 
     DbSet<InventoryTransaction> InventoryTransactions { get; }
@@ -38,4 +40,5 @@ public interface IAccountingDbContext
     Task RollbackTransactionAsync(CancellationToken cancellationToken = default);
     Task LockProductsForUpdateAsync(IEnumerable<Guid> productIds, CancellationToken cancellationToken = default);
     Task LockPartnersForUpdateAsync(IEnumerable<Guid> partnerIds, CancellationToken cancellationToken = default);
+    Task AcquireTransactionLockAsync(string lockKey, CancellationToken cancellationToken = default);
 }

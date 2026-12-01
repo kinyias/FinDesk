@@ -2,6 +2,7 @@ using Accounting.Application.Abstractions;
 using Accounting.Application.Security;
 using Accounting.Domain.Common;
 using Accounting.Domain.Entities.Catalog;
+using Accounting.Domain.Entities.Partners;
 using Accounting.Domain.Entities.System;
 using Accounting.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -20,6 +21,7 @@ public sealed class DbSeeder(
         await SeedRolesAsync(now, cancellationToken);
         await SeedDefaultAdminAsync(defaultAdminPassword, now, cancellationToken);
         await SeedDefaultUnitsAsync(now, cancellationToken);
+        await SeedDefaultWalkInCustomerAsync(now, cancellationToken);
         await SeedDefaultSettingsAsync(now, cancellationToken);
     }
 
@@ -117,6 +119,31 @@ public sealed class DbSeeder(
         {
             await dbContext.SaveChangesAsync(cancellationToken);
         }
+    }
+
+    private async Task SeedDefaultWalkInCustomerAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        bool exists = await dbContext.Partners
+            .AnyAsync(p => p.Code == "KH-0000", cancellationToken);
+
+        if (exists)
+        {
+            return;
+        }
+
+        dbContext.Partners.Add(new Partner
+        {
+            Code = "KH-0000",
+            Name = "Khách lẻ",
+            NormalizedName = VietnameseTextNormalizer.Normalize("Khách lẻ"),
+            PartnerType = PartnerType.Customer,
+            Notes = "Khách hàng bán lẻ mặc định tại quầy POS",
+            IsActive = true,
+            CreatedAt = now,
+            CreatedBy = "seed"
+        });
+
+        await dbContext.SaveChangesAsync(cancellationToken);
     }
 
     private async Task SeedDefaultSettingsAsync(DateTimeOffset now, CancellationToken cancellationToken)
