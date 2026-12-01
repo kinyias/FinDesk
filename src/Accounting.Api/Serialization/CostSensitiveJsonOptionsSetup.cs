@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Accounting.Application.Security;
 using Microsoft.AspNetCore.Mvc;
@@ -15,6 +16,7 @@ public sealed class CostSensitiveJsonOptionsSetup(IHttpContextAccessor httpConte
 {
     public void Configure(JsonOptions options)
     {
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
         DefaultJsonTypeInfoResolver resolver = new();
         resolver.Modifiers.Add(CostSensitiveJsonTypeModifier.CreateModifier(CanCurrentHttpUserViewCost));
         options.JsonSerializerOptions.TypeInfoResolver = resolver;

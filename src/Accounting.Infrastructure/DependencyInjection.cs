@@ -1,5 +1,8 @@
 using Accounting.Application.Abstractions;
+using Accounting.Application.Features.Catalog;
+using Accounting.Infrastructure.Excel;
 using Accounting.Infrastructure.Persistence;
+using Accounting.Infrastructure.Persistence.Queries;
 using Accounting.Infrastructure.Security;
 using Accounting.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +28,8 @@ public static class DependencyInjection
 
         services.AddScoped<IAccountingDbContext>(sp => sp.GetRequiredService<AccountingDbContext>());
         services.AddScoped<DbSeeder>();
+        services.AddScoped<IProductQuickSearchQuery, ProductQuickSearchRepository>();
+        services.AddScoped<IProductExcelService, ProductExcelService>();
 
         services.AddOptions<JwtOptions>()
             .Configure<IConfiguration>((opts, config) =>

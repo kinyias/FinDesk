@@ -1,0 +1,496 @@
+using Accounting.Application.Abstractions;
+using Accounting.Application.Common;
+using Accounting.Application.Common.Exceptions;
+using Accounting.Domain.Common;
+using Accounting.Domain.Entities.Ledgers;
+using Accounting.Domain.Entities.Partners;
+using Accounting.Domain.Enums;
+using FluentValidation;
+using Microsoft.EntityFrameworkCore;
+
+namespace Accounting.Application.Features.Partners;
+
+public sealed record PartnerDto(
+    Guid Id,
+    string Code,
+    string Name,
+    PartnerType PartnerType,
+    string PartnerTypeLabel,
+    string? Phone,
+    string? Address,
+    string? TaxCode,
+    string? Email,
+    string? Notes,
+    decimal CurrentReceivable,
+    decimal CurrentPayable,
+    bool IsActive,
+    DateTimeOffset CreatedAt);
+
+public sealed record PartnerFilterRequest(
+    PartnerType? PartnerType = null,
+    string? Search = null,
+    bool? HasDebt = null,
+    bool? IsActive = null);
+
+public sealed record CreatePartnerRequest(
+    string? Code,
+    string Name,
+    PartnerType PartnerType,
+    string? Phone = null,
+    string? Address = null,
+    string? TaxCode = null,
+    string? Email = null,
+    string? Notes = null,
+    decimal OpeningReceivable = 0m,
+    decimal OpeningPayable = 0m);
+
+public sealed record UpdatePartnerRequest(
+    string Code,
+    string Name,
+    PartnerType PartnerType,
+    string? Phone,
+    string? Address,
+    string? TaxCode,
+    string? Email,
+    string? Notes,
+    bool IsActive);
+
+public sealed record SetOpeningDebtRequest(
+    DebtType DebtType,
+    decimal Amount,
+    DateTimeOffset? TransactionDate = null,
+    string? Notes = null);
+
+public sealed record DeletePartnerResult(bool SoftDeleted, string Message);
+
+public sealed class CreatePartnerRequestValidator : AbstractValidator<CreatePartnerRequest>
+{
+    public CreatePartnerRequestValidator()
+    {
+        RuleFor(x => x.Code).MaximumLength(50);
+        RuleFor(x => x.Name)
+            .NotEmpty().WithMessage("Tên đối tác không được để trống.")
+            .MaximumLength(250);
+        RuleFor(x => x.PartnerType).IsInEnum().WithMessage("Loại đối tác không hợp lệ.");
+        RuleFor(x => x.Phone).MaximumLength(32);
+        RuleFor(x => x.Address).MaximumLength(500);
+        RuleFor(x => x.TaxCode).MaximumLength(32);
+        RuleFor(x => x.Email)
+            .EmailAddress().When(x => !string.IsNullOrWhiteSpace(x.Email))
+            .MaximumLength(150);
+        RuleFor(x => x.Notes).MaximumLength(1000);
+        RuleFor(x => x.OpeningReceivable).GreaterThanOrEqualTo(0m);
+        RuleFor(x => x.OpeningPayable).GreaterThanOrEqualTo(0m);
+    }
+}
+
+public sealed class UpdatePartnerRequestValidator : AbstractValidator<UpdatePartnerRequest>
+{
+    public UpdatePartnerRequestValidator()
+    {
+        RuleFor(x => x.Code)
+            .NotEmpty().WithMessage("Mã đối tác không được để trống.")
+            .MaximumLength(50);
+        RuleFor(x => x.Name)
+            .NotEmpty().WithMessage("Tên đối tác không được để trống.")
+            .MaximumLength(250);
+        RuleFor(x => x.PartnerType).IsInEnum();
+        RuleFor(x => x.Phone).MaximumLength(32);
+        RuleFor(x => x.Address).MaximumLength(500);
+        RuleFor(x => x.TaxCode).MaximumLength(32);
+        RuleFor(x => x.Email)
+            .EmailAddress().When(x => !string.IsNullOrWhiteSpace(x.Email))
+            .MaximumLength(150);
+        RuleFor(x => x.Notes).MaximumLength(1000);
+    }
+}
+
+public sealed class SetOpeningDebtRequestValidator : AbstractValidator<SetOpeningDebtRequest>
+{
+    public SetOpeningDebtRequestValidator()
+    {
+        RuleFor(x => x.DebtType).IsInEnum();
+        RuleFor(x => x.Amount).GreaterThanOrEqualTo(0m).WithMessage("Số dư công nợ đầu kỳ không được âm.");
+        RuleFor(x => x.Notes).MaximumLength(500);
+    }
+}
+
+public interface IPartnerService
+{
+    Task<IReadOnlyList<PartnerDto>> GetListAsync(PartnerFilterRequest filter, CancellationToken cancellationToken = default);
+    Task<PartnerDto> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<PartnerDto> CreateAsync(CreatePartnerRequest request, CancellationToken cancellationToken = default);
+    Task<PartnerDto> UpdateAsync(Guid id, UpdatePartnerRequest request, CancellationToken cancellationToken = default);
+    Task<DeletePartnerResult> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<PartnerDto> SetOpeningDebtAsync(Guid id, SetOpeningDebtRequest request, CancellationToken cancellationToken = default);
+}
+
+public sealed class PartnerService(
+    IAccountingDbContext dbContext,
+    ICurrentUserService currentUserService,
+    IDateTimeProvider dateTimeProvider,
+    IValidator<CreatePartnerRequest> createValidator,
+    IValidator<UpdatePartnerRequest> updateValidator,
+    IValidator<SetOpeningDebtRequest> openingDebtValidator) : IPartnerService
+{
+    public async Task<IReadOnlyList<PartnerDto>> GetListAsync(
+        PartnerFilterRequest filter,
+        CancellationToken cancellationToken = default)
+    {
+        IQueryable<Partner> query = dbContext.Partners.AsNoTracking();
+
+        if (filter.IsActive.HasValue)
+        {
+            query = query.Where(p => p.IsActive == filter.IsActive.Value);
+        }
+
+        if (filter.PartnerType.HasValue)
+        {
+            query = filter.PartnerType.Value switch
+            {
+                PartnerType.Customer => query.Where(p => p.PartnerType == PartnerType.Customer || p.PartnerType == PartnerType.Both),
+                PartnerType.Supplier => query.Where(p => p.PartnerType == PartnerType.Supplier || p.PartnerType == PartnerType.Both),
+                _ => query.Where(p => p.PartnerType == PartnerType.Both)
+            };
+        }
+
+        if (filter.HasDebt == true)
+        {
+            query = query.Where(p => p.CurrentReceivable != 0m || p.CurrentPayable != 0m);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            string raw = filter.Search.Trim();
+            string codeUpper = raw.ToUpperInvariant();
+            string normalized = VietnameseTextNormalizer.Normalize(raw);
+            query = query.Where(p =>
+                EF.Functions.Like(p.Code, $"%{codeUpper}%") ||
+                (p.Phone != null && EF.Functions.Like(p.Phone, $"%{raw}%")) ||
+                EF.Functions.Like(p.NormalizedName, $"%{normalized}%"));
+        }
+
+        List<Partner> items = await query.OrderBy(p => p.Code).ToListAsync(cancellationToken);
+        return items.Select(MapDto).ToList();
+    }
+
+    public async Task<PartnerDto> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        Partner partner = await dbContext.Partners
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == id, cancellationToken)
+            ?? throw new NotFoundException($"Không tìm thấy đối tác với ID '{id}'.");
+
+        return MapDto(partner);
+    }
+
+    public async Task<PartnerDto> CreateAsync(
+        CreatePartnerRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        await createValidator.ValidateAndThrowAsync(request, cancellationToken);
+
+        string prefix = request.PartnerType == PartnerType.Supplier ? "NCC-" : "KH-";
+        string code;
+        if (string.IsNullOrWhiteSpace(request.Code))
+        {
+            List<string> existingCodes = await dbContext.Partners
+                .AsNoTracking()
+                .Where(p => EF.Functions.Like(p.Code, $"{prefix}%"))
+                .Select(p => p.Code)
+                .ToListAsync(cancellationToken);
+            int nextNum = CodeSequenceHelper.ExtractMaxNumericSuffix(existingCodes, prefix) + 1;
+            code = CodeSequenceHelper.FormatSequenceCode(prefix, nextNum, 4);
+        }
+        else
+        {
+            code = request.Code.Trim().ToUpperInvariant();
+            bool codeExists = await dbContext.Partners
+                .AnyAsync(p => p.Code == code, cancellationToken);
+            if (codeExists)
+            {
+                throw new ConflictException($"Mã đối tác '{code}' đã tồn tại.", "PARTNER_CODE_DUPLICATE");
+            }
+        }
+
+        string? phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
+        if (phone is not null)
+        {
+            bool phoneExists = await dbContext.Partners
+                .AnyAsync(p => p.Phone == phone, cancellationToken);
+            if (phoneExists)
+            {
+                throw new ConflictException($"Số điện thoại '{phone}' đã thuộc về đối tác khác.", "PARTNER_PHONE_DUPLICATE");
+            }
+        }
+
+        decimal openingReceivable = AccountingMath.RoundMoney(request.OpeningReceivable);
+        decimal openingPayable = AccountingMath.RoundMoney(request.OpeningPayable);
+
+        if (openingReceivable > 0m && request.PartnerType == PartnerType.Supplier)
+        {
+            throw new BusinessRuleException("Nhà cung cấp không áp dụng dư nợ phải thu đầu kỳ.");
+        }
+
+        if (openingPayable > 0m && request.PartnerType == PartnerType.Customer)
+        {
+            throw new BusinessRuleException("Khách hàng không áp dụng dư nợ phải trả đầu kỳ.");
+        }
+
+        DateTimeOffset now = dateTimeProvider.UtcNow;
+        string name = request.Name.Trim();
+
+        Partner partner = new()
+        {
+            Code = code,
+            Name = name,
+            NormalizedName = VietnameseTextNormalizer.Normalize(name),
+            PartnerType = request.PartnerType,
+            Phone = phone,
+            Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim(),
+            TaxCode = string.IsNullOrWhiteSpace(request.TaxCode) ? null : request.TaxCode.Trim(),
+            Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim(),
+            Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
+            CurrentReceivable = openingReceivable,
+            CurrentPayable = openingPayable,
+            IsActive = true,
+            CreatedAt = now,
+            CreatedBy = currentUserService.Username
+        };
+
+        await using IAsyncDisposable tx = await dbContext.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            dbContext.Partners.Add(partner);
+
+            if (openingReceivable > 0m)
+            {
+                dbContext.DebtTransactions.Add(new DebtTransaction
+                {
+                    PartnerId = partner.Id,
+                    DebtType = DebtType.Receivable,
+                    TransactionDate = now,
+                    RefType = DebtRefType.OpeningBalance,
+                    RefId = partner.Id,
+                    RefCode = $"NDK-{partner.Code}",
+                    AmountChange = openingReceivable,
+                    BalanceAfter = openingReceivable,
+                    Notes = "Khởi tạo nợ phải thu đầu kỳ",
+                    CreatedAt = now,
+                    CreatedBy = currentUserService.Username
+                });
+            }
+
+            if (openingPayable > 0m)
+            {
+                dbContext.DebtTransactions.Add(new DebtTransaction
+                {
+                    PartnerId = partner.Id,
+                    DebtType = DebtType.Payable,
+                    TransactionDate = now,
+                    RefType = DebtRefType.OpeningBalance,
+                    RefId = partner.Id,
+                    RefCode = $"NDK-{partner.Code}",
+                    AmountChange = openingPayable,
+                    BalanceAfter = openingPayable,
+                    Notes = "Khởi tạo nợ phải trả đầu kỳ",
+                    CreatedAt = now,
+                    CreatedBy = currentUserService.Username
+                });
+            }
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await dbContext.CommitTransactionAsync(cancellationToken);
+        }
+        catch
+        {
+            await dbContext.RollbackTransactionAsync(cancellationToken);
+            throw;
+        }
+
+        return MapDto(partner);
+    }
+
+    public async Task<PartnerDto> UpdateAsync(
+        Guid id,
+        UpdatePartnerRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        await updateValidator.ValidateAndThrowAsync(request, cancellationToken);
+
+        Partner partner = await dbContext.Partners
+            .FirstOrDefaultAsync(p => p.Id == id, cancellationToken)
+            ?? throw new NotFoundException($"Không tìm thấy đối tác với ID '{id}'.");
+
+        string code = request.Code.Trim().ToUpperInvariant();
+        bool codeExists = await dbContext.Partners
+            .AnyAsync(p => p.Id != id && p.Code == code, cancellationToken);
+        if (codeExists)
+        {
+            throw new ConflictException($"Mã đối tác '{code}' đã tồn tại.", "PARTNER_CODE_DUPLICATE");
+        }
+
+        string? phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
+        if (phone is not null)
+        {
+            bool phoneExists = await dbContext.Partners
+                .AnyAsync(p => p.Id != id && p.Phone == phone, cancellationToken);
+            if (phoneExists)
+            {
+                throw new ConflictException($"Số điện thoại '{phone}' đã thuộc về đối tác khác.", "PARTNER_PHONE_DUPLICATE");
+            }
+        }
+
+        string name = request.Name.Trim();
+        partner.Code = code;
+        partner.Name = name;
+        partner.NormalizedName = VietnameseTextNormalizer.Normalize(name);
+        partner.PartnerType = request.PartnerType;
+        partner.Phone = phone;
+        partner.Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim();
+        partner.TaxCode = string.IsNullOrWhiteSpace(request.TaxCode) ? null : request.TaxCode.Trim();
+        partner.Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim();
+        partner.Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();
+        partner.IsActive = request.IsActive;
+        partner.UpdatedAt = dateTimeProvider.UtcNow;
+        partner.UpdatedBy = currentUserService.Username;
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return MapDto(partner);
+    }
+
+    public async Task<DeletePartnerResult> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        Partner partner = await dbContext.Partners
+            .FirstOrDefaultAsync(p => p.Id == id, cancellationToken)
+            ?? throw new NotFoundException($"Không tìm thấy đối tác với ID '{id}'.");
+
+        bool hasHistory =
+            await dbContext.DebtTransactions.AnyAsync(d => d.PartnerId == id, cancellationToken) ||
+            await dbContext.SalesInvoices.AnyAsync(s => s.CustomerId == id, cancellationToken) ||
+            await dbContext.PurchaseInvoices.AnyAsync(p => p.SupplierId == id, cancellationToken) ||
+            await dbContext.CashVouchers.AnyAsync(c => c.PartnerId == id, cancellationToken);
+
+        if (hasHistory)
+        {
+            partner.IsActive = false;
+            partner.UpdatedAt = dateTimeProvider.UtcNow;
+            partner.UpdatedBy = currentUserService.Username;
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            return new DeletePartnerResult(
+                true,
+                $"Đối tác '{partner.Code}' đã phát sinh giao dịch/công nợ nên được chuyển sang ngừng hoạt động.");
+        }
+
+        dbContext.Partners.Remove(partner);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return new DeletePartnerResult(false, $"Đã xóa đối tác '{partner.Code}'.");
+    }
+
+    public async Task<PartnerDto> SetOpeningDebtAsync(
+        Guid id,
+        SetOpeningDebtRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        await openingDebtValidator.ValidateAndThrowAsync(request, cancellationToken);
+
+        await using IAsyncDisposable tx = await dbContext.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            await dbContext.LockPartnersForUpdateAsync([id], cancellationToken);
+
+            Partner partner = await dbContext.Partners
+                .FirstOrDefaultAsync(p => p.Id == id, cancellationToken)
+                ?? throw new NotFoundException($"Không tìm thấy đối tác với ID '{id}'.");
+
+            if (request.DebtType == DebtType.Receivable && partner.PartnerType == PartnerType.Supplier)
+            {
+                throw new BusinessRuleException("Đối tác chỉ là Nhà cung cấp, không áp dụng nợ phải thu.");
+            }
+
+            if (request.DebtType == DebtType.Payable && partner.PartnerType == PartnerType.Customer)
+            {
+                throw new BusinessRuleException("Đối tác chỉ là Khách hàng, không áp dụng nợ phải trả.");
+            }
+
+            bool hasNonOpeningTx = await dbContext.DebtTransactions.AnyAsync(
+                d => d.PartnerId == id && d.DebtType == request.DebtType && d.RefType != DebtRefType.OpeningBalance,
+                cancellationToken);
+
+            if (hasNonOpeningTx)
+            {
+                throw new BusinessRuleException(
+                    "Đối tác đã phát sinh chứng từ công nợ, không thể ghi đè số dư đầu kỳ.",
+                    "OPENING_DEBT_ALREADY_TRANSACTED");
+            }
+
+            decimal targetAmount = AccountingMath.RoundMoney(request.Amount);
+            decimal currentBalance = request.DebtType == DebtType.Receivable
+                ? partner.CurrentReceivable
+                : partner.CurrentPayable;
+            decimal delta = AccountingMath.RoundMoney(targetAmount - currentBalance);
+            DateTimeOffset txDate = request.TransactionDate ?? dateTimeProvider.UtcNow;
+
+            if (request.DebtType == DebtType.Receivable)
+            {
+                partner.CurrentReceivable = targetAmount;
+            }
+            else
+            {
+                partner.CurrentPayable = targetAmount;
+            }
+
+            partner.UpdatedAt = dateTimeProvider.UtcNow;
+            partner.UpdatedBy = currentUserService.Username;
+
+            dbContext.DebtTransactions.Add(new DebtTransaction
+            {
+                PartnerId = partner.Id,
+                DebtType = request.DebtType,
+                TransactionDate = txDate,
+                RefType = DebtRefType.OpeningBalance,
+                RefId = partner.Id,
+                RefCode = $"NDK-{partner.Code}",
+                AmountChange = delta,
+                BalanceAfter = targetAmount,
+                Notes = string.IsNullOrWhiteSpace(request.Notes) ? "Nhập công nợ đầu kỳ" : request.Notes.Trim(),
+                CreatedAt = dateTimeProvider.UtcNow,
+                CreatedBy = currentUserService.Username
+            });
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await dbContext.CommitTransactionAsync(cancellationToken);
+
+            return MapDto(partner);
+        }
+        catch
+        {
+            await dbContext.RollbackTransactionAsync(cancellationToken);
+            throw;
+        }
+    }
+
+    private static PartnerDto MapDto(Partner p) =>
+        new(
+            p.Id,
+            p.Code,
+            p.Name,
+            p.PartnerType,
+            p.PartnerType switch
+            {
+                PartnerType.Customer => "Khách hàng",
+                PartnerType.Supplier => "Nhà cung cấp",
+                PartnerType.Both => "KH & NCC",
+                _ => p.PartnerType.ToString()
+            },
+            p.Phone,
+            p.Address,
+            p.TaxCode,
+            p.Email,
+            p.Notes,
+            p.CurrentReceivable,
+            p.CurrentPayable,
+            p.IsActive,
+            p.CreatedAt);
+}

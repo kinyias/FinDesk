@@ -31,4 +31,9 @@ public interface IAccountingDbContext
     DbSet<PeriodLock> PeriodLocks { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+    Task<IAsyncDisposable> BeginTransactionAsync(CancellationToken cancellationToken = default);
+    Task CommitTransactionAsync(CancellationToken cancellationToken = default);
+    Task RollbackTransactionAsync(CancellationToken cancellationToken = default);
+    Task LockProductsForUpdateAsync(IEnumerable<Guid> productIds, CancellationToken cancellationToken = default);
+    Task LockPartnersForUpdateAsync(IEnumerable<Guid> partnerIds, CancellationToken cancellationToken = default);
 }

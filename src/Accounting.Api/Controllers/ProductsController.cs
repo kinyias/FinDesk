@@ -1,0 +1,144 @@
+using System.Globalization;
+using Accounting.Application.Abstractions;
+using Accounting.Application.Common.Exceptions;
+using Accounting.Application.Features.Catalog;
+using Accounting.Application.Security;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Accounting.Api.Controllers;
+
+[ApiController]
+[Route("api/products")]
+[Authorize]
+public sealed class ProductsController(
+    IProductReadService productReadService,
+    IProductService productService,
+    IProductExcelService productExcelService,
+    ICurrentUserService currentUserService) : ControllerBase
+{
+    private const string XlsxContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+    [HttpGet]
+    public async Task<ActionResult<IReadOnlyList<ProductSummaryDto>>> GetList(
+        [FromQuery] string? search = null,
+        [FromQuery] Guid? categoryId = null,
+        [FromQuery] string? stockStatus = null,
+        [FromQuery] bool? isActive = null,
+        CancellationToken cancellationToken = default)
+    {
+        ProductFilterRequest filter = new(search, categoryId, stockStatus, isActive);
+        return Ok(await productService.SearchListAsync(filter, cancellationToken));
+    }
+
+    [HttpGet("{id:guid}")]
+    public async Task<ActionResult<ProductSummaryDto>> GetById(Guid id, CancellationToken cancellationToken)
+    {
+        return Ok(await productReadService.GetByIdAsync(id, cancellationToken));
+    }
+
+    [HttpGet("quick-search")]
+    public async Task<ActionResult<IReadOnlyList<ProductQuickSearchDto>>> QuickSearch(
+        [FromQuery] string q = "",
+        [FromQuery] int limit = 20,
+        CancellationToken cancellationToken = default)
+    {
+        return Ok(await productService.QuickSearchAsync(q, limit, cancellationToken));
+    }
+
+    [HttpPost]
+    [Authorize(Policy = PolicyNames.RequireAdminOrAccountant)]
+    public async Task<ActionResult<ProductSummaryDto>> Create(
+        [FromBody] CreateProductRequest request,
+        CancellationToken cancellationToken)
+    {
+        ProductSummaryDto created = await productService.CreateAsync(request, cancellationToken);
+        return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
+    }
+
+    [HttpPut("{id:guid}")]
+    [Authorize(Policy = PolicyNames.RequireAdminOrAccountant)]
+    public async Task<ActionResult<ProductSummaryDto>> Update(
+        Guid id,
+        [FromBody] UpdateProductRequest request,
+        CancellationToken cancellationToken)
+    {
+        return Ok(await productService.UpdateAsync(id, request, cancellationToken));
+    }
+
+    [HttpDelete("{id:guid}")]
+    [Authorize(Policy = PolicyNames.RequireAdminOrAccountant)]
+    public async Task<ActionResult<DeleteProductResult>> Delete(Guid id, CancellationToken cancellationToken)
+    {
+        return Ok(await productService.DeleteAsync(id, cancellationToken));
+    }
+
+    [HttpPost("{id:guid}/opening-balance")]
+    [Authorize(Policy = PolicyNames.RequireAdminOrAccountant)]
+    public async Task<ActionResult<ProductSummaryDto>> SetOpeningStock(
+        Guid id,
+        [FromBody] SetOpeningStockRequest request,
+        CancellationToken cancellationToken)
+    {
+        return Ok(await productService.SetOpeningStockAsync(id, request, cancellationToken));
+    }
+
+    [HttpGet("import-template")]
+    public IActionResult DownloadImportTemplate()
+    {
+        byte[] bytes = productExcelService.GenerateImportTemplate();
+        return File(bytes, XlsxContentType, "FinDesk_Mau_Import_HangHoa.xlsx");
+    }
+
+    [HttpPost("import/preview")]
+    [Authorize(Policy = PolicyNames.RequireAdminOrAccountant)]
+    [RequestSizeLimit(20 * 1024 * 1024)]
+    public async Task<ActionResult<ProductImportPreviewResponse>> PreviewImport(
+        IFormFile? file,
+        CancellationToken cancellationToken)
+    {
+        if (file is null || file.Length == 0)
+        {
+            throw new BusinessRuleException("Vui lòng chọn file Excel (.xlsx) hợp lệ.");
+        }
+
+        await using Stream stream = file.OpenReadStream();
+        return Ok(await productExcelService.PreviewImportAsync(stream, cancellationToken));
+    }
+
+    [HttpPost("import/confirm")]
+    [Authorize(Policy = PolicyNames.RequireAdminOrAccountant)]
+    [RequestSizeLimit(20 * 1024 * 1024)]
+    public async Task<ActionResult<ProductImportConfirmResponse>> ConfirmImport(
+        IFormFile? file,
+        CancellationToken cancellationToken)
+    {
+        if (file is null || file.Length == 0)
+        {
+            throw new BusinessRuleException("Vui lòng chọn file Excel (.xlsx) hợp lệ.");
+        }
+
+        await using Stream stream = file.OpenReadStream();
+        return Ok(await productExcelService.ConfirmImportAsync(stream, cancellationToken));
+    }
+
+    [HttpGet("export")]
+    public async Task<IActionResult> Export(
+        [FromQuery] string? search = null,
+        [FromQuery] Guid? categoryId = null,
+        [FromQuery] string? stockStatus = null,
+        [FromQuery] bool? isActive = null,
+        CancellationToken cancellationToken = default)
+    {
+        ProductFilterRequest filter = new(search, categoryId, stockStatus, isActive);
+        byte[] bytes = await productExcelService.ExportProductsAsync(
+            filter,
+            currentUserService.CanViewCostAndProfit,
+            cancellationToken);
+
+        return File(
+            bytes,
+            XlsxContentType,
+            $"FinDesk_HangHoa_{DateTimeOffset.Now.ToString("yyyyMMdd_HHmm", CultureInfo.InvariantCulture)}.xlsx");
+    }
+}
