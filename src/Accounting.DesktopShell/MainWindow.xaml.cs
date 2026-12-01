@@ -51,8 +51,8 @@ public partial class MainWindow : Window
     {
         try
         {
-            CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(
-                userDataFolder: _configService.WebViewUserDataFolder);
+            CoreWebView2Environment env = await WebView2RuntimeHelper.CreateEnvironmentAsync(
+                _configService.WebViewUserDataFolder);
 
             await WebView.EnsureCoreWebView2Async(env);
 
