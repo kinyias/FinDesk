@@ -1,0 +1,54 @@
+# .NET / Visual Studio / Rider
+bin/
+obj/
+out/
+publish/
+.vs/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.user
+*.userosscache
+*.sln.docstates
+*.suo
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+BenchmarkDotNet.Artifacts/
+
+# Node / Frontend (accounting-web)
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.local
+
+# Logs & Runtime Backups
+logs/
+*.log
+backups/
+*.zip
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+appsettings.Development.local.json
+appsettings.Local.json
+
+# OS & Temp
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+*.tmp
+*.bak
+
+# Installer build outputs
+installer/Output/
+installer/*.exe
+
+# Local Windows symlink/junction for agent skills
+skills/
