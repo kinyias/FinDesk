@@ -19,6 +19,7 @@ export interface TableToolbarProps {
   addLabel?: string;
   onAdd?: () => void;
   addDisabled?: boolean;
+  exportLabel?: string;
   onExportExcel?: () => void;
   exportDisabled?: boolean;
   columnOptions?: ColumnOption[];
@@ -34,6 +35,7 @@ export function TableToolbar({
   addLabel = 'Thêm mới',
   onAdd,
   addDisabled = false,
+  exportLabel = 'Xuất Excel',
   onExportExcel,
   exportDisabled = false,
   columnOptions,
@@ -106,7 +108,7 @@ export function TableToolbar({
             onClick={onExportExcel}
             disabled={exportDisabled}
           >
-            Xuất Excel
+            {exportLabel}
           </Button>
         )}
 

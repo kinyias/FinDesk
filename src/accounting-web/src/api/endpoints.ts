@@ -21,6 +21,7 @@ import type {
   InvoiceStatus,
   LanClientsResponse,
   LoginRequest,
+  OverviewDashboardResponse,
   PartnerDebtLedgerResponse,
   PartnerDto,
   PartnerOpenDebtResponse,
@@ -31,6 +32,9 @@ import type {
   ProductQuickSearchDto,
   ProductStockCardResponse,
   ProductSummaryDto,
+  ProfitReportDimension,
+  ProfitReportResponse,
+  ProfitTimeGranularity,
   PurchaseInvoiceDetailDto,
   PurchaseInvoiceListResponse,
   PurchaseReturnDetailDto,
@@ -450,4 +454,42 @@ export const apiEndpoints = {
     );
     saveBlobAsFile(res.data, `FinDesk_TheKho_${new Date().toISOString().slice(0, 10)}.xlsx`);
   },
+
+  getProfitReport: async (params?: {
+    dimension?: ProfitReportDimension;
+    granularity?: ProfitTimeGranularity;
+    groupProductsByCategory?: boolean;
+    fromDate?: string;
+    toDate?: string;
+    categoryId?: string;
+    customerId?: string;
+    search?: string;
+  }) =>
+    (await httpClient.get<ProfitReportResponse>('/api/reports/profit', { params })).data,
+
+  exportProfitWorkbook: async (params?: {
+    granularity?: ProfitTimeGranularity;
+    groupProductsByCategory?: boolean;
+    fromDate?: string;
+    toDate?: string;
+    categoryId?: string;
+    customerId?: string;
+    search?: string;
+  }) => {
+    const res = await httpClient.get<Blob>('/api/reports/profit/export', {
+      params,
+      responseType: 'blob',
+    });
+    saveBlobAsFile(
+      res.data,
+      `FinDesk_BaoCaoLoiNhuan_${new Date().toISOString().slice(0, 10)}.xlsx`,
+    );
+  },
+
+  getOverviewDashboard: async (trendDays = 7) =>
+    (
+      await httpClient.get<OverviewDashboardResponse>('/api/reports/overview', {
+        params: { trendDays },
+      })
+    ).data,
 };

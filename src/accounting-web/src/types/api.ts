@@ -942,3 +942,102 @@ export interface ProductStockCardResponse {
   isReconciled: boolean;
   entries: StockCardEntryDto[];
 }
+
+export type ProfitReportDimension = 'Time' | 'Invoice' | 'Product' | 'Customer';
+export type ProfitTimeGranularity = 'Day' | 'Month';
+
+export interface ProfitKpiSummaryDto {
+  invoiceCount: number;
+  returnCount: number;
+  grossSales: number;
+  invoiceDiscount: number;
+  returnsAmount: number;
+  netRevenue: number;
+  salesCogs: number;
+  returnedCogs: number;
+  netCogs: number;
+  grossProfit: number;
+  grossMarginPercent: number;
+  operatingExpenses: number;
+  netProfit: number;
+}
+
+export interface ProfitReportRowDto {
+  key: string;
+  label: string;
+  subLabel: string | null;
+  documentDate: string | null;
+  documentCount: number;
+  quantitySold: number;
+  grossSales: number;
+  invoiceDiscount: number;
+  returnsAmount: number;
+  netRevenue: number;
+  salesCogs: number;
+  returnedCogs: number;
+  netCogs: number;
+  grossProfit: number;
+  grossMarginPercent: number;
+  operatingExpenses: number;
+  netProfit: number;
+}
+
+export interface ProfitReportResponse {
+  dimension: ProfitReportDimension;
+  granularity: ProfitTimeGranularity;
+  groupProductsByCategory: boolean;
+  fromDate: string;
+  toDate: string;
+  summary: ProfitKpiSummaryDto;
+  items: ProfitReportRowDto[];
+}
+
+export interface OverviewDailyPointDto {
+  dateKey: string;
+  label: string;
+  orderCount: number;
+  revenue: number;
+  grossProfit?: number | null;
+}
+
+export interface LowStockAlertDto {
+  productId: string;
+  sku: string;
+  productName: string;
+  unitName: string;
+  currentStock: number;
+  minStock: number;
+  shortageQty: number;
+}
+
+export interface TopDebtCustomerDto {
+  partnerId: string;
+  code: string;
+  name: string;
+  phone: string | null;
+  currentReceivable: number;
+}
+
+export interface TopSellingProductDto {
+  productId: string;
+  sku: string;
+  productName: string;
+  unitName: string;
+  quantitySold: number;
+  revenue: number;
+}
+
+export interface OverviewDashboardResponse {
+  generatedAt: string;
+  trendDays: number;
+  todayOrderCount: number;
+  todayRevenue: number;
+  todayGrossProfit?: number | null;
+  totalReceivables: number;
+  totalPayables: number;
+  lowStockCount: number;
+  dailyTrend: OverviewDailyPointDto[];
+  lowStockProducts: LowStockAlertDto[];
+  topDebtCustomers: TopDebtCustomerDto[];
+  topSellingProducts: TopSellingProductDto[];
+}

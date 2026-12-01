@@ -9,7 +9,6 @@ import { queryClient } from './api/queryClient';
 import { RequireAuth, RoleGuard } from './components/RoleGuard';
 import { LoginPage } from './features/auth/LoginPage';
 import { CashbookPage } from './features/cashbook/CashbookPage';
-import { ModulePlaceholderPage } from './features/common/ModulePlaceholderPage';
 import { OverviewPage } from './features/overview/OverviewPage';
 import { PartnersPage } from './features/partners/PartnersPage';
 import { ProductsPage } from './features/products/ProductsPage';
@@ -19,6 +18,7 @@ import { PurchaseReturnEditorPage } from './features/purchases/PurchaseReturnEdi
 import { ReturnsPage } from './features/purchases/ReturnsPage';
 import { DebtReportPage } from './features/reports/DebtReportPage';
 import { InventoryReportPage } from './features/reports/InventoryReportPage';
+import { ProfitReportPage } from './features/reports/ProfitReportPage';
 import { PosPage } from './features/sales/PosPage';
 import { SalesInvoicesPage } from './features/sales/SalesInvoicesPage';
 import { SalesReturnEditorPage } from './features/sales/SalesReturnEditorPage';
@@ -74,16 +74,7 @@ function AppRoutes() {
           <Route path="/reports/inventory" element={<InventoryReportPage />} />
 
           <Route element={<RoleGuard allowedRoles={['Admin', 'Accountant']} requireCostPermission />}>
-            <Route
-              path="/reports/profit"
-              element={
-                <ModulePlaceholderPage
-                  title="Báo cáo Lợi nhuận đa chiều"
-                  sprintLabel="Phase 5 · Sprint 10"
-                  description="Phân tích Doanh thu thuần, Giá vốn (COGS), Lợi nhuận gộp và Lợi nhuận ròng (chỉ dành cho Admin & Kế toán)."
-                />
-              }
-            />
+            <Route path="/reports/profit" element={<ProfitReportPage />} />
           </Route>
         </Route>
       </Route>

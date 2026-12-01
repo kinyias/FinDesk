@@ -304,22 +304,22 @@
 **Mục tiêu Sprint:** Hoàn thiện Báo cáo Lợi nhuận (gộp/ròng đa chiều), màn hình Tổng quan KiotViet, khóa chặt quyền báo cáo nhạy cảm và viết bộ Test đối soát sổ cái tự động.
 
 * **Báo cáo Lợi nhuận đa chiều (`PLAN.md` §3.4.3)**
-  * [ ] **P5-S10-01** `[Infra]` `P0` Viết Dapper Query **Báo cáo Lợi nhuận** tính chuẩn các chỉ tiêu:
+  * [x] **P5-S10-01** `[Infra]` `P0` Viết Dapper Query **Báo cáo Lợi nhuận** tính chuẩn các chỉ tiêu:
     * `Doanh thu thuần` = Tổng bán hàng - Chiết khấu hóa đơn - Hàng bán bị trả lại.
     * `Lợi nhuận gộp` = Doanh thu thuần - Giá vốn hàng bán (`COGS` từ `UnitCostSnapshot`).
     * `Tỷ suất lợi nhuận gộp (%)` = `(Lợi nhuận gộp / Doanh thu thuần) * 100`.
     * `Lợi nhuận ròng` = Lợi nhuận gộp - Chi phí hoạt động (`CashVouchers` loại `OperatingExpense`).
-  * [ ] **P5-S10-02** `[Infra]` `P0` Hỗ trợ 4 góc nhìn đa chiều cho Báo cáo Lợi nhuận: (1) Theo Ngày / Tháng, (2) Theo từng Hóa đơn, (3) Theo Nhóm hàng / Sản phẩm, (4) Theo Khách hàng.
-  * [ ] **P5-S10-03** `[Infra]` `P1` Xây dựng `ProfitReportExcelExporter` (ClosedXML) xuất đầy đủ 4 tab/chế độ báo cáo lợi nhuận.
-  * [ ] **P5-S10-04** `[Api]` `P0` Áp dụng Policy `[Authorize(Roles = "Admin,Accountant")]` chặn hoàn toàn quyền truy cập API Báo cáo Lợi nhuận và các trường giá trị vốn trên Báo cáo XNT đối với `SalesStaff`.
+  * [x] **P5-S10-02** `[Infra]` `P0` Hỗ trợ 4 góc nhìn đa chiều cho Báo cáo Lợi nhuận: (1) Theo Ngày / Tháng, (2) Theo từng Hóa đơn, (3) Theo Nhóm hàng / Sản phẩm, (4) Theo Khách hàng.
+  * [x] **P5-S10-03** `[Infra]` `P1` Xây dựng `ProfitReportExcelExporter` (ClosedXML) xuất đầy đủ 4 tab/chế độ báo cáo lợi nhuận.
+  * [x] **P5-S10-04** `[Api]` `P0` Áp dụng Policy `[Authorize(Roles = "Admin,Accountant")]` chặn hoàn toàn quyền truy cập API Báo cáo Lợi nhuận và các trường giá trị vốn trên Báo cáo XNT đối với `SalesStaff`.
 
 * **Giao diện Báo cáo Lợi nhuận, Tổng quan & Test Đối soát**
-  * [ ] **P5-S10-05** `[Web]` `P0` Xây dựng trang **Báo cáo Lợi nhuận**: bộ lọc đa chiều, KPI summary cards, bảng dữ liệu chi tiết theo góc nhìn, biểu đồ xu hướng Doanh thu vs Lợi nhuận, nút Xuất Excel.
-  * [ ] **P5-S10-06** `[Web]` `P1` Xây dựng màn hình **Tổng quan (`Overview`)**:
+  * [x] **P5-S10-05** `[Web]` `P0` Xây dựng trang **Báo cáo Lợi nhuận**: bộ lọc đa chiều, KPI summary cards, bảng dữ liệu chi tiết theo góc nhìn, biểu đồ xu hướng Doanh thu vs Lợi nhuận, nút Xuất Excel.
+  * [x] **P5-S10-06** `[Web]` `P1` Xây dựng màn hình **Tổng quan (`Overview`)**:
     * Kết quả kinh doanh hôm nay (Số đơn, Doanh thu; Lợi nhuận gộp chỉ hiển thị nếu Role có quyền).
     * Biểu đồ doanh thu 7 ngày / 30 ngày gần nhất.
     * Danh sách **Cảnh báo tồn kho thấp** (`CurrentStock <= MinStock`) & Top 5 Khách hàng công nợ cao / Top hàng bán chạy.
-  * [ ] **P5-S10-07** `[Test]` `P0` Viết `LedgerReconciliationTests`: tự động kiểm chứng sau hàng loạt giao dịch hỗn hợp (Mua, Bán, Trả hàng, Thu/Chi, Hủy):
+  * [x] **P5-S10-07** `[Test]` `P0` Viết `LedgerReconciliationTests`: tự động kiểm chứng sau hàng loạt giao dịch hỗn hợp (Mua, Bán, Trả hàng, Thu/Chi, Hủy):
     * Tổng cột Tồn cuối XNT == Tổng số dư cuối trên từng Thẻ kho == Tổng `Products.CurrentStock` & giá trị tồn.
     * Tổng Công nợ cuối kỳ của toàn bộ đối tác == `Đầu kỳ + Phát sinh tăng - Phát sinh giảm` == Tổng `CurrentReceivable`/`CurrentPayable`.
     * Đo thời gian chạy các báo cáo trên dữ liệu giả lập 1 năm đảm bảo `< 2 giây`.
@@ -399,9 +399,9 @@
 | Import danh mục hàng hóa Excel | 1.000 mã hàng `< 3 giây` | Sprint 3 | [x] |
 | Tìm kiếm không dấu & quét Barcode | Phản hồi `< 150ms` | Sprint 3 | [x] |
 | Thuật toán Giá vốn MAC & Replay lùi ngày | Khớp 100% Excel mẫu, dùng `decimal` chuẩn | Sprint 4 – 5 | [x] |
-| Bảo mật giá vốn/lợi nhuận Role Bán hàng | Loại bỏ khỏi API JSON (không chỉ ẩn UI) | Sprint 1 & 6 | [ ] |
-| In Kép (Dual Print) & Silent Print | 1 click/F9 ra 2 mẫu đúng máy in, Phiếu giao ẩn 100% giá/nợ | Sprint 7 | [ ] |
-| Khả năng in hóa đơn dài | `> 20 dòng` không cắt chữ/vỡ bảng trên A4, A5, K80 | Sprint 7 | [ ] |
-| Hiệu năng báo cáo & đối soát sổ cái | Dữ liệu 1 năm tải `< 2 giây`, XNT & Công nợ khớp 100% | Sprint 9 – 10 | [ ] |
+| Bảo mật giá vốn/lợi nhuận Role Bán hàng | Loại bỏ khỏi API JSON (không chỉ ẩn UI) | Sprint 1 & 6 | [x] |
+| In Kép (Dual Print) & Silent Print | 1 click/F9 ra 2 mẫu đúng máy in, Phiếu giao ẩn 100% giá/nợ | Sprint 7 | [x] |
+| Khả năng in hóa đơn dài | `> 20 dòng` không cắt chữ/vỡ bảng trên A4, A5, K80 | Sprint 7 | [x] |
+| Hiệu năng báo cáo & đối soát sổ cái | Dữ liệu 1 năm tải `< 2 giây`, XNT & Công nợ khớp 100% | Sprint 9 – 10 | [x] |
 | Sao lưu & Khôi phục | Auto `pg_dump` zip giữ 30 ngày + Restore 1-click | Sprint 11 | [ ] |
 | Cài đặt & Chịu tải đa máy LAN | Cài máy sạch `< 10 phút`; 5 máy đồng thời 0 sai lệch/deadlock | Sprint 12 | [ ] |

@@ -115,3 +115,22 @@ export function extractHostLabel(serverUrl: string | null | undefined): string {
     return serverUrl.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
   }
 }
+
+export function formatCompactVnd(value: number | string | null | undefined): string {
+  const num = toNumeric(value);
+  if (num === null) {
+    return '0';
+  }
+  const abs = Math.abs(num);
+  const sign = num < 0 ? '-' : '';
+  if (abs >= 1_000_000_000) {
+    return `${sign}${(abs / 1_000_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} Tỷ`;
+  }
+  if (abs >= 1_000_000) {
+    return `${sign}${(abs / 1_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} Tr`;
+  }
+  if (abs >= 1_000) {
+    return `${sign}${Math.round(abs / 1_000).toLocaleString('vi-VN')} K`;
+  }
+  return `${sign}${Math.round(abs).toLocaleString('vi-VN')}`;
+}
