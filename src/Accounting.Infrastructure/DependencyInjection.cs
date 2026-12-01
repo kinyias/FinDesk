@@ -1,0 +1,47 @@
+using Accounting.Application.Abstractions;
+using Accounting.Infrastructure.Persistence;
+using Accounting.Infrastructure.Security;
+using Accounting.Infrastructure.Services;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Accounting.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services)
+    {
+        services.AddDbContext<AccountingDbContext>((sp, options) =>
+        {
+            IConfiguration config = sp.GetRequiredService<IConfiguration>();
+            string connectionString = config.GetConnectionString("DefaultConnection")
+                ?? throw new InvalidOperationException("Thiếu ConnectionStrings:DefaultConnection trong cấu hình.");
+
+            options.UseNpgsql(
+                connectionString,
+                npgsql => npgsql.MigrationsAssembly(typeof(AccountingDbContext).Assembly.FullName));
+        });
+
+        services.AddScoped<IAccountingDbContext>(sp => sp.GetRequiredService<AccountingDbContext>());
+        services.AddScoped<DbSeeder>();
+
+        services.AddOptions<JwtOptions>()
+            .Configure<IConfiguration>((opts, config) =>
+            {
+                IConfigurationSection section = config.GetSection(JwtOptions.SectionName);
+                opts.Issuer = section[nameof(JwtOptions.Issuer)] ?? opts.Issuer;
+                opts.Audience = section[nameof(JwtOptions.Audience)] ?? opts.Audience;
+                opts.SecretKey = section[nameof(JwtOptions.SecretKey)] ?? opts.SecretKey;
+                if (int.TryParse(section[nameof(JwtOptions.AccessTokenMinutes)], out int minutes))
+                {
+                    opts.AccessTokenMinutes = minutes;
+                }
+            });
+        services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
+        services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
+        services.AddSingleton<IJwtTokenService, JwtTokenService>();
+
+        return services;
+    }
+}
