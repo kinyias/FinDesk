@@ -1,0 +1,34 @@
+using Accounting.Domain.Entities.Catalog;
+using Accounting.Domain.Entities.Documents;
+using Accounting.Domain.Entities.Ledgers;
+using Accounting.Domain.Entities.Partners;
+using Accounting.Domain.Entities.System;
+using Microsoft.EntityFrameworkCore;
+
+namespace Accounting.Application.Abstractions;
+
+public interface IAccountingDbContext
+{
+    DbSet<Category> Categories { get; }
+    DbSet<Unit> Units { get; }
+    DbSet<Product> Products { get; }
+    DbSet<Partner> Partners { get; }
+
+    DbSet<PurchaseInvoice> PurchaseInvoices { get; }
+    DbSet<PurchaseInvoiceItem> PurchaseInvoiceItems { get; }
+    DbSet<SalesInvoice> SalesInvoices { get; }
+    DbSet<SalesInvoiceItem> SalesInvoiceItems { get; }
+    DbSet<CashVoucher> CashVouchers { get; }
+
+    DbSet<InventoryTransaction> InventoryTransactions { get; }
+    DbSet<DebtTransaction> DebtTransactions { get; }
+
+    DbSet<Role> Roles { get; }
+    DbSet<User> Users { get; }
+    DbSet<RefreshToken> RefreshTokens { get; }
+    DbSet<SystemSetting> SystemSettings { get; }
+    DbSet<AuditLog> AuditLogs { get; }
+    DbSet<PeriodLock> PeriodLocks { get; }
+
+    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+}
