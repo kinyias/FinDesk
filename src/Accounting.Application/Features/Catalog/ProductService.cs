@@ -1,6 +1,7 @@
 using Accounting.Application.Abstractions;
 using Accounting.Application.Common;
 using Accounting.Application.Common.Exceptions;
+using Accounting.Application.Features.SystemSettings;
 using Accounting.Application.Security;
 using Accounting.Domain.Common;
 using Accounting.Domain.Entities.Catalog;
@@ -133,6 +134,7 @@ public sealed class ProductService(
     IProductQuickSearchQuery quickSearchQuery,
     ICurrentUserService currentUserService,
     IDateTimeProvider dateTimeProvider,
+    IPeriodLockService periodLockService,
     IValidator<CreateProductRequest> createValidator,
     IValidator<UpdateProductRequest> updateValidator,
     IValidator<SetOpeningStockRequest> openingStockValidator) : IProductService
@@ -452,6 +454,8 @@ public sealed class ProductService(
         CancellationToken cancellationToken = default)
     {
         await openingStockValidator.ValidateAndThrowAsync(request, cancellationToken);
+        DateTimeOffset txDateCheck = request.TransactionDate ?? dateTimeProvider.UtcNow;
+        await periodLockService.EnsureTransactionDateOpenAsync(txDateCheck, "nhập/điều chỉnh tồn kho đầu kỳ", cancellationToken);
 
         await using IAsyncDisposable tx = await dbContext.BeginTransactionAsync(cancellationToken);
         try

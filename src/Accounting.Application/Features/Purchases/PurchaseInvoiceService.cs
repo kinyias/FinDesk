@@ -3,6 +3,7 @@ using System.Text.Json;
 using Accounting.Application.Abstractions;
 using Accounting.Application.Common;
 using Accounting.Application.Common.Exceptions;
+using Accounting.Application.Features.SystemSettings;
 using Accounting.Application.Security;
 using Accounting.Domain.Common;
 using Accounting.Domain.Entities.Catalog;
@@ -219,6 +220,7 @@ public sealed class PurchaseInvoiceService(
     ICurrentUserService currentUserService,
     IDateTimeProvider dateTimeProvider,
     IRecalculateCostEngine recalculateCostEngine,
+    IPeriodLockService periodLockService,
     IValidator<SavePurchaseInvoiceRequest> saveValidator,
     IValidator<CancelPurchaseInvoiceRequest> cancelValidator) : IPurchaseInvoiceService
 {
@@ -438,6 +440,8 @@ public sealed class PurchaseInvoiceService(
                 $"Chỉ được phép chỉnh sửa phiếu ở trạng thái Nháp (hiện tại: {invoice.Status}).",
                 "PURCHASE_NOT_DRAFT");
         }
+
+        await periodLockService.EnsureTransactionDateOpenAsync(invoice.InvoiceDate, "chỉnh sửa phiếu nhập nháp", cancellationToken);
 
         if (invoice.InvoiceDate.Year != request.InvoiceDate.Year ||
             invoice.InvoiceDate.Month != request.InvoiceDate.Month)
@@ -1279,22 +1283,8 @@ public sealed class PurchaseInvoiceService(
         return CodeSequenceHelper.FormatSequenceCode(periodPrefix, next, 4);
     }
 
-    private async Task EnsurePeriodUnlockedAsync(DateTimeOffset docDate, CancellationToken cancellationToken)
-    {
-        DateOnly docDateOnly = DateOnly.FromDateTime(docDate.UtcDateTime);
-        DateOnly? maxLockDate = await dbContext.PeriodLocks
-            .AsNoTracking()
-            .Where(p => p.IsActive)
-            .Select(p => (DateOnly?)p.LockDate)
-            .MaxAsync(cancellationToken);
-
-        if (maxLockDate.HasValue && docDateOnly <= maxLockDate.Value)
-        {
-            throw new BusinessRuleException(
-                $"Kỳ kế toán đã khóa đến ngày {maxLockDate.Value:dd/MM/yyyy}. Không thể lập/sửa chứng từ từ ngày {docDateOnly:dd/MM/yyyy} trở về trước.",
-                "PERIOD_LOCKED");
-        }
-    }
+    private Task EnsurePeriodUnlockedAsync(DateTimeOffset docDate, CancellationToken cancellationToken) =>
+        periodLockService.EnsureTransactionDateOpenAsync(docDate, "lập/sửa/hủy phiếu nhập hàng", cancellationToken);
 
     private sealed record PreparedPurchaseData(
         Partner Supplier,

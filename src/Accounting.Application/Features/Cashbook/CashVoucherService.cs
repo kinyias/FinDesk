@@ -3,6 +3,7 @@ using System.Text.Json;
 using Accounting.Application.Abstractions;
 using Accounting.Application.Common;
 using Accounting.Application.Common.Exceptions;
+using Accounting.Application.Features.SystemSettings;
 using Accounting.Domain.Common;
 using Accounting.Domain.Entities.Documents;
 using Accounting.Domain.Entities.Ledgers;
@@ -141,6 +142,7 @@ public sealed class CashVoucherService(
     IAccountingDbContext dbContext,
     ICurrentUserService currentUserService,
     IDateTimeProvider dateTimeProvider,
+    IPeriodLockService periodLockService,
     IValidator<CreateCashVoucherRequest> createValidator,
     IValidator<CancelCashVoucherRequest> cancelValidator) : ICashVoucherService
 {
@@ -330,6 +332,7 @@ public sealed class CashVoucherService(
     {
         await createValidator.ValidateAndThrowAsync(request, cancellationToken);
         ValidateVoucherCategory(request.VoucherType, request.Category);
+        await periodLockService.EnsureTransactionDateOpenAsync(request.VoucherDate, "lập phiếu thu/chi", cancellationToken);
 
         bool isDebtSettlement = request.Category is VoucherCategory.CustomerDebtCollection or VoucherCategory.SupplierDebtPayment;
         if (isDebtSettlement && !request.PartnerId.HasValue)
@@ -498,6 +501,8 @@ public sealed class CashVoucherService(
             }
 
             DateTimeOffset now = dateTimeProvider.UtcNow;
+            await periodLockService.EnsureTransactionDateOpenAsync(voucher.VoucherDate, "hủy phiếu thu/chi", cancellationToken);
+            await periodLockService.EnsureTransactionDateOpenAsync(now, "hủy phiếu thu/chi", cancellationToken);
             string actor = currentUserService.Username;
 
             voucher.Status = InvoiceStatus.Cancelled;

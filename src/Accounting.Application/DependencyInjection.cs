@@ -22,6 +22,7 @@ public static class DependencyInjection
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<ISystemSettingService, SystemSettingService>();
+        services.AddScoped<IPeriodLockService, PeriodLockService>();
         services.AddScoped<ICategoryService, CategoryService>();
         services.AddScoped<IUnitService, UnitService>();
         services.AddScoped<IProductReadService, ProductReadService>();

@@ -1,6 +1,7 @@
 using Accounting.Application.Abstractions;
 using Accounting.Application.Common;
 using Accounting.Application.Common.Exceptions;
+using Accounting.Application.Features.SystemSettings;
 using Accounting.Domain.Common;
 using Accounting.Domain.Entities.Ledgers;
 using Accounting.Domain.Entities.Partners;
@@ -129,6 +130,7 @@ public sealed class PartnerService(
     IAccountingDbContext dbContext,
     ICurrentUserService currentUserService,
     IDateTimeProvider dateTimeProvider,
+    IPeriodLockService periodLockService,
     IValidator<CreatePartnerRequest> createValidator,
     IValidator<UpdatePartnerRequest> updateValidator,
     IValidator<SetOpeningDebtRequest> openingDebtValidator) : IPartnerService
@@ -394,6 +396,8 @@ public sealed class PartnerService(
         CancellationToken cancellationToken = default)
     {
         await openingDebtValidator.ValidateAndThrowAsync(request, cancellationToken);
+        DateTimeOffset txDateCheck = request.TransactionDate ?? dateTimeProvider.UtcNow;
+        await periodLockService.EnsureTransactionDateOpenAsync(txDateCheck, "nhập/điều chỉnh công nợ đầu kỳ", cancellationToken);
 
         await using IAsyncDisposable tx = await dbContext.BeginTransactionAsync(cancellationToken);
         try

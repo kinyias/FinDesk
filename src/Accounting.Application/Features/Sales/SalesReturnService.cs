@@ -4,6 +4,7 @@ using Accounting.Application.Abstractions;
 using Accounting.Application.Common;
 using Accounting.Application.Common.Exceptions;
 using Accounting.Application.Features.Purchases;
+using Accounting.Application.Features.SystemSettings;
 using Accounting.Application.Security;
 using Accounting.Domain.Common;
 using Accounting.Domain.Entities.Catalog;
@@ -170,6 +171,7 @@ public sealed class SalesReturnService(
     ICurrentUserService currentUserService,
     IDateTimeProvider dateTimeProvider,
     IRecalculateCostEngine recalculateCostEngine,
+    IPeriodLockService periodLockService,
     IValidator<CreateSalesReturnRequest> createValidator) : ISalesReturnService
 {
     private static readonly JsonSerializerOptions AuditJsonOptions = new(JsonSerializerDefaults.Web);
@@ -750,20 +752,6 @@ public sealed class SalesReturnService(
         return CodeSequenceHelper.FormatSequenceCode(periodPrefix, next, 4);
     }
 
-    private async Task EnsurePeriodUnlockedAsync(DateTimeOffset docDate, CancellationToken cancellationToken)
-    {
-        DateOnly docDateOnly = DateOnly.FromDateTime(docDate.ToOffset(TimeSpan.FromHours(7)).DateTime);
-        DateOnly? maxLockDate = await dbContext.PeriodLocks
-            .AsNoTracking()
-            .Where(p => p.IsActive)
-            .Select(p => (DateOnly?)p.LockDate)
-            .MaxAsync(cancellationToken);
-
-        if (maxLockDate.HasValue && docDateOnly <= maxLockDate.Value)
-        {
-            throw new BusinessRuleException(
-                $"Kỳ kế toán đã khóa đến ngày {maxLockDate.Value:dd/MM/yyyy}. Không thể lập phiếu trả hàng từ ngày {docDateOnly:dd/MM/yyyy} trở về trước.",
-                "PERIOD_LOCKED");
-        }
-    }
+    private Task EnsurePeriodUnlockedAsync(DateTimeOffset docDate, CancellationToken cancellationToken) =>
+        periodLockService.EnsureTransactionDateOpenAsync(docDate, "lập phiếu trả hàng bán", cancellationToken);
 }
