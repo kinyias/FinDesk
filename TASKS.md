@@ -225,23 +225,23 @@
 **Mục tiêu Sprint:** Triển khai hoàn chỉnh 2 mẫu in HTML/CSS độc lập từ 1 hóa đơn duy nhất, tích hợp C# Silent Print chọn máy in riêng theo từng mẫu trên 3 khổ giấy A4, A5, K80.
 
 * **Thiết kế 2 Mẫu In HTML/CSS (`PLAN.md` §3.3 & §8.4)**
-  * [ ] **P4-S7-01** `[Web]` `P0` Xây dựng `src/print-templates/DeliveryNoteTemplate.tsx` (**Mẫu 1: Phiếu Giao Hàng**):
+  * [x] **P4-S7-01** `[Web]` `P0` Xây dựng `src/print-templates/DeliveryNoteTemplate.tsx` (**Mẫu 1: Phiếu Giao Hàng**):
     * Hiển thị: Thông tin cửa hàng/doanh nghiệp, Mã phiếu, Ngày giờ, Tên/SĐT/Địa chỉ giao hàng, bảng hàng hóa (`STT`, `Mã hàng`, `Tên hàng`, `ĐVT`, `Số lượng`, `Quy cách/Ghi chú`), tổng số lượng, chữ ký 3 bên (`Người lập – Người giao – Người nhận`).
     * **Ràng buộc bảo mật bắt buộc:** Không truyền và không render bất kỳ trường nào liên quan đến `Đơn giá`, `Chiết khấu`, `Thành tiền`, `Tổng tiền`, `Đã trả`, `Nợ cũ`, `Tổng nợ`.
-  * [ ] **P4-S7-02** `[Web]` `P0` Xây dựng `src/print-templates/SalesInvoiceTemplate.tsx` (**Mẫu 2: Phiếu Tính Tiền / Hóa Đơn**):
+  * [x] **P4-S7-02** `[Web]` `P0` Xây dựng `src/print-templates/SalesInvoiceTemplate.tsx` (**Mẫu 2: Phiếu Tính Tiền / Hóa Đơn**):
     * Hiển thị: Toàn bộ thông tin hàng hóa + `Đơn giá`, `Chiết khấu`, `Thành tiền`, `Tổng tiền hàng`, `Giảm giá hóa đơn`, `Tổng cộng`, `Khách đã trả`, `Nợ cũ`, `Tổng nợ hiện tại`, hàm đọc **Số tiền bằng chữ tiếng Việt**, và ảnh/SVG **QR Chuyển khoản ngân hàng (VietQR)** động theo số tiền cần thu.
-  * [ ] **P4-S7-03** `[Web]` `P0` Xây dựng bộ CSS `@media print` & `@page` hỗ trợ linh hoạt 3 khổ giấy: **A4**, **A5 (ngang/dọc)**, và **K80 (máy in nhiệt 80mm)**; cấu hình `thead { display: table-header-group; }`, `tr { break-inside: avoid; }` để hóa đơn dài **> 20 dòng hàng** tự sang trang đẹp, không cắt chữ, không vỡ bảng.
+  * [x] **P4-S7-03** `[Web]` `P0` Xây dựng bộ CSS `@media print` & `@page` hỗ trợ linh hoạt 3 khổ giấy: **A4**, **A5 (ngang/dọc)**, và **K80 (máy in nhiệt 80mm)**; cấu hình `thead { display: table-header-group; }`, `tr { break-inside: avoid; }` để hóa đơn dài **> 20 dòng hàng** tự sang trang đẹp, không cắt chữ, không vỡ bảng.
 
 * **C# Silent Print Engine & Cấu hình Máy in Cục bộ**
-  * [ ] **P4-S7-04** `[Shell]` `P0` Cài đặt **Silent Print Engine** trong `Accounting.DesktopShell` sử dụng WebView2 (`CoreWebView2.PrintAsync` với `CoreWebView2PrintSettings` không hiện dialog) hoặc render cửa sổ ẩn để gửi lệnh in trực tiếp tới `PrinterName` được chỉ định.
-  * [ ] **P4-S7-05** `[Shell]` `P0` Mở rộng `HostBridge` với hàm `silentPrint(templateType: 'delivery' | 'invoice', htmlContent: string, paperSize: 'A4' | 'A5' | 'K80')`, cơ chế hàng đợi tuần tự (queue) khi gọi `F9` để không bị đè job in khi in liên tiếp 2 mẫu ra 2 máy in.
-  * [ ] **P4-S7-06** `[Web]` `P1` Xây dựng trang **Thiết lập Máy in & Mẫu in** (lưu cấu hình cục bộ theo từng máy trạm): chọn máy in mặc định + khổ giấy riêng cho **Phiếu Giao Hàng** (VD: Máy in kho A5) và máy in mặc định + khổ giấy riêng cho **Phiếu Tính Tiền** (VD: Máy in quầy A4/K80), cấu hình tài khoản ngân hàng VietQR & thông tin header/footer cửa hàng.
-  * [ ] **P4-S7-07** `[Web]` `P0` Gắn phím tắt toàn màn hình Bán hàng & Expandable Row:
+  * [x] **P4-S7-04** `[Shell]` `P0` Cài đặt **Silent Print Engine** trong `Accounting.DesktopShell` sử dụng WebView2 (`CoreWebView2.PrintAsync` với `CoreWebView2PrintSettings` không hiện dialog) hoặc render cửa sổ ẩn để gửi lệnh in trực tiếp tới `PrinterName` được chỉ định.
+  * [x] **P4-S7-05** `[Shell]` `P0` Mở rộng `HostBridge` với hàm `silentPrint(templateType: 'delivery' | 'invoice', htmlContent: string, paperSize: 'A4' | 'A5' | 'K80')`, cơ chế hàng đợi tuần tự (queue) khi gọi `F9` để không bị đè job in khi in liên tiếp 2 mẫu ra 2 máy in.
+  * [x] **P4-S7-06** `[Web]` `P1` Xây dựng trang **Thiết lập Máy in & Mẫu in** (lưu cấu hình cục bộ theo từng máy trạm): chọn máy in mặc định + khổ giấy riêng cho **Phiếu Giao Hàng** (VD: Máy in kho A5) và máy in mặc định + khổ giấy riêng cho **Phiếu Tính Tiền** (VD: Máy in quầy A4/K80), cấu hình tài khoản ngân hàng VietQR & thông tin header/footer cửa hàng.
+  * [x] **P4-S7-07** `[Web]` `P0` Gắn phím tắt toàn màn hình Bán hàng & Expandable Row:
     * `F9`: Lưu/Chốt hóa đơn & Tự động in **cả 2 mẫu** (`DeliveryNote` -> máy in kho, `SalesInvoice` -> máy in quầy).
     * `Alt + 1`: Chỉ in **Phiếu Giao Hàng**.
     * `Alt + 2`: Chỉ in **Phiếu Tính Tiền**.
     * Fallback mở `window.print()` nếu người dùng chạy bằng trình duyệt ngoài WebView2.
-  * [ ] **P4-S7-08** `[Test]` `P0` Viết Unit/Component Test kiểm tra output DOM/HTML của `DeliveryNoteTemplate` với dữ liệu hóa đơn có chiết khấu & nợ cũ: khẳng định kết quả render không chứa giá trị đơn giá, thành tiền, tổng tiền hay số nợ; kiểm thử in thực tế (> 20 dòng hàng) trên A4, A5 và K80.
+  * [x] **P4-S7-08** `[Test]` `P0` Viết Unit/Component Test kiểm tra output DOM/HTML của `DeliveryNoteTemplate` với dữ liệu hóa đơn có chiết khấu & nợ cũ: khẳng định kết quả render không chứa giá trị đơn giá, thành tiền, tổng tiền hay số nợ; kiểm thử in thực tế (> 20 dòng hàng) trên A4, A5 và K80.
 
 **Definition of Done (Sprint 7 / Phase 4):**
 * Bấm `F9` hoàn tất hóa đơn và tự động in im lặng (không hiện hộp thoại Print Dialog) ra đúng 2 máy in đã cấu hình cho 2 mẫu.

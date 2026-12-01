@@ -6,8 +6,24 @@ export interface DesktopAppConfig {
   isDesktopShell: boolean;
   deliveryPrinterName: string;
   invoicePrinterName: string;
-  deliveryPaperSize: 'A4' | 'A5' | 'K80' | string;
-  invoicePaperSize: 'A4' | 'A5' | 'K80' | string;
+  deliveryPaperSize: 'A4' | 'A5' | 'A5Landscape' | 'K80' | string;
+  invoicePaperSize: 'A4' | 'A5' | 'A5Landscape' | 'K80' | string;
+}
+
+export interface SavePrinterConfigPayload {
+  deliveryPrinterName: string;
+  deliveryPaperSize: string;
+  invoicePrinterName: string;
+  invoicePaperSize: string;
+}
+
+export interface SilentPrintBridgeResult {
+  success: boolean;
+  templateType: 'delivery' | 'invoice' | string;
+  printerName: string;
+  paperSize: string;
+  printStatus: string;
+  message: string;
 }
 
 export interface InstalledPrintersResult {
@@ -24,6 +40,13 @@ export interface BridgeHealthResult {
 interface HostBridgeComObject {
   getAppConfig(): Promise<string> | string;
   saveServerUrl(url: string): Promise<string> | string;
+  savePrinterConfig(
+    deliveryPrinterName: string,
+    deliveryPaperSize: string,
+    invoicePrinterName: string,
+    invoicePaperSize: string,
+  ): Promise<string> | string;
+  silentPrint(templateType: string, htmlContent: string, paperSize: string): Promise<string> | string;
   getInstalledPrinters(): Promise<string> | string;
   getMachineName(): Promise<string> | string;
   openLanConfig(): Promise<void> | void;
@@ -170,6 +193,58 @@ export const desktopBridge = {
 
     localStorage.setItem(STORAGE_SERVER_URL_KEY, normalized);
     return { ok: true, serverUrl: normalized };
+  },
+
+  async savePrinterConfig(payload: SavePrinterConfigPayload): Promise<SavePrinterConfigPayload & { ok: boolean }> {
+    const webview = getWebView();
+    if (webview?.postMessage) {
+      return invokeWebMessage<SavePrinterConfigPayload & { ok: boolean }>('savePrinterConfig', {
+        ...payload,
+      });
+    }
+
+    const host = webview?.hostObjects?.findeskBridge;
+    if (host) {
+      const json = await host.savePrinterConfig(
+        payload.deliveryPrinterName,
+        payload.deliveryPaperSize,
+        payload.invoicePrinterName,
+        payload.invoicePaperSize,
+      );
+      return JSON.parse(json) as SavePrinterConfigPayload & { ok: boolean };
+    }
+
+    return { ok: true, ...payload };
+  },
+
+  async silentPrint(
+    templateType: 'delivery' | 'invoice',
+    htmlContent: string,
+    paperSize: string,
+  ): Promise<SilentPrintBridgeResult> {
+    const webview = getWebView();
+    if (webview?.postMessage) {
+      return invokeWebMessage<SilentPrintBridgeResult>('silentPrint', {
+        templateType,
+        htmlContent,
+        paperSize,
+      });
+    }
+
+    const host = webview?.hostObjects?.findeskBridge;
+    if (host) {
+      const json = await host.silentPrint(templateType, htmlContent, paperSize);
+      return JSON.parse(json) as SilentPrintBridgeResult;
+    }
+
+    return {
+      success: false,
+      templateType,
+      printerName: '',
+      paperSize,
+      printStatus: 'BrowserFallbackRequired',
+      message: 'Đang chạy trên trình duyệt ngoài WebView2.',
+    };
   },
 
   async getInstalledPrinters(): Promise<InstalledPrintersResult> {

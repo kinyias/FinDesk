@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { desktopBridge, type DesktopAppConfig } from '../bridge/desktopBridge';
+import { usePrintSettingsStore } from './usePrintSettingsStore';
 
 interface AppConfigState {
   isHydrated: boolean;
@@ -42,6 +43,8 @@ export const useAppConfigStore = create<AppConfigState>((set) => ({
       printers: printersRes.printers,
       defaultPrinter: printersRes.defaultPrinter,
     });
+
+    usePrintSettingsStore.getState().hydrateFromDesktopConfig(config);
 
     return config;
   },

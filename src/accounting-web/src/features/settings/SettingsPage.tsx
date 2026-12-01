@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
@@ -8,17 +8,20 @@ import {
   Input,
   Modal,
   Select,
+  Space,
   Switch,
   Tabs,
   Tag,
   message,
 } from 'antd';
 import {
+  BankOutlined,
   CheckCircleOutlined,
   DesktopOutlined,
   KeyOutlined,
   PlusOutlined,
   PrinterOutlined,
+  SaveOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import { apiEndpoints } from '../../api/endpoints';
@@ -26,10 +29,21 @@ import { getApiErrorMessage } from '../../api/httpClient';
 import { lanSignalRClient } from '../../api/signalrClient';
 import { desktopBridge } from '../../bridge/desktopBridge';
 import { CompactDataTable } from '../../components/layout/CompactDataTable';
+import { dispatchSinglePrint } from '../../print-templates/printDispatcher';
+import { buildCompanyInfoFromSettings } from '../../print-templates/printRenderer';
+import { PAPER_SIZE_OPTIONS } from '../../print-templates/printStyles';
+import type { PaperSize } from '../../print-templates/printTypes';
 import { useAppConfigStore } from '../../stores/useAppConfigStore';
 import { useAuthStore } from '../../stores/useAuthStore';
-import type { CreateUserRequest, SystemSettingDto, UserDto } from '../../types/api';
+import { usePrintSettingsStore } from '../../stores/usePrintSettingsStore';
+import type {
+  CreateUserRequest,
+  SalesInvoiceDetailDto,
+  SystemSettingDto,
+  UserDto,
+} from '../../types/api';
 import { formatDateTime } from '../../utils/formatters';
+import { createVietQrSvgData, VIETQR_BANKS } from '../../utils/vietQr';
 
 export function SettingsPage() {
   const queryClient = useQueryClient();
@@ -52,6 +66,46 @@ export function SettingsPage() {
   const [createUserOpen, setCreateUserOpen] = useState(false);
   const [createForm] = Form.useForm<CreateUserRequest>();
 
+  const deliveryPrinterName = usePrintSettingsStore((s) => s.deliveryPrinterName);
+  const deliveryPaperSize = usePrintSettingsStore((s) => s.deliveryPaperSize);
+  const invoicePrinterName = usePrintSettingsStore((s) => s.invoicePrinterName);
+  const invoicePaperSize = usePrintSettingsStore((s) => s.invoicePaperSize);
+  const autoPrintBothOnF9 = usePrintSettingsStore((s) => s.autoPrintBothOnF9);
+  const saveLocalPrintSettings = usePrintSettingsStore((s) => s.saveLocalPrintSettings);
+
+  const [draftDeliveryPrinter, setDraftDeliveryPrinter] = useState(deliveryPrinterName);
+  const [draftDeliveryPaper, setDraftDeliveryPaper] = useState<PaperSize>(deliveryPaperSize);
+  const [draftInvoicePrinter, setDraftInvoicePrinter] = useState(invoicePrinterName);
+  const [draftInvoicePaper, setDraftInvoicePaper] = useState<PaperSize>(invoicePaperSize);
+  const [draftAutoF9, setDraftAutoF9] = useState(autoPrintBothOnF9);
+  const [savingPrintPrefs, setSavingPrintPrefs] = useState(false);
+  const [testingTemplate, setTestingTemplate] = useState<'delivery' | 'invoice' | null>(null);
+
+  const [companyNameDraft, setCompanyNameDraft] = useState('');
+  const [companyPhoneDraft, setCompanyPhoneDraft] = useState('');
+  const [companyAddressDraft, setCompanyAddressDraft] = useState('');
+  const [bankBinDraft, setBankBinDraft] = useState('');
+  const [bankNameDraft, setBankNameDraft] = useState('');
+  const [bankAccountDraft, setBankAccountDraft] = useState('');
+  const [bankAccountNameDraft, setBankAccountNameDraft] = useState('');
+  const [deliveryFooterDraft, setDeliveryFooterDraft] = useState('');
+  const [invoiceFooterDraft, setInvoiceFooterDraft] = useState('');
+  const [savingCompany, setSavingCompany] = useState(false);
+
+  useEffect(() => {
+    setDraftDeliveryPrinter(deliveryPrinterName);
+    setDraftDeliveryPaper(deliveryPaperSize);
+    setDraftInvoicePrinter(invoicePrinterName);
+    setDraftInvoicePaper(invoicePaperSize);
+    setDraftAutoF9(autoPrintBothOnF9);
+  }, [
+    deliveryPrinterName,
+    deliveryPaperSize,
+    invoicePrinterName,
+    invoicePaperSize,
+    autoPrintBothOnF9,
+  ]);
+
   const usersQuery = useQuery({
     queryKey: ['users'],
     queryFn: apiEndpoints.getUsers,
@@ -68,6 +122,24 @@ export function SettingsPage() {
     queryKey: ['system-settings'],
     queryFn: apiEndpoints.getSystemSettings,
   });
+
+  const companyInfoFromApi = useMemo(
+    () => buildCompanyInfoFromSettings(settingsQuery.data),
+    [settingsQuery.data],
+  );
+
+  useEffect(() => {
+    if (!settingsQuery.data) return;
+    setCompanyNameDraft(companyInfoFromApi.name);
+    setCompanyPhoneDraft(companyInfoFromApi.phone);
+    setCompanyAddressDraft(companyInfoFromApi.address);
+    setBankBinDraft(companyInfoFromApi.bankBin);
+    setBankNameDraft(companyInfoFromApi.bankName);
+    setBankAccountDraft(companyInfoFromApi.bankAccount);
+    setBankAccountNameDraft(companyInfoFromApi.bankAccountName);
+    setDeliveryFooterDraft(companyInfoFromApi.deliveryFooterNote);
+    setInvoiceFooterDraft(companyInfoFromApi.invoiceFooterNote);
+  }, [settingsQuery.data, companyInfoFromApi]);
 
   const createUserMutation = useMutation({
     mutationFn: apiEndpoints.createUser,
@@ -122,6 +194,156 @@ export function SettingsPage() {
     await lanSignalRClient.start();
     message.success('Đã cập nhật địa chỉ Máy chủ LAN.');
   };
+
+  const handleSavePrinterPrefs = async () => {
+    setSavingPrintPrefs(true);
+    try {
+      await saveLocalPrintSettings({
+        deliveryPrinterName: draftDeliveryPrinter,
+        deliveryPaperSize: draftDeliveryPaper,
+        invoicePrinterName: draftInvoicePrinter,
+        invoicePaperSize: draftInvoicePaper,
+        autoPrintBothOnF9: draftAutoF9,
+      });
+      message.success('Đã lưu cấu hình máy in & khổ giấy cục bộ cho máy trạm này.');
+    } catch (err) {
+      message.error(getApiErrorMessage(err, 'Không lưu được cấu hình máy in.'));
+    } finally {
+      setSavingPrintPrefs(false);
+    }
+  };
+
+  const handleSaveCompanyAndQr = async () => {
+    setSavingCompany(true);
+    try {
+      const pairs: Array<[string, string]> = [
+        ['Company.Name', companyNameDraft.trim() || 'Công ty TNHH FinDesk Demo'],
+        ['Company.Phone', companyPhoneDraft.trim()],
+        ['Company.Address', companyAddressDraft.trim()],
+        ['Company.BankBin', bankBinDraft.trim()],
+        ['Company.BankName', bankNameDraft.trim()],
+        ['Company.BankAccount', bankAccountDraft.trim()],
+        ['Company.BankAccountName', bankAccountNameDraft.trim()],
+        ['Delivery.FooterNote', deliveryFooterDraft.trim()],
+        ['Invoice.FooterNote', invoiceFooterDraft.trim()],
+      ];
+      for (const [key, value] of pairs) {
+        await apiEndpoints.upsertSystemSetting(key, { value, dataType: 'string' });
+      }
+      await queryClient.invalidateQueries({ queryKey: ['system-settings'] });
+      message.success('Đã lưu thông tin doanh nghiệp, chân trang và tài khoản VietQR cho toàn hệ thống.');
+    } catch (err) {
+      message.error(getApiErrorMessage(err, 'Không thể lưu thông tin mẫu in.'));
+    } finally {
+      setSavingCompany(false);
+    }
+  };
+
+  const handleTestPrintSample = async (template: 'delivery' | 'invoice') => {
+    setTestingTemplate(template);
+    try {
+      await saveLocalPrintSettings({
+        deliveryPrinterName: draftDeliveryPrinter,
+        deliveryPaperSize: draftDeliveryPaper,
+        invoicePrinterName: draftInvoicePrinter,
+        invoicePaperSize: draftInvoicePaper,
+        autoPrintBothOnF9: draftAutoF9,
+      });
+
+      const sampleInvoice: SalesInvoiceDetailDto = {
+        id: '00000000-0000-0000-0000-000000000001',
+        code: 'HD-TEST-0001',
+        customerId: '00000000-0000-0000-0000-000000000002',
+        customerCode: 'KH-0001',
+        customerName: 'Công ty Xây dựng Minh Phát',
+        customerPhone: '0901 234 567',
+        invoiceDate: new Date().toISOString(),
+        recipientName: 'Anh Minh (Công trình Quận 7)',
+        deliveryPhone: '0901 234 567',
+        deliveryAddress: '125 Nguyễn Văn Linh, Quận 7, TP.HCM',
+        subTotal: 1_550_000,
+        discount: 50_000,
+        totalAmount: 1_500_000,
+        paidAmount: 1_000_000,
+        oldDebt: 500_000,
+        newDebt: 1_000_000,
+        status: 'Completed',
+        notes: 'Mẫu in thử nghiệm từ Thiết lập FinDesk',
+        cancelReason: null,
+        cancelledAt: null,
+        cancelledBy: null,
+        createdAt: new Date().toISOString(),
+        createdBy: currentUser?.fullName || 'Admin',
+        items: [
+          {
+            id: 'line-1',
+            productId: 'p-1',
+            productSku: 'TH-4080',
+            productName: 'Thép hộp mạ kẽm 40x80 x 1.4ly',
+            unitName: 'Cây',
+            specification: 'Dài 6m',
+            quantity: 5,
+            unitPrice: 250_000,
+            discountAmount: 0,
+            totalLineAmount: 1_250_000,
+            notes: 'Kiểm tra kỹ độ dày',
+          },
+          {
+            id: 'line-2',
+            productId: 'p-2',
+            productSku: 'QH-355',
+            productName: 'Que hàn Kim Tín KT-421 3.2mm',
+            unitName: 'Hộp',
+            specification: '5kg/hộp',
+            quantity: 2,
+            unitPrice: 150_000,
+            discountAmount: 0,
+            totalLineAmount: 300_000,
+            notes: null,
+          },
+        ],
+        paymentVouchers: [],
+      };
+
+      const outcome = await dispatchSinglePrint(sampleInvoice, template, {
+        settings: settingsQuery.data,
+        paperSizeOverride: template === 'delivery' ? draftDeliveryPaper : draftInvoicePaper,
+      });
+      if (outcome.success) {
+        message.success(outcome.message);
+      } else {
+        message.warning(outcome.message);
+      }
+    } finally {
+      setTestingTemplate(null);
+    }
+  };
+
+  const previewSampleQr = useMemo(
+    () =>
+      bankBinDraft && bankAccountDraft
+        ? createVietQrSvgData({
+            bankBin: bankBinDraft,
+            accountNumber: bankAccountDraft,
+            amount: 1_500_000,
+            description: 'TT HD-TEST-0001',
+          })
+        : null,
+    [bankBinDraft, bankAccountDraft],
+  );
+
+  const printerOptions = useMemo(
+    () => [
+      {
+        value: '',
+        label: defaultPrinter
+          ? `Máy in mặc định hệ thống (${defaultPrinter})`
+          : 'Máy in mặc định hệ thống',
+      },
+      ...printers.map((p) => ({ value: p, label: p })),
+    ],
+    [printers, defaultPrinter],
+  );
 
   const lanTabContent = (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -232,6 +454,318 @@ export function SettingsPage() {
             ))}
           </div>
         )}
+      </Card>
+    </div>
+  );
+
+  const printTabContent = (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+      <Card
+        size="small"
+        title={
+          <span className="flex items-center gap-2 text-sm font-semibold">
+            <PrinterOutlined className="text-[#0070F4]" />
+            Máy in & Khổ giấy Cục bộ (Máy trạm: {machineName})
+          </span>
+        }
+        extra={
+          <Button size="small" onClick={() => void refreshPrinters()}>
+            Làm mới máy in
+          </Button>
+        }
+      >
+        <div className="space-y-4">
+          {!isDesktopShell && (
+            <Alert
+              type="info"
+              showIcon
+              className="text-xs"
+              message="Đang chạy trên trình duyệt web LAN"
+              description="Cấu hình khổ giấy vẫn áp dụng cho bản in PDF/Browser. Để chọn đích danh máy in Windows và in im lặng không hiện Print Dialog (Silent Print), hãy chạy bằng Accounting.DesktopShell.exe."
+            />
+          )}
+
+          {/* Mẫu 1: Phiếu Giao Hàng */}
+          <div className="p-3 rounded-md border border-slate-200 bg-slate-50/70 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-bold text-slate-900">
+                  Mẫu 1: Phiếu Giao Hàng (Ẩn toàn bộ giá & công nợ)
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  Gửi máy in kho / vận chuyển khi bấm F9 hoặc Alt + 1
+                </div>
+              </div>
+              <Button
+                size="small"
+                icon={<PrinterOutlined />}
+                loading={testingTemplate === 'delivery'}
+                onClick={() => void handleTestPrintSample('delivery')}
+              >
+                In thử Mẫu 1
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <div className="text-[11px] font-medium text-slate-600 mb-1">Máy in đích</div>
+                <Select
+                  size="small"
+                  className="w-full"
+                  showSearch
+                  optionFilterProp="label"
+                  value={draftDeliveryPrinter}
+                  onChange={setDraftDeliveryPrinter}
+                  options={printerOptions}
+                />
+              </div>
+              <div>
+                <div className="text-[11px] font-medium text-slate-600 mb-1">Khổ giấy</div>
+                <Select<PaperSize>
+                  size="small"
+                  className="w-full"
+                  value={draftDeliveryPaper}
+                  onChange={setDraftDeliveryPaper}
+                  options={PAPER_SIZE_OPTIONS}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Mẫu 2: Phiếu Tính Tiền */}
+          <div className="p-3 rounded-md border border-slate-200 bg-slate-50/70 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-bold text-slate-900">
+                  Mẫu 2: Phiếu Tính Tiền / Hóa đơn (Đủ giá, nợ & VietQR)
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  Gửi máy in quầy thu ngân khi bấm F9 hoặc Alt + 2
+                </div>
+              </div>
+              <Button
+                size="small"
+                icon={<PrinterOutlined />}
+                loading={testingTemplate === 'invoice'}
+                onClick={() => void handleTestPrintSample('invoice')}
+              >
+                In thử Mẫu 2
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <div className="text-[11px] font-medium text-slate-600 mb-1">Máy in đích</div>
+                <Select
+                  size="small"
+                  className="w-full"
+                  showSearch
+                  optionFilterProp="label"
+                  value={draftInvoicePrinter}
+                  onChange={setDraftInvoicePrinter}
+                  options={printerOptions}
+                />
+              </div>
+              <div>
+                <div className="text-[11px] font-medium text-slate-600 mb-1">Khổ giấy</div>
+                <Select<PaperSize>
+                  size="small"
+                  className="w-full"
+                  value={draftInvoicePaper}
+                  onChange={setDraftInvoicePaper}
+                  options={PAPER_SIZE_OPTIONS}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between px-1 py-1.5 border-t border-slate-100">
+            <div>
+              <div className="text-xs font-semibold text-slate-800">
+                Tự động in tuần tự cả 2 mẫu khi nhấn F9 trên POS
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Mẫu 1 vào hàng đợi trước, sau đó tự động chuyển sang Mẫu 2 để không đè job in.
+              </div>
+            </div>
+            <Switch checked={draftAutoF9} onChange={setDraftAutoF9} />
+          </div>
+
+          <Button
+            type="primary"
+            icon={<SaveOutlined />}
+            loading={savingPrintPrefs}
+            onClick={() => void handleSavePrinterPrefs()}
+          >
+            Lưu cấu hình máy in máy trạm
+          </Button>
+        </div>
+      </Card>
+
+      <Card
+        size="small"
+        title={
+          <span className="flex items-center gap-2 text-sm font-semibold">
+            <BankOutlined className="text-[#0070F4]" />
+            Thông tin Cửa hàng, Chân trang & QR Chuyển khoản VietQR
+          </span>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          {!isAdmin && (
+            <Alert
+              type="warning"
+              showIcon
+              message="Chỉ tài khoản Admin mới được sửa thông tin doanh nghiệp và tài khoản VietQR dùng chung toàn LAN."
+            />
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <div className="font-medium text-slate-700 mb-1">Tên cửa hàng / Công ty</div>
+              <Input
+                size="small"
+                disabled={!isAdmin}
+                value={companyNameDraft}
+                onChange={(e) => setCompanyNameDraft(e.target.value)}
+                placeholder="Công ty TNHH FinDesk Demo"
+              />
+            </div>
+            <div>
+              <div className="font-medium text-slate-700 mb-1">Số điện thoại in trên phiếu</div>
+              <Input
+                size="small"
+                disabled={!isAdmin}
+                value={companyPhoneDraft}
+                onChange={(e) => setCompanyPhoneDraft(e.target.value)}
+                placeholder="VD: 0909 123 456"
+              />
+            </div>
+          </div>
+
+          <div>
+            <div className="font-medium text-slate-700 mb-1">Địa chỉ doanh nghiệp / Kho hàng</div>
+            <Input
+              size="small"
+              disabled={!isAdmin}
+              value={companyAddressDraft}
+              onChange={(e) => setCompanyAddressDraft(e.target.value)}
+              placeholder="Số nhà, đường, quận/huyện, tỉnh/thành..."
+            />
+          </div>
+
+          <div className="p-3 rounded-md border border-slate-200 bg-slate-50 space-y-2.5">
+            <div className="font-semibold text-slate-800">Cấu hình Tài khoản VietQR Động</div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
+              <div className="sm:col-span-2 space-y-2">
+                <div>
+                  <div className="text-[11px] font-medium text-slate-600 mb-1">Ngân hàng</div>
+                  <Select
+                    size="small"
+                    className="w-full"
+                    allowClear
+                    showSearch
+                    disabled={!isAdmin}
+                    optionFilterProp="label"
+                    placeholder="Chọn ngân hàng..."
+                    value={bankBinDraft || undefined}
+                    onChange={(bin) => {
+                      const found = VIETQR_BANKS.find((b) => b.bin === bin);
+                      setBankBinDraft(bin ?? '');
+                      setBankNameDraft(found?.shortName ?? '');
+                    }}
+                    options={VIETQR_BANKS.map((b) => ({
+                      value: b.bin,
+                      label: `${b.shortName} (${b.bin}) — ${b.name}`,
+                    }))}
+                  />
+                </div>
+                <div>
+                  <div className="text-[11px] font-medium text-slate-600 mb-1">Số tài khoản</div>
+                  <Input
+                    size="small"
+                    disabled={!isAdmin}
+                    value={bankAccountDraft}
+                    onChange={(e) => setBankAccountDraft(e.target.value)}
+                    placeholder="VD: 1012345678"
+                  />
+                </div>
+                <div>
+                  <div className="text-[11px] font-medium text-slate-600 mb-1">Tên chủ tài khoản</div>
+                  <Input
+                    size="small"
+                    disabled={!isAdmin}
+                    value={bankAccountNameDraft}
+                    onChange={(e) => setBankAccountNameDraft(e.target.value)}
+                    placeholder="NGUYEN VAN A"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col items-center justify-center p-2 bg-white border border-slate-200 rounded min-h-[145px]">
+                {previewSampleQr ? (
+                  <>
+                    <svg
+                      viewBox={`0 0 ${previewSampleQr.viewBoxSize} ${previewSampleQr.viewBoxSize}`}
+                      className="w-24 h-24"
+                      shapeRendering="crispEdges"
+                    >
+                      <rect
+                        width={previewSampleQr.viewBoxSize}
+                        height={previewSampleQr.viewBoxSize}
+                        fill="#ffffff"
+                      />
+                      <path d={previewSampleQr.rectsPath} fill="#000000" />
+                    </svg>
+                    <div className="text-[10px] text-slate-500 mt-1 text-center">
+                      Xem trước VietQR cục bộ
+                    </div>
+                  </>
+                ) : (
+                  <div className="text-[11px] text-slate-400 text-center px-2">
+                    Nhập Ngân hàng & STK để bật VietQR trên Phiếu tính tiền
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <div className="font-medium text-slate-700 mb-1">Chân trang Phiếu Giao Hàng</div>
+              <Input.TextArea
+                rows={2}
+                size="small"
+                disabled={!isAdmin}
+                value={deliveryFooterDraft}
+                onChange={(e) => setDeliveryFooterDraft(e.target.value)}
+              />
+            </div>
+            <div>
+              <div className="font-medium text-slate-700 mb-1">Chân trang Phiếu Tính Tiền</div>
+              <Input.TextArea
+                rows={2}
+                size="small"
+                disabled={!isAdmin}
+                value={invoiceFooterDraft}
+                onChange={(e) => setInvoiceFooterDraft(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {isAdmin && (
+            <Space>
+              <Button
+                type="primary"
+                icon={<SaveOutlined />}
+                loading={savingCompany}
+                onClick={() => void handleSaveCompanyAndQr()}
+              >
+                Lưu thông tin Mẫu in & VietQR
+              </Button>
+            </Space>
+          )}
+        </div>
       </Card>
     </div>
   );
@@ -432,10 +966,19 @@ export function SettingsPage() {
             key: 'lan',
             label: (
               <span className="flex items-center gap-1.5">
-                <DesktopOutlined /> Kết nối LAN & Máy in
+                <DesktopOutlined /> Kết nối LAN
               </span>
             ),
             children: lanTabContent,
+          },
+          {
+            key: 'print',
+            label: (
+              <span className="flex items-center gap-1.5">
+                <PrinterOutlined /> Thiết lập Máy in & Mẫu in
+              </span>
+            ),
+            children: printTabContent,
           },
           ...(isAdmin
             ? [

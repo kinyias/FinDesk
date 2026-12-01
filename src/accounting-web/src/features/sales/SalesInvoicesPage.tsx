@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -23,6 +23,7 @@ import {
   CheckCircleOutlined,
   DeleteOutlined,
   EditOutlined,
+  EyeOutlined,
   FileTextOutlined,
   PrinterOutlined,
   RollbackOutlined,
@@ -39,6 +40,8 @@ import {
 } from '../../components/layout/CompactDataTable';
 import { ManagementPageShell } from '../../components/layout/ManagementPageShell';
 import { TableToolbar, type ColumnOption } from '../../components/layout/TableToolbar';
+import { DualPrintPreviewModal } from '../../print-templates/DualPrintPreviewModal';
+import { dispatchDualPrint, dispatchSinglePrint } from '../../print-templates/printDispatcher';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { usePosStore } from '../../stores/usePosStore';
 import type {
@@ -74,6 +77,7 @@ function ExpandedSalesRow({
   onDeleteDraft,
   onReturnSales,
   onRequestCancel,
+  onPrintDirect,
   onOpenPrintPreview,
   completing,
   deleting,
@@ -85,7 +89,8 @@ function ExpandedSalesRow({
   onDeleteDraft: (id: string) => void;
   onReturnSales: (id: string) => void;
   onRequestCancel: (detail: SalesInvoiceDetailDto) => void;
-  onOpenPrintPreview: (detail: SalesInvoiceDetailDto, mode: 'delivery' | 'receipt') => void;
+  onPrintDirect: (detail: SalesInvoiceDetailDto, mode: 'delivery' | 'invoice' | 'both') => void;
+  onOpenPrintPreview: (detail: SalesInvoiceDetailDto, mode: 'delivery' | 'invoice') => void;
   completing: boolean;
   deleting: boolean;
 }) {
@@ -327,18 +332,33 @@ function ExpandedSalesRow({
               <Button
                 size="small"
                 icon={<FileTextOutlined />}
-                onClick={() => onOpenPrintPreview(detail, 'delivery')}
+                onClick={() => onPrintDirect(detail, 'delivery')}
               >
-                In Phiếu giao hàng
+                In Phiếu giao (Alt+1)
               </Button>
               <Button
                 size="small"
                 type="primary"
                 ghost
                 icon={<PrinterOutlined />}
-                onClick={() => onOpenPrintPreview(detail, 'receipt')}
+                onClick={() => onPrintDirect(detail, 'invoice')}
               >
-                In Phiếu tính tiền
+                In Phiếu tiền (Alt+2)
+              </Button>
+              <Button
+                size="small"
+                type="primary"
+                icon={<PrinterOutlined />}
+                onClick={() => onPrintDirect(detail, 'both')}
+              >
+                In 2 mẫu
+              </Button>
+              <Button
+                size="small"
+                icon={<EyeOutlined />}
+                onClick={() => onOpenPrintPreview(detail, 'invoice')}
+              >
+                Xem mẫu
               </Button>
               <Button
                 size="small"
@@ -462,10 +482,77 @@ export function SalesInvoicesPage() {
   const [completePaidAmount, setCompletePaidAmount] = useState<number>(0);
   const [completeMethod, setCompleteMethod] = useState<PaymentMethod>('Cash');
 
+  const [expandedRowKeys, setExpandedRowKeys] = useState<React.Key[]>([]);
+
   const [printPreview, setPrintPreview] = useState<{
     detail: SalesInvoiceDetailDto;
-    mode: 'delivery' | 'receipt';
+    mode: 'delivery' | 'invoice';
   } | null>(null);
+
+  const settingsQuery = useQuery({
+    queryKey: ['system-settings'],
+    queryFn: apiEndpoints.getSystemSettings,
+    staleTime: 60_000,
+  });
+
+  const handlePrintDirect = (
+    detail: SalesInvoiceDetailDto,
+    mode: 'delivery' | 'invoice' | 'both',
+  ) => {
+    if (mode === 'both') {
+      void dispatchDualPrint(detail, 'both', { settings: settingsQuery.data }).then((outcomes) => {
+        const failed = outcomes.filter((o) => !o.success);
+        if (failed.length > 0) {
+          void message.warning(failed.map((f) => f.message).join(' | '));
+        } else {
+          void message.success(outcomes.map((o) => o.message).join(' | '));
+        }
+      });
+    } else {
+      void dispatchSinglePrint(detail, mode, { settings: settingsQuery.data }).then((outcome) => {
+        if (outcome.success) {
+          void message.success(outcome.message);
+        } else {
+          void message.warning(outcome.message);
+        }
+      });
+    }
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!e.altKey) return;
+      const isAlt1 = e.key === '1' || e.code === 'Digit1';
+      const isAlt2 = e.key === '2' || e.code === 'Digit2';
+      if (!isAlt1 && !isAlt2) return;
+
+      const targetId =
+        printPreview?.detail.id ??
+        (expandedRowKeys.length > 0 ? String(expandedRowKeys[expandedRowKeys.length - 1]) : null);
+      if (!targetId) return;
+
+      e.preventDefault();
+      const mode: 'delivery' | 'invoice' = isAlt1 ? 'delivery' : 'invoice';
+      const cachedDetail = queryClient.getQueryData<SalesInvoiceDetailDto>([
+        'sales-invoice-detail',
+        targetId,
+      ]);
+      if (cachedDetail) {
+        if (cachedDetail.status === 'Completed') {
+          handlePrintDirect(cachedDetail, mode);
+        }
+      } else {
+        void apiEndpoints.getSalesInvoiceById(targetId).then((fetched) => {
+          if (fetched.status === 'Completed') {
+            handlePrintDirect(fetched, mode);
+          }
+        });
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
 
   const customersQuery = useQuery({
     queryKey: ['partners', 'customers-sales-filter'],
@@ -773,6 +860,8 @@ export function SalesInvoicesPage() {
         }}
         locale={{ emptyText: 'Chưa có hóa đơn bán hàng nào phù hợp bộ lọc.' }}
         expandable={{
+          expandedRowKeys,
+          onExpandedRowsChange: (keys) => setExpandedRowKeys([...keys]),
           expandedRowRender: (record) => (
             <ExpandedSalesRow
               invoiceId={record.id}
@@ -793,6 +882,7 @@ export function SalesInvoicesPage() {
                 setCancelTarget(detail);
                 setCancelReason('');
               }}
+              onPrintDirect={handlePrintDirect}
               onOpenPrintPreview={(detail, mode) => setPrintPreview({ detail, mode })}
               completing={completeMutation.isPending}
               deleting={deleteMutation.isPending}
@@ -890,113 +980,13 @@ export function SalesInvoicesPage() {
         </div>
       </Modal>
 
-      {/* Quick Print Preview (Sprint 7 will add full Dual-Print ESC/POS & PDF templates) */}
-      <Modal
-        title={
-          printPreview?.mode === 'delivery'
-            ? `Xem trước Phiếu Giao Hàng — ${printPreview.detail.code}`
-            : `Xem trước Phiếu Tính Tiền — ${printPreview?.detail.code ?? ''}`
-        }
+      <DualPrintPreviewModal
+        invoice={printPreview?.detail ?? null}
+        initialMode={printPreview?.mode ?? 'invoice'}
         open={Boolean(printPreview)}
-        onCancel={() => setPrintPreview(null)}
-        footer={[
-          <Button key="close" onClick={() => setPrintPreview(null)}>
-            Đóng
-          </Button>,
-          <Button
-            key="print"
-            type="primary"
-            icon={<PrinterOutlined />}
-            onClick={() => window.print()}
-          >
-            In ngay
-          </Button>,
-        ]}
-        width={680}
-      >
-        {printPreview && (
-          <div className="border border-slate-300 rounded p-4 space-y-3 text-xs bg-white">
-            <div className="text-center border-b border-slate-200 pb-2">
-              <div className="text-base font-bold uppercase text-slate-900">
-                {printPreview.mode === 'delivery' ? 'PHIẾU GIAO HÀNG (KHÔNG GIÁ)' : 'PHIẾU TÍNH TIỀN'}
-              </div>
-              <div className="text-slate-500">
-                Số: <strong>{printPreview.detail.code}</strong> · Ngày:{' '}
-                {formatDateTime(printPreview.detail.invoiceDate)}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                Khách hàng: <strong>{printPreview.detail.customerName}</strong>
-              </div>
-              <div>
-                Người nhận:{' '}
-                <strong>
-                  {printPreview.detail.recipientName || printPreview.detail.customerName}
-                </strong>
-              </div>
-              <div>SĐT: {printPreview.detail.deliveryPhone || printPreview.detail.customerPhone || '—'}</div>
-              <div>Địa chỉ: {printPreview.detail.deliveryAddress || '—'}</div>
-            </div>
-
-            <table className="w-full border-collapse border border-slate-300">
-              <thead>
-                <tr className="bg-slate-50">
-                  <th className="border border-slate-300 px-2 py-1 text-left">STT</th>
-                  <th className="border border-slate-300 px-2 py-1 text-left">Tên hàng</th>
-                  <th className="border border-slate-300 px-2 py-1 text-center">ĐVT</th>
-                  <th className="border border-slate-300 px-2 py-1 text-right">SL</th>
-                  {printPreview.mode === 'receipt' && (
-                    <>
-                      <th className="border border-slate-300 px-2 py-1 text-right">Đơn giá</th>
-                      <th className="border border-slate-300 px-2 py-1 text-right">Thành tiền</th>
-                    </>
-                  )}
-                </tr>
-              </thead>
-              <tbody>
-                {printPreview.detail.items.map((item, idx) => (
-                  <tr key={item.id}>
-                    <td className="border border-slate-300 px-2 py-1">{idx + 1}</td>
-                    <td className="border border-slate-300 px-2 py-1">
-                      {item.productName}
-                      {item.specification ? ` (${item.specification})` : ''}
-                    </td>
-                    <td className="border border-slate-300 px-2 py-1 text-center">
-                      {item.unitName}
-                    </td>
-                    <td className="border border-slate-300 px-2 py-1 text-right tabular-nums">
-                      {formatQty(item.quantity)}
-                    </td>
-                    {printPreview.mode === 'receipt' && (
-                      <>
-                        <td className="border border-slate-300 px-2 py-1 text-right tabular-nums">
-                          {formatUnitPrice(item.unitPrice)}
-                        </td>
-                        <td className="border border-slate-300 px-2 py-1 text-right tabular-nums font-medium">
-                          {formatVnd(item.totalLineAmount)}
-                        </td>
-                      </>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            {printPreview.mode === 'receipt' && (
-              <div className="space-y-1 text-right pt-2 border-t border-slate-200 tabular-nums">
-                <div>Tổng tiền hàng: {formatVnd(printPreview.detail.totalAmount)}</div>
-                <div>Nợ cũ: {formatVnd(printPreview.detail.oldDebt)}</div>
-                <div>Đã thanh toán: {formatVnd(printPreview.detail.paidAmount)}</div>
-                <div className="text-sm font-bold text-[#0070F4]">
-                  Tổng nợ hiện tại: {formatVnd(printPreview.detail.newDebt)}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </Modal>
+        onClose={() => setPrintPreview(null)}
+        settings={settingsQuery.data}
+      />
     </ManagementPageShell>
   );
 }

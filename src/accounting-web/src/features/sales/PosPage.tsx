@@ -25,7 +25,10 @@ import {
   CloseOutlined,
   DeleteOutlined,
   EnvironmentOutlined,
+  EyeOutlined,
+  FileTextOutlined,
   PlusOutlined,
+  PrinterOutlined,
   SaveOutlined,
   SearchOutlined,
   UserAddOutlined,
@@ -35,6 +38,9 @@ import dayjs from 'dayjs';
 import { apiEndpoints } from '../../api/endpoints';
 import { getApiErrorMessage } from '../../api/httpClient';
 import { CurrencyInput } from '../../components/CurrencyInput';
+import { DualPrintPreviewModal } from '../../print-templates/DualPrintPreviewModal';
+import { dispatchDualPrint, dispatchSinglePrint } from '../../print-templates/printDispatcher';
+import { usePrintSettingsStore } from '../../stores/usePrintSettingsStore';
 import {
   computeLineDiscountVnd,
   computeLineTotal,
@@ -47,6 +53,7 @@ import type {
   PartnerDto,
   PaymentMethod,
   ProductQuickSearchDto,
+  SalesInvoiceDetailDto,
   SaveSalesInvoiceRequest,
 } from '../../types/api';
 import { formatQty, formatUnitPrice, formatVnd } from '../../utils/formatters';
@@ -93,6 +100,13 @@ export function PosPage() {
   const [selectedLineKey, setSelectedLineKey] = useState<string | null>(null);
   const [quickCustomerOpen, setQuickCustomerOpen] = useState(false);
   const [quickCustomerForm] = Form.useForm<QuickCustomerFormValues>();
+  const [lastCompletedInvoice, setLastCompletedInvoice] = useState<SalesInvoiceDetailDto | null>(null);
+  const [previewInvoice, setPreviewInvoice] = useState<{
+    invoice: SalesInvoiceDetailDto;
+    mode: 'delivery' | 'invoice';
+  } | null>(null);
+  const requestedPrintModeRef = useRef<'both' | 'delivery' | 'invoice' | 'none'>('both');
+  const autoPrintBothOnF9 = usePrintSettingsStore((s) => s.autoPrintBothOnF9);
 
   const customersQuery = useQuery({
     queryKey: ['partners', 'customers-pos'],
@@ -238,6 +252,10 @@ export function PosPage() {
       return apiEndpoints.createAndCompleteSalesInvoice(payload);
     },
     onSuccess: (created) => {
+      const printMode = requestedPrintModeRef.current;
+      requestedPrintModeRef.current = autoPrintBothOnF9 ? 'both' : 'none';
+      setLastCompletedInvoice(created);
+
       void message.success({
         content: (
           <span>
@@ -245,18 +263,40 @@ export function PosPage() {
             <button
               type="button"
               className="underline font-medium text-[#0070F4] ml-1"
+              onClick={() => setPreviewInvoice({ invoice: created, mode: 'invoice' })}
+            >
+              Xem mẫu in
+            </button>
+            <button
+              type="button"
+              className="underline font-medium text-slate-600 ml-2"
               onClick={() => navigate(`/sales-invoices?search=${encodeURIComponent(created.code)}`)}
             >
-              Xem / In
+              Mở DS
             </button>
           </span>
         ),
         duration: 5,
       });
+
       resetTab(activeTab.tabId, walkInCustomer);
       setSearchText('');
       setSelectedLineKey(null);
       invalidateAfterSale();
+
+      if (printMode !== 'none') {
+        void dispatchDualPrint(created, printMode, { settings: settingsQuery.data }).then(
+          (outcomes) => {
+            const failed = outcomes.filter((o) => !o.success);
+            if (failed.length > 0) {
+              void message.warning(failed.map((f) => f.message).join(' | '));
+            } else if (outcomes.some((o) => o.mode === 'silent')) {
+              void message.info(outcomes.map((o) => o.message).join(' | '));
+            }
+          },
+        );
+      }
+
       setTimeout(() => searchInputRef.current?.focus(), 60);
     },
     onError: (error) => {
@@ -379,8 +419,29 @@ export function PosPage() {
     }
   };
 
-  // Keyboard hotkeys: F3 (search), F4 (customer), F9 (checkout), Delete (remove selected row)
+  // Keyboard hotkeys: F3 (search), F4 (customer), F9 (checkout + print 2 mẫu), Alt+1 (DeliveryNote), Alt+2 (SalesInvoice), Delete (remove row)
   useEffect(() => {
+    const triggerSingleTemplatePrint = (kind: 'delivery' | 'invoice') => {
+      if (activeTab.items.length > 0 && !completeMutation.isPending && !saveDraftMutation.isPending && !hasBlockingStockError) {
+        requestedPrintModeRef.current = kind;
+        completeMutation.mutate();
+        return;
+      }
+      if (lastCompletedInvoice) {
+        void dispatchSinglePrint(lastCompletedInvoice, kind, {
+          settings: settingsQuery.data,
+        }).then((outcome) => {
+          if (outcome.success) {
+            void message.success(outcome.message);
+          } else {
+            void message.warning(outcome.message);
+          }
+        });
+      } else {
+        void message.info('Chưa có hóa đơn để in. Hãy thêm hàng vào giỏ hoặc chốt 1 đơn trước.');
+      }
+    };
+
     const onGlobalKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'F3') {
         e.preventDefault();
@@ -402,8 +463,19 @@ export function PosPage() {
           activeTab.items.length > 0 &&
           !hasBlockingStockError
         ) {
+          requestedPrintModeRef.current = autoPrintBothOnF9 ? 'both' : 'none';
           completeMutation.mutate();
         }
+        return;
+      }
+      if (e.altKey && (e.key === '1' || e.code === 'Digit1')) {
+        e.preventDefault();
+        triggerSingleTemplatePrint('delivery');
+        return;
+      }
+      if (e.altKey && (e.key === '2' || e.code === 'Digit2')) {
+        e.preventDefault();
+        triggerSingleTemplatePrint('invoice');
         return;
       }
       if (e.key === 'Delete' && selectedLineKey) {
@@ -426,11 +498,14 @@ export function PosPage() {
   }, [
     activeTab.items.length,
     activeTab.tabId,
+    autoPrintBothOnF9,
     completeMutation,
     hasBlockingStockError,
+    lastCompletedInvoice,
     removeCartItem,
     saveDraftMutation.isPending,
     selectedLineKey,
+    settingsQuery.data,
   ]);
 
   const customerOptions: SelectProps['options'] = useMemo(
@@ -532,10 +607,70 @@ export function PosPage() {
             <kbd className="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded text-[10px] font-semibold">
               F9
             </kbd>{' '}
-            Thanh toán
+            Thanh toán &amp; In 2 mẫu
+          </span>
+          <span className="hidden xl:inline">
+            <kbd className="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded text-[10px] font-semibold">
+              Alt+1
+            </kbd>{' '}
+            Phiếu giao
+          </span>
+          <span className="hidden xl:inline">
+            <kbd className="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded text-[10px] font-semibold">
+              Alt+2
+            </kbd>{' '}
+            Phiếu tiền
           </span>
         </div>
       </div>
+
+      {/* Last Completed Invoice Quick Dual-Print Strip */}
+      {lastCompletedInvoice && (
+        <div className="bg-emerald-50/80 border border-emerald-200 rounded-md px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="text-emerald-900">
+            Vừa chốt đơn <strong>{lastCompletedInvoice.code}</strong> —{' '}
+            <span className="font-semibold tabular-nums">
+              {formatVnd(lastCompletedInvoice.totalAmount)}
+            </span>{' '}
+            ({lastCompletedInvoice.customerName})
+          </div>
+          <Space size={6} wrap>
+            <Button
+              size="small"
+              icon={<FileTextOutlined />}
+              onClick={() =>
+                void dispatchSinglePrint(lastCompletedInvoice, 'delivery', {
+                  settings: settingsQuery.data,
+                }).then((r) => message.info(r.message))
+              }
+            >
+              In Phiếu Giao (Alt+1)
+            </Button>
+            <Button
+              size="small"
+              icon={<PrinterOutlined />}
+              onClick={() =>
+                void dispatchSinglePrint(lastCompletedInvoice, 'invoice', {
+                  settings: settingsQuery.data,
+                }).then((r) => message.info(r.message))
+              }
+            >
+              In Phiếu Tiền (Alt+2)
+            </Button>
+            <Button
+              size="small"
+              type="primary"
+              ghost
+              icon={<EyeOutlined />}
+              onClick={() =>
+                setPreviewInvoice({ invoice: lastCompletedInvoice, mode: 'invoice' })
+              }
+            >
+              Xem 2 mẫu in
+            </Button>
+          </Space>
+        </div>
+      )}
 
       {/* Main 70% / 30% POS Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,7fr)_minmax(340px,3fr)] gap-3 items-start">
@@ -1176,14 +1311,25 @@ export function PosPage() {
               icon={<CheckCircleOutlined />}
               loading={completeMutation.isPending}
               disabled={activeTab.items.length === 0 || hasBlockingStockError}
-              onClick={() => completeMutation.mutate()}
+              onClick={() => {
+                requestedPrintModeRef.current = autoPrintBothOnF9 ? 'both' : 'none';
+                completeMutation.mutate();
+              }}
               className="col-span-2 font-semibold bg-[#0070F4] hover:bg-[#0052CC]"
             >
-              THANH TOÁN (F9)
+              {autoPrintBothOnF9 ? 'THANH TOÁN & IN (F9)' : 'THANH TOÁN (F9)'}
             </Button>
           </div>
         </div>
       </div>
+
+      <DualPrintPreviewModal
+        invoice={previewInvoice?.invoice ?? null}
+        initialMode={previewInvoice?.mode ?? 'invoice'}
+        open={Boolean(previewInvoice)}
+        onClose={() => setPreviewInvoice(null)}
+        settings={settingsQuery.data}
+      />
 
       {/* Quick Create Customer Modal */}
       <Modal
