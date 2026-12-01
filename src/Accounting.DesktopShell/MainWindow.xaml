@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         Title="FinDesk — Phần mềm Kế toán &amp; Bán hàng"
+        Icon="pack://application:,,,/Assets/app.ico"
         Height="820"
         Width="1366"
         MinHeight="640"
