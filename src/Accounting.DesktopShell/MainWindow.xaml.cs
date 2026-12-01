@@ -96,7 +96,9 @@ public partial class MainWindow : Window, IDisposable
         }
         catch (Exception ex)
         {
-            ShowOfflineOverlay($"Lỗi khởi tạo WebView2 Runtime: {ex.Message}");
+            ShowOfflineOverlay(
+                $"Lỗi khởi tạo WebView2 Runtime: {ex.Message}\n" +
+                "Vui lòng đảm bảo máy đã cài Microsoft Edge WebView2 Runtime Evergreen rồi bấm 'Thử kết nối lại'.");
         }
     }
 
@@ -186,7 +188,16 @@ public partial class MainWindow : Window, IDisposable
         OfflineOverlay.Visibility = Visibility.Visible;
     }
 
-    private void OnRetryConnectionClick(object sender, RoutedEventArgs e) => NavigateToTarget();
+    private async void OnRetryConnectionClick(object sender, RoutedEventArgs e)
+    {
+        if (!_isWebViewReady || WebView.CoreWebView2 is null)
+        {
+            await InitializeWebViewAsync();
+            return;
+        }
+
+        NavigateToTarget();
+    }
 
     private void OnOpenLanConfigClick(object sender, RoutedEventArgs e) => OpenLanConfigDialog();
 

@@ -16,6 +16,7 @@ using Accounting.Infrastructure.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -27,7 +28,35 @@ Log.Logger = new LoggerConfiguration()
 
 try
 {
-    WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+    bool isWindowsService = WindowsServiceHelpers.IsWindowsService();
+    bool useBaseDirectory = isWindowsService ||
+        (!File.Exists(Path.Combine(Directory.GetCurrentDirectory(), "appsettings.json")) &&
+         File.Exists(Path.Combine(AppContext.BaseDirectory, "appsettings.json")));
+
+    if (useBaseDirectory)
+    {
+        Directory.SetCurrentDirectory(AppContext.BaseDirectory);
+    }
+
+    WebApplicationBuilder builder = useBaseDirectory
+        ? WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            Args = args,
+            ContentRootPath = AppContext.BaseDirectory
+        })
+        : WebApplication.CreateBuilder(args);
+
+    builder.Configuration.AddJsonFile(
+        Path.Combine(builder.Environment.ContentRootPath, "appsettings.Local.json"),
+        optional: true,
+        reloadOnChange: false);
+
+    builder.Host.UseWindowsService(options =>
+    {
+        options.ServiceName = "LanAccountingServer";
+    });
+
+    bool migrateOnly = args.Any(a => string.Equals(a, "--migrate-only", StringComparison.OrdinalIgnoreCase));
 
     builder.Host.UseSerilog((context, services, configuration) => configuration
         .ReadFrom.Configuration(context.Configuration)
@@ -50,7 +79,10 @@ try
     builder.Services.AddSignalR();
     builder.Services.AddSingleton<ILanConnectionTracker, InMemoryLanConnectionTracker>();
     builder.Services.AddSingleton<IMaintenanceModeCoordinator, MaintenanceModeCoordinator>();
-    builder.Services.AddHostedService<PgBackupBackgroundService>();
+    if (!migrateOnly)
+    {
+        builder.Services.AddHostedService<PgBackupBackgroundService>();
+    }
     builder.Services.AddSingleton<IConfigureOptions<JsonOptions>, CostSensitiveJsonOptionsSetup>();
 
     builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
@@ -161,7 +193,8 @@ try
     app.UseAuthentication();
     app.UseAuthorization();
 
-    if (Directory.Exists(Path.Combine(app.Environment.ContentRootPath, "wwwroot")))
+    string wwwrootPath = Path.Combine(app.Environment.ContentRootPath, "wwwroot");
+    if (Directory.Exists(wwwrootPath))
     {
         app.UseDefaultFiles();
         app.UseStaticFiles();
@@ -170,7 +203,25 @@ try
     app.MapControllers();
     app.MapHub<LanSyncHub>("/hubs/lan-sync");
 
-    if (app.Configuration.GetValue("Database:AutoMigrateAndSeed", false))
+    string spaIndexPath = Path.Combine(wwwrootPath, "index.html");
+    if (File.Exists(spaIndexPath))
+    {
+        app.MapFallback(async context =>
+        {
+            if (context.Request.Path.StartsWithSegments("/api") ||
+                context.Request.Path.StartsWithSegments("/hubs") ||
+                context.Request.Path.StartsWithSegments("/swagger"))
+            {
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                return;
+            }
+
+            context.Response.ContentType = "text/html; charset=utf-8";
+            await context.Response.SendFileAsync(spaIndexPath);
+        });
+    }
+
+    if (migrateOnly || app.Configuration.GetValue("Database:AutoMigrateAndSeed", false))
     {
         using IServiceScope scope = app.Services.CreateScope();
         AccountingDbContext dbContext = scope.ServiceProvider.GetRequiredService<AccountingDbContext>();
@@ -178,6 +229,12 @@ try
 
         DbSeeder seeder = scope.ServiceProvider.GetRequiredService<DbSeeder>();
         await seeder.SeedAsync();
+
+        if (migrateOnly)
+        {
+            Log.Information("FinDesk database migration and initial seed completed (--migrate-only).");
+            return;
+        }
     }
 
     await app.RunAsync();
