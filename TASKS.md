@@ -137,11 +137,11 @@
 **Mục tiêu Sprint:** Hoàn thiện luồng nghiệp vụ Mua hàng xuôi theo thời gian (Forward MAC), ghi nhận đồng thời Sổ kho và Sổ công nợ phải trả.
 
 * **Domain & Application — Động cơ MAC tiến**
-  * [ ] **P3-S4-01** `[Domain]` `P0` Cài đặt `MovingAverageCostCalculator`: tính đơn giá nhập thực tế ($P_{\text{nhập thực tế}} = \text{Đơn giá mua} - \text{Chiết khấu phân bổ} + \text{Chi phí vận chuyển/khác phân bổ}$) và công thức MAC:
+  * [x] **P3-S4-01** `[Domain]` `P0` Cài đặt `MovingAverageCostCalculator`: tính đơn giá nhập thực tế ($P_{\text{nhập thực tế}} = \text{Đơn giá mua} - \text{Chiết khấu phân bổ} + \text{Chi phí vận chuyển/khác phân bổ}$) và công thức MAC:
     $$\text{Giá vốn mới} = \frac{(Q_{\text{tồn cũ}} \times C_{\text{vốn cũ}}) + (Q_{\text{nhập}} \times P_{\text{nhập thực tế}})}{Q_{\text{tồn cũ}} + Q_{\text{nhập}}}$$
     Xử lý chuẩn các biên: $Q_{\text{tồn cũ}} \le 0$ (giá vốn mới = $P_{\text{nhập thực tế}}$), tồn về $0$ (giữ giá vốn gần nhất để tham chiếu).
-  * [ ] **P3-S4-02** `[Application]` `P0` Xây dựng thuật toán phân bổ chiết khấu hóa đơn (`Discount`) và chi phí mua hàng (`ExtraCost`) theo tỷ lệ giá trị từng dòng hàng (`AllocatedCost`, `NetUnitCost`), xử lý làm tròn phần dư ở dòng cuối để tổng phân bổ khớp 100%.
-  * [ ] **P3-S4-03** `[Application]` `P0` Xây dựng Use Case **Lập/Lưu Nháp (`Draft`) & Chốt (`Completed`) Hóa đơn Nhập hàng** (`PN-YYYYMM-0001`):
+  * [x] **P3-S4-02** `[Application]` `P0` Xây dựng thuật toán phân bổ chiết khấu hóa đơn (`Discount`) và chi phí mua hàng (`ExtraCost`) theo tỷ lệ giá trị từng dòng hàng (`AllocatedCost`, `NetUnitCost`), xử lý làm tròn phần dư ở dòng cuối để tổng phân bổ khớp 100%.
+  * [x] **P3-S4-03** `[Application]` `P0` Xây dựng Use Case **Lập/Lưu Nháp (`Draft`) & Chốt (`Completed`) Hóa đơn Nhập hàng** (`PN-YYYYMM-0001`):
     * Kiểm tra danh sách mã hàng hợp lệ, khóa dòng sản phẩm bằng `SELECT ... FOR UPDATE` sắp xếp theo `ProductId`.
     * Tạo `InventoryTransactions` (`RefType = Purchase`, `BalanceQtyAfter`, `AvgCostAfter`).
     * Cập nhật `Products.CurrentStock` và `Products.CurrentAvgCost`.
@@ -149,10 +149,10 @@
     * Nếu `PaidAmount > 0`: tự động sinh `CashVoucher` (`Payment` — `Trả nợ NCC`) và ghi giảm `DebtTransactions` (`-PaidAmount`).
 
 * **API & UI Màn hình Nhập hàng**
-  * [ ] **P3-S4-04** `[Api]` `P1` Tạo `PurchaseInvoicesController` (List có filter/paging, GetById, CreateDraft, Complete, UpdateDraft), đẩy thông báo SignalR `StockUpdated` khi chốt phiếu nhập.
-  * [ ] **P3-S4-05** `[Web]` `P0` Xây dựng màn hình **Danh sách Phiếu Nhập hàng**: bộ lọc trái 240px (Thời gian, NCC, Trạng thái `Draft`/`Completed`/`Cancelled`), bảng Compact có Expandable Row hiển thị chi tiết mặt hàng, chi phí phân bổ, lịch sử thanh toán.
-  * [ ] **P3-S4-06** `[Web]` `P0` Xây dựng màn hình **Tạo/Sửa Phiếu Nhập hàng**: thanh tìm hàng nhanh (SKU/Barcode/tên không dấu), lưới nhập SL + Đơn giá + Chiết khấu dòng, nhập Chi phí mua hàng (`ExtraCost`) và Chiết khấu phiếu ở panel phải với preview `NetUnitCost` tức thì, chọn NCC và số tiền đã trả (`Cash`/`BankTransfer`).
-  * [ ] **P3-S4-07** `[Test]` `P0` Viết bộ Unit Test trong `Accounting.Domain.Tests` kiểm tra công thức phân bổ chi phí, làm tròn số lẻ `NUMERIC(18,4)` và tính MAC qua nhiều lô nhập liên tiếp.
+  * [x] **P3-S4-04** `[Api]` `P1` Tạo `PurchaseInvoicesController` (List có filter/paging, GetById, CreateDraft, Complete, UpdateDraft), đẩy thông báo SignalR `StockUpdated` khi chốt phiếu nhập.
+  * [x] **P3-S4-05** `[Web]` `P0` Xây dựng màn hình **Danh sách Phiếu Nhập hàng**: bộ lọc trái 240px (Thời gian, NCC, Trạng thái `Draft`/`Completed`/`Cancelled`), bảng Compact có Expandable Row hiển thị chi tiết mặt hàng, chi phí phân bổ, lịch sử thanh toán.
+  * [x] **P3-S4-06** `[Web]` `P0` Xây dựng màn hình **Tạo/Sửa Phiếu Nhập hàng**: thanh tìm hàng nhanh (SKU/Barcode/tên không dấu), lưới nhập SL + Đơn giá + Chiết khấu dòng, nhập Chi phí mua hàng (`ExtraCost`) và Chiết khấu phiếu ở panel phải với preview `NetUnitCost` tức thì, chọn NCC và số tiền đã trả (`Cash`/`BankTransfer`).
+  * [x] **P3-S4-07** `[Test]` `P0` Viết bộ Unit Test trong `Accounting.Domain.Tests` kiểm tra công thức phân bổ chi phí, làm tròn số lẻ `NUMERIC(18,4)` và tính MAC qua nhiều lô nhập liên tiếp.
 
 **Definition of Done (Sprint 4):**
 * Tạo và chốt được phiếu nhập hàng có chiết khấu + chi phí vận chuyển; tồn kho, giá vốn `CurrentAvgCost`, sổ kho và công nợ NCC cập nhật chính xác trong 1 transaction.
