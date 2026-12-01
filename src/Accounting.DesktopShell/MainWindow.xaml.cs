@@ -1,9 +1,11 @@
+using System.IO;
 using System.Windows;
 using Accounting.DesktopShell.Bridge;
 using Accounting.DesktopShell.Models;
 using Accounting.DesktopShell.Services;
 using Accounting.DesktopShell.Views;
 using Microsoft.Web.WebView2.Core;
+using Microsoft.Win32;
 
 namespace Accounting.DesktopShell;
 
@@ -28,7 +30,8 @@ public partial class MainWindow : Window, IDisposable
             _configService,
             _silentPrintEngine,
             OpenLanConfigDialog,
-            OnBridgeServerUrlUpdated);
+            OnBridgeServerUrlUpdated,
+            SelectBackupFolder);
 
         Loaded += OnWindowLoaded;
         Closed += (_, _) => Dispose();
@@ -186,4 +189,23 @@ public partial class MainWindow : Window, IDisposable
     private void OnRetryConnectionClick(object sender, RoutedEventArgs e) => NavigateToTarget();
 
     private void OnOpenLanConfigClick(object sender, RoutedEventArgs e) => OpenLanConfigDialog();
+
+    private string? SelectBackupFolder(string? initialPath)
+    {
+        return Dispatcher.Invoke(() =>
+        {
+            OpenFolderDialog dialog = new()
+            {
+                Title = "Chọn thư mục lưu trữ / đồng bộ sao lưu FinDesk",
+                Multiselect = false
+            };
+
+            if (!string.IsNullOrWhiteSpace(initialPath) && Directory.Exists(initialPath))
+            {
+                dialog.InitialDirectory = initialPath;
+            }
+
+            return dialog.ShowDialog(this) == true ? dialog.FolderName : null;
+        });
+    }
 }

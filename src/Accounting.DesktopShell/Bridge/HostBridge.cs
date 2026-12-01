@@ -14,7 +14,8 @@ public sealed class HostBridge(
     ShellConfigService configService,
     SilentPrintEngine silentPrintEngine,
     Action openLanConfigAction,
-    Action<string> serverUrlUpdatedAction)
+    Action<string> serverUrlUpdatedAction,
+    Func<string?, string?> selectFolderAction)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -90,6 +91,13 @@ public sealed class HostBridge(
     [ComVisible(true)]
     public void openLanConfig() => openLanConfigAction();
 
+    [ComVisible(true)]
+    public string selectFolder(string? initialPath = null)
+    {
+        string? selected = selectFolderAction(initialPath);
+        return JsonSerializer.Serialize(new { ok = !string.IsNullOrEmpty(selected), folderPath = selected }, JsonOptions);
+    }
+
     public async Task<string> HandleWebMessageAsync(string rawMessageJson)
     {
         using JsonDocument doc = JsonDocument.Parse(rawMessageJson);
@@ -108,6 +116,7 @@ public sealed class HostBridge(
                 "getInstalledPrinters" => ShellConfigService.GetInstalledPrinters(),
                 "getMachineName" => Environment.MachineName,
                 "openLanConfig" => InvokeOpenLanConfig(),
+                "selectFolder" => InvokeSelectFolder(root),
                 "saveServerUrl" => InvokeSaveServerUrl(root),
                 "savePrinterConfig" => InvokeSavePrinterConfig(root),
                 "silentPrint" => await InvokeSilentPrintAsync(root),
@@ -127,6 +136,14 @@ public sealed class HostBridge(
     {
         openLanConfigAction();
         return true;
+    }
+
+    private object InvokeSelectFolder(JsonElement root)
+    {
+        JsonElement payload = root.TryGetProperty("payload", out JsonElement p) ? p : default;
+        string initialPath = ReadString(payload, "initialPath");
+        string? folderPath = selectFolderAction(string.IsNullOrWhiteSpace(initialPath) ? null : initialPath);
+        return new { folderPath };
     }
 
     private object InvokeSaveServerUrl(JsonElement root)

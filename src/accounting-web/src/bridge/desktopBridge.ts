@@ -50,6 +50,7 @@ interface HostBridgeComObject {
   getInstalledPrinters(): Promise<string> | string;
   getMachineName(): Promise<string> | string;
   openLanConfig(): Promise<void> | void;
+  selectFolder(initialPath?: string): Promise<string> | string;
 }
 
 interface WebView2Api {
@@ -287,6 +288,24 @@ export const desktopBridge = {
     if (getWebView()?.postMessage) {
       await invokeWebMessage<boolean>('openLanConfig');
     }
+  },
+
+  async selectFolder(initialPath?: string): Promise<string | null> {
+    if (getWebView()?.postMessage) {
+      const res = await invokeWebMessage<{ folderPath?: string | null }>('selectFolder', {
+        initialPath: initialPath ?? '',
+      });
+      return res.folderPath ?? null;
+    }
+
+    const host = getWebView()?.hostObjects?.findeskBridge;
+    if (host) {
+      const json = await host.selectFolder(initialPath ?? '');
+      const parsed = JSON.parse(json) as { folderPath?: string | null };
+      return parsed.folderPath ?? null;
+    }
+
+    return null;
   },
 
   async testServerConnection(url: string): Promise<BridgeHealthResult> {

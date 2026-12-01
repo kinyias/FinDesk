@@ -1,6 +1,10 @@
 import { httpClient } from './httpClient';
 import type {
+  AuditLogListResponse,
   AuthResponse,
+  BackupExecutionResultDto,
+  BackupSettingsDto,
+  BackupStatusResponse,
   CashVoucherDto,
   CashVoucherListResponse,
   CategoryDto,
@@ -27,6 +31,8 @@ import type {
   PartnerOpenDebtResponse,
   PartnerType,
   PaymentMethod,
+  PeriodLockDto,
+  PeriodLockStatusDto,
   ProductImportConfirmResponse,
   ProductImportPreviewResponse,
   ProductQuickSearchDto,
@@ -39,6 +45,7 @@ import type {
   PurchaseInvoiceListResponse,
   PurchaseReturnDetailDto,
   PurchaseReturnListResponse,
+  RestoreExecutionResultDto,
   ReturnablePurchaseInfoDto,
   ReturnableSalesInfoDto,
   RoleDto,
@@ -50,6 +57,7 @@ import type {
   SalesReturnListResponse,
   SystemSettingDto,
   UnitDto,
+  UpdateBackupSettingsRequest,
   UpdatePartnerRequest,
   UpdateProductRequest,
   UpdateUserRequest,
@@ -492,4 +500,57 @@ export const apiEndpoints = {
         params: { trendDays },
       })
     ).data,
+
+  getPeriodLockStatus: async () =>
+    (await httpClient.get<PeriodLockStatusDto>('/api/period-locks')).data,
+
+  lockPeriod: async (payload: { lockDate: string; notes?: string | null }) =>
+    (await httpClient.post<PeriodLockDto>('/api/period-locks/lock', payload)).data,
+
+  unlockPeriod: async (reason: string) =>
+    (await httpClient.post<PeriodLockDto>('/api/period-locks/unlock', { reason })).data,
+
+  getAuditLogs: async (params?: {
+    fromDate?: string;
+    toDate?: string;
+    userName?: string;
+    machineName?: string;
+    entityName?: string;
+    action?: string;
+    search?: string;
+    page?: number;
+    pageSize?: number;
+  }) => (await httpClient.get<AuditLogListResponse>('/api/audit-logs', { params })).data,
+
+  getBackupStatus: async () =>
+    (await httpClient.get<BackupStatusResponse>('/api/backups/status')).data,
+
+  updateBackupSettings: async (payload: UpdateBackupSettingsRequest) =>
+    (await httpClient.put<BackupSettingsDto>('/api/backups/settings', payload)).data,
+
+  runManualBackup: async () =>
+    (
+      await httpClient.post<BackupExecutionResultDto>(
+        '/api/backups/run',
+        {},
+        { timeout: 120000 },
+      )
+    ).data,
+
+  restoreBackup: async (fileName: string) =>
+    (
+      await httpClient.post<RestoreExecutionResultDto>(
+        '/api/backups/restore',
+        { fileName },
+        { timeout: 180000 },
+      )
+    ).data,
+
+  downloadBackupZip: async (fileName: string) => {
+    const res = await httpClient.get<Blob>(
+      `/api/backups/${encodeURIComponent(fileName)}/download`,
+      { responseType: 'blob', timeout: 120000 },
+    );
+    saveBlobAsFile(res.data, fileName);
+  },
 };

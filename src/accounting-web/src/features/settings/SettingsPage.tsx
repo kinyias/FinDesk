@@ -17,8 +17,11 @@ import {
 import {
   BankOutlined,
   CheckCircleOutlined,
+  CloudServerOutlined,
   DesktopOutlined,
+  HistoryOutlined,
   KeyOutlined,
+  LockOutlined,
   PlusOutlined,
   PrinterOutlined,
   SaveOutlined,
@@ -44,11 +47,15 @@ import type {
 } from '../../types/api';
 import { formatDateTime } from '../../utils/formatters';
 import { createVietQrSvgData, VIETQR_BANKS } from '../../utils/vietQr';
+import { AuditLogsTab } from './AuditLogsTab';
+import { BackupRestoreTab } from './BackupRestoreTab';
+import { PeriodLockTab } from './PeriodLockTab';
 
 export function SettingsPage() {
   const queryClient = useQueryClient();
   const currentUser = useAuthStore((s) => s.user);
   const isAdmin = currentUser?.role === 'Admin';
+  const canManagePeriodLock = isAdmin || currentUser?.role === 'Accountant';
 
   const mode = useAppConfigStore((s) => s.mode);
   const serverUrl = useAppConfigStore((s) => s.serverUrl);
@@ -980,8 +987,39 @@ export function SettingsPage() {
             ),
             children: printTabContent,
           },
+          ...(canManagePeriodLock
+            ? [
+                {
+                  key: 'period-lock',
+                  label: (
+                    <span className="flex items-center gap-1.5">
+                      <LockOutlined /> Khóa sổ định kỳ
+                    </span>
+                  ),
+                  children: <PeriodLockTab />,
+                },
+              ]
+            : []),
           ...(isAdmin
             ? [
+                {
+                  key: 'audit-logs',
+                  label: (
+                    <span className="flex items-center gap-1.5">
+                      <HistoryOutlined /> Nhật ký hệ thống (Audit)
+                    </span>
+                  ),
+                  children: <AuditLogsTab />,
+                },
+                {
+                  key: 'backup-restore',
+                  label: (
+                    <span className="flex items-center gap-1.5">
+                      <CloudServerOutlined /> Sao lưu & Phục hồi DB
+                    </span>
+                  ),
+                  children: <BackupRestoreTab />,
+                },
                 {
                   key: 'users',
                   label: (

@@ -1041,3 +1041,103 @@ export interface OverviewDashboardResponse {
   topDebtCustomers: TopDebtCustomerDto[];
   topSellingProducts: TopSellingProductDto[];
 }
+
+export interface PeriodLockDto {
+  id: string;
+  lockDate: string;
+  notes: string | null;
+  isActive: boolean;
+  lockedByUserId: string;
+  lockedByUserName: string;
+  lockedAt: string;
+  unlockedByUserId: string | null;
+  unlockedAt: string | null;
+  unlockReason: string | null;
+}
+
+export interface PeriodLockStatusDto {
+  currentLockDate: string | null;
+  activeLock: PeriodLockDto | null;
+  history: PeriodLockDto[];
+}
+
+export interface AuditLogDto {
+  id: string;
+  userId: string | null;
+  userName: string;
+  timestamp: string;
+  machineName: string;
+  entityName: string;
+  entityLabel: string;
+  entityId: string;
+  action: string;
+  actionLabel: string;
+  beforeJson: string | null;
+  afterJson: string | null;
+}
+
+export interface AuditLogListResponse {
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  availableUsers: string[];
+  availableMachines: string[];
+  availableEntities: string[];
+  items: AuditLogDto[];
+}
+
+export interface BackupSettingsDto {
+  autoEnabled: boolean;
+  scheduleTime: string;
+  pgBinPath: string;
+  primaryDir: string;
+  secondaryDir: string;
+  retentionDays: number;
+  resolvedPgDumpPath: string;
+  resolvedPgRestorePath: string;
+}
+
+export interface UpdateBackupSettingsRequest {
+  autoEnabled: boolean;
+  scheduleTime: string;
+  pgBinPath?: string | null;
+  primaryDir: string;
+  secondaryDir?: string | null;
+  retentionDays: number;
+}
+
+export interface BackupFileDto {
+  fileName: string;
+  fullPath: string;
+  sizeBytes: number;
+  createdAt: string;
+  triggerType: string;
+  migrationId: string | null;
+  databaseName: string | null;
+  syncedToSecondary: boolean;
+}
+
+export interface BackupStatusResponse {
+  settings: BackupSettingsDto;
+  isRestoreInProgress: boolean;
+  maintenanceMessage: string | null;
+  lastBackupAt: string | null;
+  backups: BackupFileDto[];
+}
+
+export interface BackupExecutionResultDto {
+  success: boolean;
+  backup: BackupFileDto;
+  secondarySynced: boolean;
+  prunedCount: number;
+  message: string;
+}
+
+export interface RestoreExecutionResultDto {
+  success: boolean;
+  restoredFileName: string;
+  restoredAt: string;
+  migrationId: string | null;
+  verifiedUsersCount: number;
+  message: string;
+}

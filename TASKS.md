@@ -339,20 +339,20 @@
 **Mục tiêu Sprint:** Bổ sung lớp bảo vệ toàn vẹn dữ liệu chuẩn kế toán doanh nghiệp và cơ chế Disaster Recovery tự động không phụ thuộc internet.
 
 * **Khóa sổ định kỳ (`PeriodLocks`) (`PLAN.md` §3.1)**
-  * [ ] **P6-S11-01** `[Application]` `P0` Xây dựng `PeriodLockService` & API quản lý kỳ khóa sổ (chọn ngày chốt sổ tháng/quý, chỉ `Admin` hoặc `Accountant` trưởng được thao tác).
-  * [ ] **P6-S11-02** `[Application]` `P0` Tích hợp Guard kiểm tra `TransactionDate > CurrentLockDate` vào **tất cả** Use Case Tạo / Sửa / Hủy chứng từ (`PurchaseInvoices`, `SalesInvoices`, `CashVouchers`, `PurchaseReturns`, `SalesReturns`, Điều chỉnh tồn/nợ); trả về thông báo lỗi chuẩn tiếng Việt khi chứng từ thuộc kỳ đã khóa.
-  * [ ] **P6-S11-03** `[Web]` `P1` Xây dựng UI **Khóa sổ kế toán** trong mục `Thiết lập`: hiển thị lịch sử khóa/mở khóa sổ, chọn ngày khóa sổ mới kèm hộp thoại xác nhận.
+  * [x] **P6-S11-01** `[Application]` `P0` Xây dựng `PeriodLockService` & API quản lý kỳ khóa sổ (chọn ngày chốt sổ tháng/quý, chỉ `Admin` hoặc `Accountant` trưởng được thao tác).
+  * [x] **P6-S11-02** `[Application]` `P0` Tích hợp Guard kiểm tra `TransactionDate > CurrentLockDate` vào **tất cả** Use Case Tạo / Sửa / Hủy chứng từ (`PurchaseInvoices`, `SalesInvoices`, `CashVouchers`, `PurchaseReturns`, `SalesReturns`, Điều chỉnh tồn/nợ); trả về thông báo lỗi chuẩn tiếng Việt khi chứng từ thuộc kỳ đã khóa.
+  * [x] **P6-S11-03** `[Web]` `P1` Xây dựng UI **Khóa sổ kế toán** trong mục `Thiết lập`: hiển thị lịch sử khóa/mở khóa sổ, chọn ngày khóa sổ mới kèm hộp thoại xác nhận.
 
 * **Nhật ký Kiểm toán (`AuditLogs`) (`PLAN.md` §3.1)**
-  * [ ] **P6-S11-04** `[Infra]` `P0` Xây dựng cơ chế ghi `AuditLogs` (EF Core Interceptor / Audit Helper) tự động lưu: `UserId`, `UserName`, `Timestamp`, `MachineName` (nhận từ client header hoặc DesktopShell), `EntityName`, `EntityId`, `Action`, `BeforeJson`, `AfterJson` cho mọi thao tác Tạo/Sửa/Hủy hóa đơn, đổi giá bán mặc định, thu/chi công nợ, khóa sổ.
-  * [ ] **P6-S11-05** `[Web]` `P1` Xây dựng màn hình **Nhật ký hệ thống (Audit Log)** trong mục `Thiết lập` (chỉ `Admin` xem): lọc theo người dùng, máy trạm, khoảng ngày, loại nghiệp vụ; xem diff Giá trị Trước / Sau dạng bảng dễ đọc.
+  * [x] **P6-S11-04** `[Infra]` `P0` Xây dựng cơ chế ghi `AuditLogs` (EF Core Interceptor / Audit Helper) tự động lưu: `UserId`, `UserName`, `Timestamp`, `MachineName` (nhận từ client header hoặc DesktopShell), `EntityName`, `EntityId`, `Action`, `BeforeJson`, `AfterJson` cho mọi thao tác Tạo/Sửa/Hủy hóa đơn, đổi giá bán mặc định, thu/chi công nợ, khóa sổ.
+  * [x] **P6-S11-05** `[Web]` `P1` Xây dựng màn hình **Nhật ký hệ thống (Audit Log)** trong mục `Thiết lập` (chỉ `Admin` xem): lọc theo người dùng, máy trạm, khoảng ngày, loại nghiệp vụ; xem diff Giá trị Trước / Sau dạng bảng dễ đọc.
 
 * **Sao lưu & Khôi phục Dữ liệu (`PLAN.md` §8.3)**
-  * [ ] **P6-S11-06** `[Infra]` `P0` Xây dựng `PgBackupBackgroundService` trên `Accounting.Api`:
+  * [x] **P6-S11-06** `[Infra]` `P0` Xây dựng `PgBackupBackgroundService` trên `Accounting.Api`:
     * Đọc đường dẫn `pg_dump.exe`, thư mục lưu chính, thư mục đồng bộ phụ (ổ đĩa thứ 2 / NAS nội bộ / thư mục Google Drive hoặc OneDrive trên máy chủ) và khung giờ chạy tự động (mặc định `22:00` hằng ngày).
     * Thực thi `pg_dump -Fc` (custom format) -> nén `.zip` kèm metadata phiên bản DB -> sao chép sang thư mục dự phòng -> tự động xóa các bản backup cũ hơn **30 ngày**.
-  * [ ] **P6-S11-07** `[Api]` `P0` Xây dựng API kích hoạt **Backup thủ công ngay** và **Restore 1-click** từ danh sách file backup (khóa truy cập tạm thời, ngắt kết nối active tới DB, chạy `pg_restore --clean --if-exists`, xác minh schema và ghi log kết quả).
-  * [ ] **P6-S11-08** `[Web]` `P1` Xây dựng màn hình **Sao lưu & Phục hồi** trong mục `Thiết lập`: cấu hình giờ backup, chọn thư mục chính & thư mục đồng bộ phụ (gọi dialog chọn thư mục qua C# Bridge), danh sách bản sao lưu 30 ngày gần nhất, nút "Sao lưu ngay" và nút "Khôi phục (Restore)".
+  * [x] **P6-S11-07** `[Api]` `P0` Xây dựng API kích hoạt **Backup thủ công ngay** và **Restore 1-click** từ danh sách file backup (khóa truy cập tạm thời, ngắt kết nối active tới DB, chạy `pg_restore --clean --if-exists`, xác minh schema và ghi log kết quả).
+  * [x] **P6-S11-08** `[Web]` `P1` Xây dựng màn hình **Sao lưu & Phục hồi** trong mục `Thiết lập`: cấu hình giờ backup, chọn thư mục chính & thư mục đồng bộ phụ (gọi dialog chọn thư mục qua C# Bridge), danh sách bản sao lưu 30 ngày gần nhất, nút "Sao lưu ngay" và nút "Khôi phục (Restore)".
 
 **Definition of Done (Sprint 11):**
 * Không thể tạo/sửa/hủy bất kỳ chứng từ nào trước ngày khóa sổ.
@@ -403,5 +403,5 @@
 | In Kép (Dual Print) & Silent Print | 1 click/F9 ra 2 mẫu đúng máy in, Phiếu giao ẩn 100% giá/nợ | Sprint 7 | [x] |
 | Khả năng in hóa đơn dài | `> 20 dòng` không cắt chữ/vỡ bảng trên A4, A5, K80 | Sprint 7 | [x] |
 | Hiệu năng báo cáo & đối soát sổ cái | Dữ liệu 1 năm tải `< 2 giây`, XNT & Công nợ khớp 100% | Sprint 9 – 10 | [x] |
-| Sao lưu & Khôi phục | Auto `pg_dump` zip giữ 30 ngày + Restore 1-click | Sprint 11 | [ ] |
+| Sao lưu & Khôi phục | Auto `pg_dump` zip giữ 30 ngày + Restore 1-click | Sprint 11 | [x] |
 | Cài đặt & Chịu tải đa máy LAN | Cài máy sạch `< 10 phút`; 5 máy đồng thời 0 sai lệch/deadlock | Sprint 12 | [ ] |
