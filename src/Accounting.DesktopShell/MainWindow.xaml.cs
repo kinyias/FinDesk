@@ -1,11 +1,163 @@
 using System.Windows;
+using Accounting.DesktopShell.Bridge;
+using Accounting.DesktopShell.Models;
+using Accounting.DesktopShell.Services;
+using Accounting.DesktopShell.Views;
+using Microsoft.Web.WebView2.Core;
 
 namespace Accounting.DesktopShell;
 
 public partial class MainWindow : Window
 {
-    public MainWindow()
+    private readonly ShellConfigService _configService;
+    private readonly HostBridge _hostBridge;
+    private bool _isWebViewReady;
+
+    public MainWindow(ShellConfigService configService)
     {
         InitializeComponent();
+        _configService = configService;
+        _hostBridge = new HostBridge(
+            _configService,
+            OpenLanConfigDialog,
+            OnBridgeServerUrlUpdated);
+
+        Loaded += OnWindowLoaded;
     }
+
+    private async void OnWindowLoaded(object sender, RoutedEventArgs e)
+    {
+        ShellConfig cfg = _configService.CurrentConfig;
+
+        if (string.Equals(cfg.Mode, "Client", StringComparison.OrdinalIgnoreCase))
+        {
+            bool needsConfig = !cfg.IsConfigured;
+            if (!needsConfig)
+            {
+                HealthCheckResult health = await ShellConfigService.TestHealthAsync(cfg.ServerUrl);
+                needsConfig = !health.IsHealthy;
+            }
+
+            if (needsConfig)
+            {
+                OpenLanConfigDialog(exitIfCancelledWhenUnconfigured: !cfg.IsConfigured);
+            }
+        }
+
+        await InitializeWebViewAsync();
+    }
+
+    private async Task InitializeWebViewAsync()
+    {
+        try
+        {
+            CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(
+                userDataFolder: _configService.WebViewUserDataFolder);
+
+            await WebView.EnsureCoreWebView2Async(env);
+
+            WebView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = true;
+            WebView.CoreWebView2.Settings.IsStatusBarEnabled = false;
+            WebView.CoreWebView2.AddHostObjectToScript("findeskBridge", _hostBridge);
+            WebView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
+            WebView.CoreWebView2.NavigationCompleted += OnNavigationCompleted;
+
+            _isWebViewReady = true;
+            NavigateToTarget();
+        }
+        catch (Exception ex)
+        {
+            ShowOfflineOverlay($"Lỗi khởi tạo WebView2 Runtime: {ex.Message}");
+        }
+    }
+
+    private async void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        string rawJson = e.WebMessageAsJson;
+        if (string.IsNullOrWhiteSpace(rawJson))
+        {
+            return;
+        }
+
+        string responseJson = await _hostBridge.HandleWebMessageAsync(rawJson);
+        WebView.CoreWebView2?.PostWebMessageAsJson(responseJson);
+    }
+
+    private void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+    {
+        if (e.IsSuccess)
+        {
+            OfflineOverlay.Visibility = Visibility.Collapsed;
+            WebView.Visibility = Visibility.Visible;
+            return;
+        }
+
+        ShowOfflineOverlay(
+            $"Không thể tải giao diện tại {_configService.CurrentConfig.EffectiveUiUrl} (Mã lỗi: {e.WebErrorStatus}).");
+    }
+
+    private void NavigateToTarget()
+    {
+        if (!_isWebViewReady || WebView.CoreWebView2 is null)
+        {
+            return;
+        }
+
+        OfflineOverlay.Visibility = Visibility.Collapsed;
+        WebView.Visibility = Visibility.Visible;
+
+        string targetUrl = _configService.CurrentConfig.EffectiveUiUrl;
+        Title = $"FinDesk — {(_configService.CurrentConfig.Mode == "Client" ? "Máy trạm LAN" : "Máy chủ")} ({_configService.CurrentConfig.ServerUrl})";
+        WebView.CoreWebView2.Navigate(targetUrl);
+    }
+
+    private void OpenLanConfigDialog() => OpenLanConfigDialog(exitIfCancelledWhenUnconfigured: false);
+
+    private void OpenLanConfigDialog(bool exitIfCancelledWhenUnconfigured)
+    {
+        Dispatcher.Invoke(() =>
+        {
+            LanConfigWindow dialog = new(_configService.CurrentConfig)
+            {
+                Owner = IsLoaded ? this : null
+            };
+
+            bool? accepted = dialog.ShowDialog();
+            if (accepted == true && dialog.SavedConfig is not null)
+            {
+                _configService.SaveConfig(dialog.SavedConfig);
+                if (_isWebViewReady)
+                {
+                    NavigateToTarget();
+                }
+            }
+            else if (exitIfCancelledWhenUnconfigured)
+            {
+                Application.Current.Shutdown();
+            }
+        });
+    }
+
+    private void OnBridgeServerUrlUpdated(string newServerUrl)
+    {
+        Dispatcher.Invoke(() =>
+        {
+            Title = $"FinDesk — {(_configService.CurrentConfig.Mode == "Client" ? "Máy trạm LAN" : "Máy chủ")} ({newServerUrl})";
+            if (_isWebViewReady && string.IsNullOrWhiteSpace(_configService.CurrentConfig.UiUrl))
+            {
+                NavigateToTarget();
+            }
+        });
+    }
+
+    private void ShowOfflineOverlay(string message)
+    {
+        OfflineMessageText.Text = message;
+        WebView.Visibility = Visibility.Collapsed;
+        OfflineOverlay.Visibility = Visibility.Visible;
+    }
+
+    private void OnRetryConnectionClick(object sender, RoutedEventArgs e) => NavigateToTarget();
+
+    private void OnOpenLanConfigClick(object sender, RoutedEventArgs e) => OpenLanConfigDialog();
 }

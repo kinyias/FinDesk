@@ -1,15 +1,63 @@
 <Window x:Class="Accounting.DesktopShell.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="FinDesk - Phần mềm Kế toán &amp; Bán hàng"
-        Height="720"
-        Width="1280"
-        WindowStartupLocation="CenterScreen">
-    <Grid Background="#F4F6F8">
-        <TextBlock Text="FinDesk Desktop Shell — Khung WPF sẽ được tích hợp WebView2 ở Sprint 2."
-                   HorizontalAlignment="Center"
-                   VerticalAlignment="Center"
-                   FontSize="16"
-                   Foreground="#1E293B" />
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="FinDesk — Phần mềm Kế toán &amp; Bán hàng"
+        Height="820"
+        Width="1366"
+        MinHeight="640"
+        MinWidth="1024"
+        WindowStartupLocation="CenterScreen"
+        Background="#F4F6F8">
+    <Grid>
+        <wv2:WebView2 x:Name="WebView" />
+
+        <Border x:Name="OfflineOverlay"
+                Visibility="Collapsed"
+                Background="#F4F6F8"
+                Padding="24">
+            <Border MaxWidth="480"
+                    VerticalAlignment="Center"
+                    HorizontalAlignment="Center"
+                    Background="#FFFFFF"
+                    BorderBrush="#E2E8F0"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="28">
+                <StackPanel>
+                    <TextBlock Text="Không thể kết nối tới FinDesk"
+                               FontSize="20"
+                               FontWeight="SemiBold"
+                               Foreground="#0F172A" />
+                    <TextBlock x:Name="OfflineMessageText"
+                               Text="Kiểm tra máy chủ FinDesk LAN hoặc cập nhật lại địa chỉ IP máy chủ."
+                               FontSize="13"
+                               Foreground="#475569"
+                               TextWrapping="Wrap"
+                               Margin="0,8,0,20" />
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="Thử kết nối lại"
+                                Height="36"
+                                Padding="16,0"
+                                Margin="0,0,10,0"
+                                Background="#0070F4"
+                                Foreground="#FFFFFF"
+                                BorderThickness="0"
+                                FontWeight="SemiBold"
+                                Cursor="Hand"
+                                Click="OnRetryConnectionClick" />
+                        <Button Content="Cấu hình Máy chủ LAN"
+                                Height="36"
+                                Padding="16,0"
+                                Background="#FFFFFF"
+                                Foreground="#0070F4"
+                                BorderBrush="#0070F4"
+                                BorderThickness="1"
+                                Cursor="Hand"
+                                Click="OnOpenLanConfigClick" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
     </Grid>
 </Window>
