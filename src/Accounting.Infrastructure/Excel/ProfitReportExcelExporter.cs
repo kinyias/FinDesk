@@ -170,7 +170,7 @@ public sealed class ProfitReportExcelExporter(IProfitReportService profitReportS
     private static void WriteQtyCell(IXLCell cell, decimal value, bool bold = false)
     {
         cell.Value = value;
-        cell.Style.NumberFormat.Format = "#,##0.##";
+        cell.Style.NumberFormat.Format = value % 1 == 0 ? "#,##0" : "#,##0.##";
         cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
         if (bold) cell.Style.Font.Bold = true;
     }
