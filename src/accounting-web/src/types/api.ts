@@ -522,6 +522,236 @@ export interface CreatePurchaseReturnRequest {
   items: CreatePurchaseReturnItemRequest[];
 }
 
+export interface ProductStockDto {
+  productId: string;
+  sku: string;
+  name: string;
+  currentStock: number;
+}
+
+export interface SalesInvoiceCreatedEventDto {
+  id: string;
+  code: string;
+  customerName: string;
+  totalAmount: number;
+  invoiceDate: string;
+  createdBy: string;
+}
+
+export interface SalesInvoiceSummaryDto {
+  id: string;
+  code: string;
+  customerId: string;
+  customerCode: string;
+  customerName: string;
+  customerPhone: string | null;
+  invoiceDate: string;
+  itemCount: number;
+  totalQuantity: number;
+  subTotal: number;
+  discount: number;
+  totalAmount: number;
+  paidAmount: number;
+  profit?: number | null;
+  status: InvoiceStatus;
+  notes: string | null;
+  cancelReason: string | null;
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface SalesInvoiceListResponse {
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  items: SalesInvoiceSummaryDto[];
+}
+
+export interface SalesInvoiceItemDetailDto {
+  id: string;
+  productId: string;
+  productSku: string;
+  productName: string;
+  unitName: string;
+  specification: string | null;
+  quantity: number;
+  unitPrice: number;
+  discountAmount: number;
+  totalLineAmount: number;
+  unitCostSnapshot?: number | null;
+  profit?: number | null;
+  notes: string | null;
+}
+
+export interface SalesInvoicePaymentVoucherDto {
+  id: string;
+  code: string;
+  voucherType: VoucherType;
+  paymentMethod: PaymentMethod;
+  paymentMethodLabel: string;
+  amount: number;
+  voucherDate: string;
+  status: InvoiceStatus;
+  description: string | null;
+}
+
+export interface SalesInvoiceDetailDto {
+  id: string;
+  code: string;
+  customerId: string;
+  customerCode: string;
+  customerName: string;
+  customerPhone: string | null;
+  invoiceDate: string;
+  recipientName: string | null;
+  deliveryPhone: string | null;
+  deliveryAddress: string | null;
+  subTotal: number;
+  discount: number;
+  totalAmount: number;
+  paidAmount: number;
+  oldDebt: number;
+  newDebt: number;
+  status: InvoiceStatus;
+  profit?: number | null;
+  notes: string | null;
+  cancelReason: string | null;
+  cancelledAt: string | null;
+  cancelledBy: string | null;
+  createdAt: string;
+  createdBy: string;
+  items: SalesInvoiceItemDetailDto[];
+  paymentVouchers: SalesInvoicePaymentVoucherDto[];
+}
+
+export interface SaveSalesInvoiceItemRequest {
+  productId: string;
+  quantity: number;
+  unitPrice: number;
+  discountAmount?: number;
+  notes?: string | null;
+}
+
+export interface SaveSalesInvoiceRequest {
+  customerId: string;
+  invoiceDate: string;
+  recipientName?: string | null;
+  deliveryPhone?: string | null;
+  deliveryAddress?: string | null;
+  discount?: number;
+  paidAmount?: number;
+  paymentMethod?: PaymentMethod;
+  notes?: string | null;
+  items: SaveSalesInvoiceItemRequest[];
+}
+
+export interface CompleteSalesInvoiceRequest {
+  paidAmount?: number | null;
+  paymentMethod?: PaymentMethod | null;
+  paymentDate?: string | null;
+  notes?: string | null;
+}
+
+export interface SalesReturnSummaryDto {
+  id: string;
+  code: string;
+  customerId: string;
+  customerCode: string;
+  customerName: string;
+  salesInvoiceId: string;
+  salesInvoiceCode: string;
+  returnDate: string;
+  itemCount: number;
+  totalQuantity: number;
+  totalAmount: number;
+  refundedAmount: number;
+  status: InvoiceStatus;
+  notes: string | null;
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface SalesReturnListResponse {
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  items: SalesReturnSummaryDto[];
+}
+
+export interface SalesReturnItemDetailDto {
+  id: string;
+  productId: string;
+  productSku: string;
+  productName: string;
+  unitName: string;
+  salesInvoiceItemId: string | null;
+  quantity: number;
+  unitPrice: number;
+  unitCostSnapshot?: number | null;
+  totalLineAmount: number;
+  notes: string | null;
+}
+
+export interface SalesReturnDetailDto {
+  id: string;
+  code: string;
+  customerId: string;
+  customerCode: string;
+  customerName: string;
+  salesInvoiceId: string;
+  salesInvoiceCode: string;
+  returnDate: string;
+  totalAmount: number;
+  refundedAmount: number;
+  status: InvoiceStatus;
+  notes: string | null;
+  createdAt: string;
+  createdBy: string;
+  items: SalesReturnItemDetailDto[];
+  refundVouchers: SalesInvoicePaymentVoucherDto[];
+}
+
+export interface ReturnableSalesItemDto {
+  salesInvoiceItemId: string;
+  productId: string;
+  productSku: string;
+  productName: string;
+  unitName: string;
+  currentStock: number;
+  soldQuantity: number;
+  alreadyReturnedQuantity: number;
+  remainingQuantity: number;
+  netReturnUnitPrice: number;
+}
+
+export interface ReturnableSalesInfoDto {
+  salesInvoiceId: string;
+  salesInvoiceCode: string;
+  customerId: string;
+  customerCode: string;
+  customerName: string;
+  invoiceDate: string;
+  customerCurrentReceivable: number;
+  items: ReturnableSalesItemDto[];
+}
+
+export interface CreateSalesReturnItemRequest {
+  productId: string;
+  salesInvoiceItemId?: string | null;
+  quantity: number;
+  notes?: string | null;
+}
+
+export interface CreateSalesReturnRequest {
+  customerId: string;
+  salesInvoiceId: string;
+  returnDate: string;
+  refundedAmount: number;
+  paymentMethod: PaymentMethod;
+  notes?: string | null;
+  items: CreateSalesReturnItemRequest[];
+}
+
 export interface ApiProblemDetails {
   title?: string;
   detail?: string;

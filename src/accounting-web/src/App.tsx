@@ -17,6 +17,9 @@ import { PurchaseInvoicesPage } from './features/purchases/PurchaseInvoicesPage'
 import { PurchaseOrderEditorPage } from './features/purchases/PurchaseOrderEditorPage';
 import { PurchaseReturnEditorPage } from './features/purchases/PurchaseReturnEditorPage';
 import { ReturnsPage } from './features/purchases/ReturnsPage';
+import { PosPage } from './features/sales/PosPage';
+import { SalesInvoicesPage } from './features/sales/SalesInvoicesPage';
+import { SalesReturnEditorPage } from './features/sales/SalesReturnEditorPage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { FinDeskLayout } from './layouts/FinDeskLayout';
 import { useAppConfigStore } from './stores/useAppConfigStore';
@@ -33,8 +36,9 @@ function AppRoutes() {
 
   if (!isHydrated) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F4F6F8]">
-        <Spin size="large" tip="Đang khởi tạo FinDesk..." />
+      <div className="min-h-screen flex flex-col gap-2 items-center justify-center bg-[#F4F6F8] text-xs text-slate-600">
+        <Spin size="large" />
+        <span>Đang khởi tạo FinDesk...</span>
       </div>
     );
   }
@@ -49,32 +53,15 @@ function AppRoutes() {
           <Route path="/products" element={<ProductsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
 
-          <Route
-            path="/pos"
-            element={
-              <ModulePlaceholderPage
-                title="Màn hình Bán hàng (POS đa tab)"
-                sprintLabel="Phase 4 · Sprint 6–7"
-                description="Lập hóa đơn bán hàng tốc độ cao (F3/F4/F9), khóa tồn kho đồng thời trên LAN và In Kép (Phiếu giao hàng ẩn giá + Phiếu tính tiền)."
-              />
-            }
-          />
+          <Route path="/pos" element={<PosPage />} />
           <Route path="/purchases" element={<PurchaseInvoicesPage />} />
           <Route element={<RoleGuard allowedRoles={['Admin', 'Accountant']} requireCostPermission />}>
             <Route path="/purchases/new" element={<PurchaseOrderEditorPage />} />
             <Route path="/purchases/:id/edit" element={<PurchaseOrderEditorPage />} />
           </Route>
-          <Route
-            path="/sales-invoices"
-            element={
-              <ModulePlaceholderPage
-                title="Hóa đơn Bán hàng"
-                sprintLabel="Phase 4 · Sprint 6–7"
-                description="Quản lý hóa đơn bán hàng, tra cứu công nợ và in lại Phiếu giao hàng / Phiếu tính tiền."
-              />
-            }
-          />
+          <Route path="/sales-invoices" element={<SalesInvoicesPage />} />
           <Route path="/returns" element={<ReturnsPage />} />
+          <Route path="/returns/sales/new" element={<SalesReturnEditorPage />} />
           <Route element={<RoleGuard allowedRoles={['Admin', 'Accountant']} requireCostPermission />}>
             <Route path="/returns/purchases/new" element={<PurchaseReturnEditorPage />} />
           </Route>

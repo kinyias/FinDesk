@@ -195,24 +195,24 @@
 **Mục tiêu Sprint:** Hoàn thiện Backend & Frontend lập hóa đơn bán hàng tốc độ cao, chống Race Condition giữa nhiều máy trạm LAN, đồng bộ tồn kho SignalR tức thời.
 
 * **Backend Bán hàng, Concurrency & Trả hàng bán**
-  * [ ] **P4-S6-01** `[Application]` `P0` Xây dựng Use Case **Chốt Hóa đơn Bán hàng** (`HD-YYYYMM-0001`):
+  * [x] **P4-S6-01** `[Application]` `P0` Xây dựng Use Case **Chốt Hóa đơn Bán hàng** (`HD-YYYYMM-0001`):
     * Lock các dòng `Products` theo thứ tự `OrderBy(x => x.ProductId)` bằng `SELECT ... FOR UPDATE` trong Transaction `ReadCommitted` để chống Race Condition và Deadlock khi nhiều máy LAN bán cùng 1 mã hàng.
     * Kiểm tra tồn kho khả dụng (chặn nếu `AllowNegativeStock == false` và `CurrentStock < Quantity`, trả lỗi rõ tên hàng + tồn thực tế).
     * Chụp cứng `UnitCostSnapshot = product.CurrentAvgCost` vào `SalesInvoiceItems` (cố định giá vốn tại thời điểm bán).
     * Ghi `InventoryTransactions` (`Sale`), trừ `Products.CurrentStock`, ghi `DebtTransactions` (`Receivable`, `+TotalAmount`), tự động sinh `CashVoucher` (`Receipt`) nếu `PaidAmount > 0` và cập nhật `Partners.CurrentReceivable`.
     * Hỗ trợ trường hợp bán lùi ngày (gọi `RecalculateCostEngine` để lấy đúng giá vốn tại thời điểm bán quá khứ và replay các giao dịch sau đó).
-  * [ ] **P4-S6-02** `[Application]` `P1` Xây dựng Use Case **Hủy Hóa đơn Bán hàng** (bắt buộc nhập lý do, sinh `CancelSale` hoàn lại tồn kho theo đúng `UnitCostSnapshot` của hóa đơn bị hủy, đảo `DebtTransactions`, hủy/đảo `CashVoucher` gắn trực tiếp nếu có) + **Khách trả hàng bán** (`SalesReturn`: nhập lại kho theo giá vốn của hóa đơn bán gốc, ghi giảm công nợ hoặc chi tiền hoàn khách).
-  * [ ] **P4-S6-03** `[Api]` `P0` Tạo `SalesInvoicesController` + `SalesReturnsController`: áp dụng triệt để Backend DTO Field-Stripping (nhân viên bán hàng chỉ nhận `UnitPrice`, `Discount`, `TotalLineAmount`, `OldDebt`, `NewDebt`; tuyệt đối không có `UnitCostSnapshot` hay `Profit`).
-  * [ ] **P4-S6-04** `[Api]` `P0` Phát sự kiện SignalR `OnStockChanged(List<ProductStockDto>)` và `OnSalesInvoiceCreated` ngay sau khi Transaction Commit thành công tới toàn bộ máy trạm LAN.
+  * [x] **P4-S6-02** `[Application]` `P1` Xây dựng Use Case **Hủy Hóa đơn Bán hàng** (bắt buộc nhập lý do, sinh `CancelSale` hoàn lại tồn kho theo đúng `UnitCostSnapshot` của hóa đơn bị hủy, đảo `DebtTransactions`, hủy/đảo `CashVoucher` gắn trực tiếp nếu có) + **Khách trả hàng bán** (`SalesReturn`: nhập lại kho theo giá vốn của hóa đơn bán gốc, ghi giảm công nợ hoặc chi tiền hoàn khách).
+  * [x] **P4-S6-03** `[Api]` `P0` Tạo `SalesInvoicesController` + `SalesReturnsController`: áp dụng triệt để Backend DTO Field-Stripping (nhân viên bán hàng chỉ nhận `UnitPrice`, `Discount`, `TotalLineAmount`, `OldDebt`, `NewDebt`; tuyệt đối không có `UnitCostSnapshot` hay `Profit`).
+  * [x] **P4-S6-04** `[Api]` `P0` Phát sự kiện SignalR `OnStockChanged(List<ProductStockDto>)` và `OnSalesInvoiceCreated` ngay sau khi Transaction Commit thành công tới toàn bộ máy trạm LAN.
 
 * **Frontend Màn hình Bán hàng & Danh sách Hóa đơn phong cách KiotViet**
-  * [ ] **P4-S6-05** `[Web]` `P0` Xây dựng màn hình **Bán hàng (POS / Invoice Entry)** tối ưu tốc độ:
+  * [x] **P4-S6-05** `[Web]` `P0` Xây dựng màn hình **Bán hàng (POS / Invoice Entry)** tối ưu tốc độ:
     * Hỗ trợ **Đa tab đơn hàng song song** (`Đơn 1`, `Đơn 2`, `+ Thêm đơn`) lưu trạng thái tạm trên Zustand để tiếp nhiều khách cùng lúc.
     * Thanh tìm kiếm sản phẩm (`F3`): hỗ trợ gõ tiếng Việt không dấu, mã SKU và nhận chuỗi từ máy quét Barcode (tự động cộng +1 số lượng nếu đã có trong giỏ).
     * **Cột trái (70%):** Giỏ hàng bảng Compact sửa trực tiếp `Số lượng`, `Đơn giá`, `Chiết khấu (VNĐ / %)`, `Ghi chú dòng`, xóa dòng bằng phím tắt.
     * **Cột phải (30%):** Chọn/Thêm nhanh Khách hàng (`F4`), tự động hiển thị **Nợ cũ** (`CurrentReceivable`), Chiết khấu hóa đơn, Địa chỉ giao hàng, Phương thức thanh toán (`Tiền mặt` / `Chuyển khoản`), Tiền khách đưa, tự tính **Tiền thừa** hoặc **Ghi nợ mới** (`Tổng nợ hiện tại`).
-  * [ ] **P4-S6-06** `[Web]` `P1` Kết nối SignalR listener trên màn hình Bán hàng: tự động cập nhật badge số tồn kho real-time ngay trên kết quả tìm kiếm và cảnh báo nếu hàng trong giỏ bị máy khác bán hết.
-  * [ ] **P4-S6-07** `[Web]` `P1` Xây dựng màn hình **Danh sách Hóa đơn Bán hàng** (cột lọc trái 240px, bảng Compact có Expandable Row hiển thị chi tiết hàng hóa — ẩn cột giá vốn/lãi với role `SalesStaff`, lịch sử thanh toán, nút Hủy phiếu, Trả hàng và cụm nút In lại).
+  * [x] **P4-S6-06** `[Web]` `P1` Kết nối SignalR listener trên màn hình Bán hàng: tự động cập nhật badge số tồn kho real-time ngay trên kết quả tìm kiếm và cảnh báo nếu hàng trong giỏ bị máy khác bán hết.
+  * [x] **P4-S6-07** `[Web]` `P1` Xây dựng màn hình **Danh sách Hóa đơn Bán hàng** (cột lọc trái 240px, bảng Compact có Expandable Row hiển thị chi tiết hàng hóa — ẩn cột giá vốn/lãi với role `SalesStaff`, lịch sử thanh toán, nút Hủy phiếu, Trả hàng và cụm nút In lại).
 
 **Definition of Done (Sprint 6):**
 * Hai máy trạm LAN cùng bấm thanh toán 1 mã hàng còn tồn 1 chiếc: 1 máy thành công, 1 máy nhận thông báo hết hàng đúng đắn, tồn kho về `0` (không âm, không deadlock).

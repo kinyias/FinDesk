@@ -1,0 +1,1002 @@
+import { useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Alert,
+  Button,
+  DatePicker,
+  Descriptions,
+  Input,
+  Modal,
+  Popconfirm,
+  Radio,
+  Select,
+  Space,
+  Spin,
+  Table,
+  Tabs,
+  Tag,
+  message,
+} from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import {
+  CheckCircleOutlined,
+  DeleteOutlined,
+  EditOutlined,
+  FileTextOutlined,
+  PrinterOutlined,
+  RollbackOutlined,
+  StopOutlined,
+} from '@ant-design/icons';
+import type { Dayjs } from 'dayjs';
+import { apiEndpoints } from '../../api/endpoints';
+import { getApiErrorMessage } from '../../api/httpClient';
+import { CurrencyInput } from '../../components/CurrencyInput';
+import {
+  CompactDataTable,
+  renderMoneyCell,
+  renderQtyCell,
+} from '../../components/layout/CompactDataTable';
+import { ManagementPageShell } from '../../components/layout/ManagementPageShell';
+import { TableToolbar, type ColumnOption } from '../../components/layout/TableToolbar';
+import { useAuthStore } from '../../stores/useAuthStore';
+import { usePosStore } from '../../stores/usePosStore';
+import type {
+  InvoiceStatus,
+  PaymentMethod,
+  SalesInvoiceDetailDto,
+  SalesInvoiceItemDetailDto,
+  SalesInvoicePaymentVoucherDto,
+  SalesInvoiceSummaryDto,
+} from '../../types/api';
+import {
+  formatDateTime,
+  formatQty,
+  formatUnitPrice,
+  formatVnd,
+} from '../../utils/formatters';
+
+function renderStatusTag(status: InvoiceStatus) {
+  if (status === 'Completed') {
+    return <Tag color="green" className="m-0">Hoàn thành</Tag>;
+  }
+  if (status === 'Cancelled') {
+    return <Tag color="default" className="m-0">Đã hủy</Tag>;
+  }
+  return <Tag color="blue" className="m-0">Phiếu tạm</Tag>;
+}
+
+function ExpandedSalesRow({
+  invoiceId,
+  canViewCost,
+  onOpenDraftInPos,
+  onQuickCompleteDraft,
+  onDeleteDraft,
+  onReturnSales,
+  onRequestCancel,
+  onOpenPrintPreview,
+  completing,
+  deleting,
+}: {
+  invoiceId: string;
+  canViewCost: boolean;
+  onOpenDraftInPos: (detail: SalesInvoiceDetailDto) => void;
+  onQuickCompleteDraft: (detail: SalesInvoiceDetailDto) => void;
+  onDeleteDraft: (id: string) => void;
+  onReturnSales: (id: string) => void;
+  onRequestCancel: (detail: SalesInvoiceDetailDto) => void;
+  onOpenPrintPreview: (detail: SalesInvoiceDetailDto, mode: 'delivery' | 'receipt') => void;
+  completing: boolean;
+  deleting: boolean;
+}) {
+  const detailQuery = useQuery({
+    queryKey: ['sales-invoice-detail', invoiceId],
+    queryFn: () => apiEndpoints.getSalesInvoiceById(invoiceId),
+  });
+
+  if (detailQuery.isLoading) {
+    return (
+      <div className="py-4 flex items-center justify-center gap-2 text-xs text-slate-500">
+        <Spin size="small" />
+        <span>Đang tải chi tiết hóa đơn...</span>
+      </div>
+    );
+  }
+
+  const detail = detailQuery.data;
+  if (!detail) {
+    return <div className="text-xs text-slate-500">Không tải được chi tiết hóa đơn bán hàng.</div>;
+  }
+
+  const itemColumns: ColumnsType<SalesInvoiceItemDetailDto> = [
+    {
+      title: 'Mã hàng',
+      dataIndex: 'productSku',
+      key: 'productSku',
+      width: 115,
+      render: (sku: string) => <span className="font-semibold text-[#0070F4]">{sku}</span>,
+    },
+    {
+      title: 'Tên hàng hóa',
+      dataIndex: 'productName',
+      key: 'productName',
+      render: (name: string, r) => (
+        <div>
+          <div className="font-medium text-slate-900">{name}</div>
+          {(r.specification || r.notes) && (
+            <div className="text-[11px] text-slate-500">
+              {r.specification ? `Quy cách: ${r.specification}` : ''}
+              {r.specification && r.notes ? ' · ' : ''}
+              {r.notes ?? ''}
+            </div>
+          )}
+        </div>
+      ),
+    },
+    {
+      title: 'ĐVT',
+      dataIndex: 'unitName',
+      key: 'unitName',
+      width: 75,
+    },
+    {
+      title: <div className="text-right">SL</div>,
+      dataIndex: 'quantity',
+      key: 'quantity',
+      width: 85,
+      align: 'right',
+      render: (v: number) => renderQtyCell(v),
+    },
+    {
+      title: <div className="text-right">Đơn giá bán</div>,
+      dataIndex: 'unitPrice',
+      key: 'unitPrice',
+      width: 120,
+      align: 'right',
+      render: (v: number) => <span className="tabular-nums">{formatUnitPrice(v)}</span>,
+    },
+    {
+      title: <div className="text-right">Giảm giá</div>,
+      dataIndex: 'discountAmount',
+      key: 'discountAmount',
+      width: 105,
+      align: 'right',
+      render: (v: number) => renderMoneyCell(v, { muted: v === 0 }),
+    },
+    {
+      title: <div className="text-right">Thành tiền</div>,
+      dataIndex: 'totalLineAmount',
+      key: 'totalLineAmount',
+      width: 125,
+      align: 'right',
+      render: (v: number) => renderMoneyCell(v, { strong: true }),
+    },
+    ...(canViewCost
+      ? ([
+          {
+            title: <div className="text-right">Giá vốn SS</div>,
+            dataIndex: 'unitCostSnapshot',
+            key: 'unitCostSnapshot',
+            width: 115,
+            align: 'right' as const,
+            render: (v?: number | null) =>
+              v === undefined || v === null ? (
+                <span className="text-slate-400">—</span>
+              ) : (
+                <span className="tabular-nums text-slate-600">{formatUnitPrice(v)}</span>
+              ),
+          },
+          {
+            title: <div className="text-right">Lợi nhuận</div>,
+            dataIndex: 'profit',
+            key: 'profit',
+            width: 120,
+            align: 'right' as const,
+            render: (v?: number | null) =>
+              v === undefined || v === null ? (
+                <span className="text-slate-400">—</span>
+              ) : (
+                <span
+                  className={`tabular-nums font-medium ${
+                    v >= 0 ? 'text-emerald-700' : 'text-red-600'
+                  }`}
+                >
+                  {formatVnd(v)}
+                </span>
+              ),
+          },
+        ] satisfies ColumnsType<SalesInvoiceItemDetailDto>)
+      : []),
+  ];
+
+  const voucherColumns: ColumnsType<SalesInvoicePaymentVoucherDto> = [
+    {
+      title: 'Mã phiếu thu',
+      dataIndex: 'code',
+      key: 'code',
+      width: 145,
+      render: (c: string) => <span className="font-semibold text-[#0070F4]">{c}</span>,
+    },
+    {
+      title: 'Ngày thu',
+      dataIndex: 'voucherDate',
+      key: 'voucherDate',
+      width: 150,
+      render: (d: string) => <span className="tabular-nums text-xs">{formatDateTime(d)}</span>,
+    },
+    {
+      title: 'Phương thức',
+      dataIndex: 'paymentMethodLabel',
+      key: 'paymentMethodLabel',
+      width: 130,
+    },
+    {
+      title: <div className="text-right">Số tiền thu</div>,
+      dataIndex: 'amount',
+      key: 'amount',
+      width: 130,
+      align: 'right',
+      render: (v: number) => renderMoneyCell(v, { strong: true }),
+    },
+    {
+      title: 'Trạng thái',
+      dataIndex: 'status',
+      key: 'status',
+      width: 110,
+      render: (s: InvoiceStatus) =>
+        s === 'Cancelled' ? (
+          <Tag color="default" className="m-0">Đã hủy</Tag>
+        ) : (
+          <Tag color="green" className="m-0">Hoàn thành</Tag>
+        ),
+    },
+    {
+      title: 'Diễn giải',
+      dataIndex: 'description',
+      key: 'description',
+      render: (desc: string | null) => <span className="text-xs text-slate-600">{desc || '—'}</span>,
+    },
+  ];
+
+  const invoiceRemaining = Math.max(0, detail.totalAmount - detail.paidAmount);
+
+  return (
+    <div className="bg-slate-50/90 border border-slate-200 rounded p-3 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+          {renderStatusTag(detail.status)}
+          <span>
+            Người lập: <strong className="text-slate-800">{detail.createdBy}</strong>
+          </span>
+          <span>·</span>
+          <span>
+            Nợ cũ: <strong className="tabular-nums">{formatVnd(detail.oldDebt)}</strong>
+          </span>
+          <span>→</span>
+          <span>
+            Tổng nợ mới:{' '}
+            <strong
+              className={`tabular-nums ${
+                detail.newDebt > 0 ? 'text-red-600' : 'text-emerald-700'
+              }`}
+            >
+              {formatVnd(detail.newDebt)}
+            </strong>
+          </span>
+          {detail.cancelReason && (
+            <Tag color="red" className="m-0">
+              Lý do hủy: {detail.cancelReason}
+            </Tag>
+          )}
+        </div>
+
+        <Space size={6} wrap>
+          {detail.status === 'Draft' && (
+            <>
+              <Button
+                size="small"
+                icon={<EditOutlined />}
+                onClick={() => onOpenDraftInPos(detail)}
+              >
+                Mở trên POS
+              </Button>
+              <Button
+                size="small"
+                type="primary"
+                icon={<CheckCircleOutlined />}
+                loading={completing}
+                onClick={() => onQuickCompleteDraft(detail)}
+              >
+                Chốt & Thu tiền
+              </Button>
+              <Popconfirm
+                title="Xóa phiếu tạm này?"
+                onConfirm={() => onDeleteDraft(detail.id)}
+                okText="Xóa"
+                cancelText="Đóng"
+              >
+                <Button size="small" danger icon={<DeleteOutlined />} loading={deleting}>
+                  Xóa tạm
+                </Button>
+              </Popconfirm>
+            </>
+          )}
+
+          {detail.status === 'Completed' && (
+            <>
+              <Button
+                size="small"
+                icon={<FileTextOutlined />}
+                onClick={() => onOpenPrintPreview(detail, 'delivery')}
+              >
+                In Phiếu giao hàng
+              </Button>
+              <Button
+                size="small"
+                type="primary"
+                ghost
+                icon={<PrinterOutlined />}
+                onClick={() => onOpenPrintPreview(detail, 'receipt')}
+              >
+                In Phiếu tính tiền
+              </Button>
+              <Button
+                size="small"
+                icon={<RollbackOutlined />}
+                onClick={() => onReturnSales(detail.id)}
+              >
+                Khách trả hàng
+              </Button>
+              <Button
+                size="small"
+                danger
+                icon={<StopOutlined />}
+                onClick={() => onRequestCancel(detail)}
+              >
+                Hủy phiếu
+              </Button>
+            </>
+          )}
+        </Space>
+      </div>
+
+      <Descriptions size="small" column={{ xs: 1, sm: 2, lg: 4 }} className="bg-white p-2 rounded border border-slate-200">
+        <Descriptions.Item label="Khách hàng">
+          {detail.customerCode} — {detail.customerName}
+        </Descriptions.Item>
+        <Descriptions.Item label="Ngày bán">{formatDateTime(detail.invoiceDate)}</Descriptions.Item>
+        <Descriptions.Item label="Khách cần trả">
+          <strong className="text-[#0070F4] tabular-nums">{formatVnd(detail.totalAmount)}</strong>
+        </Descriptions.Item>
+        <Descriptions.Item label="Đã thu / Còn nợ">
+          <span className="tabular-nums">
+            {formatVnd(detail.paidAmount)} /{' '}
+            <strong className={invoiceRemaining > 0 ? 'text-amber-700' : 'text-emerald-700'}>
+              {formatVnd(invoiceRemaining)}
+            </strong>
+          </span>
+        </Descriptions.Item>
+        {(detail.recipientName || detail.deliveryPhone || detail.deliveryAddress) && (
+          <Descriptions.Item label="Giao hàng" span={4}>
+            {[detail.recipientName, detail.deliveryPhone, detail.deliveryAddress]
+              .filter(Boolean)
+              .join(' · ')}
+          </Descriptions.Item>
+        )}
+        {detail.notes && (
+          <Descriptions.Item label="Ghi chú" span={4}>
+            {detail.notes}
+          </Descriptions.Item>
+        )}
+      </Descriptions>
+
+      <Tabs
+        size="small"
+        items={[
+          {
+            key: 'items',
+            label: `Chi tiết hàng hóa (${detail.items.length})`,
+            children: (
+              <Table<SalesInvoiceItemDetailDto>
+                size="small"
+                rowKey="id"
+                pagination={false}
+                dataSource={detail.items}
+                columns={itemColumns}
+                className="bg-white border border-slate-200 rounded"
+              />
+            ),
+          },
+          {
+            key: 'vouchers',
+            label: `Lịch sử thu tiền (${detail.paymentVouchers.length})`,
+            children: (
+              <Table<SalesInvoicePaymentVoucherDto>
+                size="small"
+                rowKey="id"
+                pagination={false}
+                dataSource={detail.paymentVouchers}
+                columns={voucherColumns}
+                locale={{ emptyText: 'Hóa đơn chưa ghi nhận phiếu thu tiền mặt/chuyển khoản.' }}
+                className="bg-white border border-slate-200 rounded"
+              />
+            ),
+          },
+        ]}
+      />
+    </div>
+  );
+}
+
+export function SalesInvoicesPage() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const queryClient = useQueryClient();
+
+  const user = useAuthStore((s) => s.user);
+  const canViewCost = Boolean(user?.canViewCostAndProfit);
+  const loadDraftIntoTab = usePosStore((s) => s.loadDraftIntoTab);
+
+  const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
+  const [customerId, setCustomerId] = useState<string | undefined>(undefined);
+  const [statusFilter, setStatusFilter] = useState<InvoiceStatus | undefined>(undefined);
+  const [search, setSearch] = useState(() => searchParams.get('search') ?? '');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [visibleColumns, setVisibleColumns] = useState<string[]>([
+    'code',
+    'invoiceDate',
+    'customerName',
+    'totalQuantity',
+    'totalAmount',
+    'paidAmount',
+    'remainingDebt',
+    'profit',
+    'status',
+  ]);
+
+  const [cancelTarget, setCancelTarget] = useState<SalesInvoiceDetailDto | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+
+  const [completeTarget, setCompleteTarget] = useState<SalesInvoiceDetailDto | null>(null);
+  const [completePaidAmount, setCompletePaidAmount] = useState<number>(0);
+  const [completeMethod, setCompleteMethod] = useState<PaymentMethod>('Cash');
+
+  const [printPreview, setPrintPreview] = useState<{
+    detail: SalesInvoiceDetailDto;
+    mode: 'delivery' | 'receipt';
+  } | null>(null);
+
+  const customersQuery = useQuery({
+    queryKey: ['partners', 'customers-sales-filter'],
+    queryFn: () => apiEndpoints.getPartners({ partnerType: 'Customer', isActive: true }),
+  });
+
+  const invoicesQuery = useQuery({
+    queryKey: [
+      'sales-invoices',
+      {
+        from: dateRange?.[0]?.toISOString(),
+        to: dateRange?.[1]?.toISOString(),
+        customerId,
+        status: statusFilter,
+        search,
+        page,
+        pageSize,
+      },
+    ],
+    queryFn: () =>
+      apiEndpoints.getSalesInvoices({
+        fromDate: dateRange?.[0]?.startOf('day').toISOString(),
+        toDate: dateRange?.[1]?.endOf('day').toISOString(),
+        customerId,
+        status: statusFilter,
+        search: search || undefined,
+        page,
+        pageSize,
+      }),
+  });
+
+  const invalidateSalesCaches = () => {
+    void queryClient.invalidateQueries({ queryKey: ['sales-invoices'] });
+    void queryClient.invalidateQueries({ queryKey: ['sales-invoice-detail'] });
+    void queryClient.invalidateQueries({ queryKey: ['products'] });
+    void queryClient.invalidateQueries({ queryKey: ['products-quick-search'] });
+    void queryClient.invalidateQueries({ queryKey: ['partners'] });
+    void queryClient.invalidateQueries({ queryKey: ['cash-vouchers'] });
+  };
+
+  const completeMutation = useMutation({
+    mutationFn: ({ id, paidAmount, paymentMethod }: { id: string; paidAmount: number; paymentMethod: PaymentMethod }) =>
+      apiEndpoints.completeSalesInvoice(id, { paidAmount, paymentMethod }),
+    onSuccess: (updated) => {
+      void message.success(`Đã chốt hóa đơn ${updated.code}.`);
+      setCompleteTarget(null);
+      invalidateSalesCaches();
+    },
+    onError: (err) => void message.error(getApiErrorMessage(err, 'Không thể chốt hóa đơn tạm.')),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: apiEndpoints.deleteSalesDraft,
+    onSuccess: () => {
+      void message.success('Đã xóa phiếu tạm.');
+      invalidateSalesCaches();
+    },
+    onError: (err) => void message.error(getApiErrorMessage(err, 'Không thể xóa phiếu tạm.')),
+  });
+
+  const cancelMutation = useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      apiEndpoints.cancelSalesInvoice(id, reason),
+    onSuccess: (cancelled) => {
+      void message.success(`Đã hủy hóa đơn ${cancelled.code} và hoàn lại tồn kho.`);
+      setCancelTarget(null);
+      setCancelReason('');
+      invalidateSalesCaches();
+    },
+    onError: (err) => void message.error(getApiErrorMessage(err, 'Không thể hủy hóa đơn.')),
+  });
+
+  const columnOptions: ColumnOption[] = useMemo(() => {
+    const opts: ColumnOption[] = [
+      { key: 'code', label: 'Mã hóa đơn', locked: true },
+      { key: 'invoiceDate', label: 'Thời gian' },
+      { key: 'customerName', label: 'Khách hàng' },
+      { key: 'totalQuantity', label: 'Số lượng' },
+      { key: 'totalAmount', label: 'Khách cần trả', locked: true },
+      { key: 'paidAmount', label: 'Khách đã trả' },
+      { key: 'remainingDebt', label: 'Còn nợ' },
+    ];
+    if (canViewCost) {
+      opts.push({ key: 'profit', label: 'Lợi nhuận ước tính' });
+    }
+    opts.push({ key: 'status', label: 'Trạng thái', locked: true });
+    return opts;
+  }, [canViewCost]);
+
+  const columns: ColumnsType<SalesInvoiceSummaryDto> = useMemo(() => {
+    const base: ColumnsType<SalesInvoiceSummaryDto> = [
+      {
+        title: 'Mã hóa đơn',
+        dataIndex: 'code',
+        key: 'code',
+        width: 145,
+        render: (code: string) => <span className="font-semibold text-[#0070F4]">{code}</span>,
+      },
+      {
+        title: 'Thời gian',
+        dataIndex: 'invoiceDate',
+        key: 'invoiceDate',
+        width: 140,
+        render: (d: string) => (
+          <span className="tabular-nums text-xs text-slate-700">{formatDateTime(d)}</span>
+        ),
+      },
+      {
+        title: 'Khách hàng',
+        dataIndex: 'customerName',
+        key: 'customerName',
+        render: (name: string, r) => (
+          <div>
+            <div className="font-medium text-slate-900">{name}</div>
+            <div className="text-[11px] text-slate-500">
+              {r.customerCode}
+              {r.customerPhone ? ` · ${r.customerPhone}` : ''}
+            </div>
+          </div>
+        ),
+      },
+      {
+        title: <div className="text-right">SL bán</div>,
+        dataIndex: 'totalQuantity',
+        key: 'totalQuantity',
+        width: 110,
+        align: 'right',
+        render: (qty: number, r) => (
+          <span className="tabular-nums text-slate-800">
+            {formatQty(qty)} ({r.itemCount})
+          </span>
+        ),
+      },
+      {
+        title: <div className="text-right">Khách cần trả</div>,
+        dataIndex: 'totalAmount',
+        key: 'totalAmount',
+        width: 135,
+        align: 'right',
+        render: (v: number) => renderMoneyCell(v, { strong: true }),
+      },
+      {
+        title: <div className="text-right">Đã thu</div>,
+        dataIndex: 'paidAmount',
+        key: 'paidAmount',
+        width: 125,
+        align: 'right',
+        render: (v: number) => renderMoneyCell(v, { muted: v === 0 }),
+      },
+      {
+        title: <div className="text-right">Còn nợ</div>,
+        key: 'remainingDebt',
+        width: 120,
+        align: 'right',
+        render: (_: unknown, r) => {
+          const rem = Math.max(0, r.totalAmount - r.paidAmount);
+          return (
+            <span
+              className={`tabular-nums ${
+                rem > 0 && r.status === 'Completed'
+                  ? 'font-semibold text-amber-700'
+                  : 'text-slate-400'
+              }`}
+            >
+              {formatVnd(rem)}
+            </span>
+          );
+        },
+      },
+    ];
+
+    if (canViewCost) {
+      base.push({
+        title: <div className="text-right">Lợi nhuận</div>,
+        dataIndex: 'profit',
+        key: 'profit',
+        width: 125,
+        align: 'right',
+        render: (v?: number | null) =>
+          v === undefined || v === null ? (
+            <span className="text-slate-400">—</span>
+          ) : (
+            <span className={`tabular-nums font-medium ${v >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
+              {formatVnd(v)}
+            </span>
+          ),
+      });
+    }
+
+    base.push({
+      title: 'Trạng thái',
+      dataIndex: 'status',
+      key: 'status',
+      width: 115,
+      render: renderStatusTag,
+    });
+
+    return base;
+  }, [canViewCost]);
+
+  const currentTotalSales = (invoicesQuery.data?.items ?? [])
+    .filter((x) => x.status === 'Completed')
+    .reduce((acc, x) => acc + x.totalAmount, 0);
+
+  return (
+    <ManagementPageShell
+      title="Hóa đơn Bán hàng"
+      subtitle={`Quản lý chứng từ bán hàng, theo dõi công nợ phải thu khách hàng và in Phiếu giao hàng / Phiếu tính tiền. Doanh thu trang hiện tại: ${formatVnd(
+        currentTotalSales,
+      )}.`}
+      filterTitle="Lọc Hóa đơn"
+      onResetFilters={() => {
+        setDateRange(null);
+        setCustomerId(undefined);
+        setStatusFilter(undefined);
+        setSearch('');
+        setPage(1);
+      }}
+      filters={
+        <>
+          <div>
+            <div className="text-xs font-semibold text-slate-700 mb-1.5">Khoảng ngày</div>
+            <DatePicker.RangePicker
+              size="small"
+              className="w-full"
+              format="DD/MM/YYYY"
+              value={dateRange}
+              onChange={(vals) => {
+                setDateRange(vals && vals[0] && vals[1] ? [vals[0], vals[1]] : null);
+                setPage(1);
+              }}
+            />
+          </div>
+
+          <div>
+            <div className="text-xs font-semibold text-slate-700 mb-1.5">Khách hàng</div>
+            <Select
+              allowClear
+              showSearch
+              size="small"
+              className="w-full"
+              optionFilterProp="label"
+              placeholder="Tất cả khách hàng"
+              value={customerId}
+              onChange={(val) => {
+                setCustomerId(val);
+                setPage(1);
+              }}
+              options={(customersQuery.data ?? []).map((c) => ({
+                value: c.id,
+                label: `${c.code} — ${c.name}`,
+              }))}
+            />
+          </div>
+
+          <div>
+            <div className="text-xs font-semibold text-slate-700 mb-1.5">Trạng thái</div>
+            <Radio.Group
+              size="small"
+              className="flex flex-col gap-1.5"
+              value={statusFilter ?? 'ALL'}
+              onChange={(e) => {
+                setStatusFilter(e.target.value === 'ALL' ? undefined : e.target.value);
+                setPage(1);
+              }}
+            >
+              <Radio value="ALL">Tất cả trạng thái</Radio>
+              <Radio value="Completed">Hoàn thành</Radio>
+              <Radio value="Draft">Phiếu tạm</Radio>
+              <Radio value="Cancelled">Đã hủy</Radio>
+            </Radio.Group>
+          </div>
+        </>
+      }
+      toolbar={
+        <TableToolbar
+          searchPlaceholder="Tìm theo mã HD-..., tên / SĐT khách hàng..."
+          searchValue={search}
+          onSearchChange={(val) => {
+            setSearch(val);
+            setPage(1);
+          }}
+          addLabel="Bán hàng (POS)"
+          onAdd={() => navigate('/pos')}
+          columnOptions={columnOptions}
+          visibleColumnKeys={visibleColumns}
+          onVisibleColumnsChange={setVisibleColumns}
+        />
+      }
+    >
+      <CompactDataTable<SalesInvoiceSummaryDto>
+        rowKey="id"
+        loading={invoicesQuery.isLoading}
+        columns={columns}
+        visibleColumnKeys={visibleColumns}
+        dataSource={invoicesQuery.data?.items ?? []}
+        pagination={{
+          current: page,
+          pageSize,
+          total: invoicesQuery.data?.totalCount ?? 0,
+          onChange: (nextPage, nextSize) => {
+            setPage(nextPage);
+            setPageSize(nextSize);
+          },
+        }}
+        locale={{ emptyText: 'Chưa có hóa đơn bán hàng nào phù hợp bộ lọc.' }}
+        expandable={{
+          expandedRowRender: (record) => (
+            <ExpandedSalesRow
+              invoiceId={record.id}
+              canViewCost={canViewCost}
+              onOpenDraftInPos={(detail) => {
+                const matched = customersQuery.data?.find((c) => c.id === detail.customerId);
+                loadDraftIntoTab(detail, matched);
+                navigate('/pos');
+              }}
+              onQuickCompleteDraft={(detail) => {
+                setCompleteTarget(detail);
+                setCompletePaidAmount(detail.totalAmount);
+                setCompleteMethod('Cash');
+              }}
+              onDeleteDraft={(id) => deleteMutation.mutate(id)}
+              onReturnSales={(id) => navigate(`/returns/sales/new?salesInvoiceId=${id}`)}
+              onRequestCancel={(detail) => {
+                setCancelTarget(detail);
+                setCancelReason('');
+              }}
+              onOpenPrintPreview={(detail, mode) => setPrintPreview({ detail, mode })}
+              completing={completeMutation.isPending}
+              deleting={deleteMutation.isPending}
+            />
+          ),
+        }}
+      />
+
+      {/* Quick Complete Draft Modal */}
+      <Modal
+        title={`Chốt & Thu tiền phiếu tạm ${completeTarget?.code ?? ''}`}
+        open={Boolean(completeTarget)}
+        onCancel={() => setCompleteTarget(null)}
+        onOk={() => {
+          if (completeTarget) {
+            completeMutation.mutate({
+              id: completeTarget.id,
+              paidAmount: completePaidAmount,
+              paymentMethod: completeMethod,
+            });
+          }
+        }}
+        confirmLoading={completeMutation.isPending}
+        okText="Xác nhận xuất kho"
+        cancelText="Đóng"
+      >
+        {completeTarget && (
+          <div className="space-y-3 py-1 text-xs">
+            <div className="flex justify-between">
+              <span className="text-slate-600">Khách hàng:</span>
+              <strong>{completeTarget.customerName}</strong>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-600">Khách cần trả:</span>
+              <strong className="text-[#0070F4] tabular-nums">
+                {formatVnd(completeTarget.totalAmount)}
+              </strong>
+            </div>
+            <div>
+              <div className="font-semibold text-slate-700 mb-1">Số tiền thu ngay</div>
+              <CurrencyInput
+                value={completePaidAmount}
+                onChange={(val) => setCompletePaidAmount(val ?? 0)}
+              />
+            </div>
+            <div>
+              <div className="font-semibold text-slate-700 mb-1">Phương thức thu</div>
+              <Radio.Group
+                value={completeMethod}
+                onChange={(e) => setCompleteMethod(e.target.value as PaymentMethod)}
+              >
+                <Radio value="Cash">Tiền mặt</Radio>
+                <Radio value="BankTransfer">Chuyển khoản</Radio>
+              </Radio.Group>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Cancel Invoice Modal */}
+      <Modal
+        title={`Hủy hóa đơn ${cancelTarget?.code ?? ''}`}
+        open={Boolean(cancelTarget)}
+        onCancel={() => setCancelTarget(null)}
+        onOk={() => {
+          if (!cancelTarget) return;
+          if (!cancelReason.trim()) {
+            void message.warning('Vui lòng nhập lý do hủy hóa đơn.');
+            return;
+          }
+          cancelMutation.mutate({ id: cancelTarget.id, reason: cancelReason.trim() });
+        }}
+        confirmLoading={cancelMutation.isPending}
+        okText="Xác nhận Hủy & Hoàn kho"
+        okButtonProps={{ danger: true }}
+        cancelText="Đóng"
+      >
+        <div className="space-y-3">
+          <Alert
+            type="warning"
+            showIcon
+            message="Hệ thống sẽ hoàn lại tồn kho theo đúng UnitCostSnapshot của hóa đơn, đảo công nợ và hủy các phiếu thu trực tiếp gắn kèm."
+          />
+          <div>
+            <div className="text-xs font-semibold text-slate-700 mb-1">
+              Lý do hủy hóa đơn <span className="text-red-500">*</span>
+            </div>
+            <Input.TextArea
+              rows={3}
+              placeholder="VD: Khách đổi ý không nhận hàng / Nhập nhầm số lượng..."
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+            />
+          </div>
+        </div>
+      </Modal>
+
+      {/* Quick Print Preview (Sprint 7 will add full Dual-Print ESC/POS & PDF templates) */}
+      <Modal
+        title={
+          printPreview?.mode === 'delivery'
+            ? `Xem trước Phiếu Giao Hàng — ${printPreview.detail.code}`
+            : `Xem trước Phiếu Tính Tiền — ${printPreview?.detail.code ?? ''}`
+        }
+        open={Boolean(printPreview)}
+        onCancel={() => setPrintPreview(null)}
+        footer={[
+          <Button key="close" onClick={() => setPrintPreview(null)}>
+            Đóng
+          </Button>,
+          <Button
+            key="print"
+            type="primary"
+            icon={<PrinterOutlined />}
+            onClick={() => window.print()}
+          >
+            In ngay
+          </Button>,
+        ]}
+        width={680}
+      >
+        {printPreview && (
+          <div className="border border-slate-300 rounded p-4 space-y-3 text-xs bg-white">
+            <div className="text-center border-b border-slate-200 pb-2">
+              <div className="text-base font-bold uppercase text-slate-900">
+                {printPreview.mode === 'delivery' ? 'PHIẾU GIAO HÀNG (KHÔNG GIÁ)' : 'PHIẾU TÍNH TIỀN'}
+              </div>
+              <div className="text-slate-500">
+                Số: <strong>{printPreview.detail.code}</strong> · Ngày:{' '}
+                {formatDateTime(printPreview.detail.invoiceDate)}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                Khách hàng: <strong>{printPreview.detail.customerName}</strong>
+              </div>
+              <div>
+                Người nhận:{' '}
+                <strong>
+                  {printPreview.detail.recipientName || printPreview.detail.customerName}
+                </strong>
+              </div>
+              <div>SĐT: {printPreview.detail.deliveryPhone || printPreview.detail.customerPhone || '—'}</div>
+              <div>Địa chỉ: {printPreview.detail.deliveryAddress || '—'}</div>
+            </div>
+
+            <table className="w-full border-collapse border border-slate-300">
+              <thead>
+                <tr className="bg-slate-50">
+                  <th className="border border-slate-300 px-2 py-1 text-left">STT</th>
+                  <th className="border border-slate-300 px-2 py-1 text-left">Tên hàng</th>
+                  <th className="border border-slate-300 px-2 py-1 text-center">ĐVT</th>
+                  <th className="border border-slate-300 px-2 py-1 text-right">SL</th>
+                  {printPreview.mode === 'receipt' && (
+                    <>
+                      <th className="border border-slate-300 px-2 py-1 text-right">Đơn giá</th>
+                      <th className="border border-slate-300 px-2 py-1 text-right">Thành tiền</th>
+                    </>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {printPreview.detail.items.map((item, idx) => (
+                  <tr key={item.id}>
+                    <td className="border border-slate-300 px-2 py-1">{idx + 1}</td>
+                    <td className="border border-slate-300 px-2 py-1">
+                      {item.productName}
+                      {item.specification ? ` (${item.specification})` : ''}
+                    </td>
+                    <td className="border border-slate-300 px-2 py-1 text-center">
+                      {item.unitName}
+                    </td>
+                    <td className="border border-slate-300 px-2 py-1 text-right tabular-nums">
+                      {formatQty(item.quantity)}
+                    </td>
+                    {printPreview.mode === 'receipt' && (
+                      <>
+                        <td className="border border-slate-300 px-2 py-1 text-right tabular-nums">
+                          {formatUnitPrice(item.unitPrice)}
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1 text-right tabular-nums font-medium">
+                          {formatVnd(item.totalLineAmount)}
+                        </td>
+                      </>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {printPreview.mode === 'receipt' && (
+              <div className="space-y-1 text-right pt-2 border-t border-slate-200 tabular-nums">
+                <div>Tổng tiền hàng: {formatVnd(printPreview.detail.totalAmount)}</div>
+                <div>Nợ cũ: {formatVnd(printPreview.detail.oldDebt)}</div>
+                <div>Đã thanh toán: {formatVnd(printPreview.detail.paidAmount)}</div>
+                <div className="text-sm font-bold text-[#0070F4]">
+                  Tổng nợ hiện tại: {formatVnd(printPreview.detail.newDebt)}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+    </ManagementPageShell>
+  );
+}

@@ -7,7 +7,12 @@ import {
 import { useAppConfigStore } from '../stores/useAppConfigStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useLanStatusStore } from '../stores/useLanStatusStore';
-import type { ConnectedClientDto } from '../types/api';
+import { usePosStore } from '../stores/usePosStore';
+import type {
+  ConnectedClientDto,
+  ProductStockDto,
+  SalesInvoiceCreatedEventDto,
+} from '../types/api';
 import { extractHostLabel } from '../utils/formatters';
 import { queryClient } from './queryClient';
 
@@ -67,12 +72,40 @@ class LanSignalRClient {
       }
     });
 
-    conn.on('StockUpdated', () => {
-      if (this.connection === conn) {
-        void queryClient.invalidateQueries({ queryKey: ['products'] });
-        void queryClient.invalidateQueries({ queryKey: ['purchase-invoices'] });
-        void queryClient.invalidateQueries({ queryKey: ['purchase-returns'] });
+    const handleStockChanges = (stocks?: ProductStockDto[]) => {
+      if (this.connection !== conn) {
+        return;
       }
+      if (Array.isArray(stocks) && stocks.length > 0) {
+        usePosStore.getState().syncStocks(stocks);
+      }
+      void queryClient.invalidateQueries({ queryKey: ['products'] });
+      void queryClient.invalidateQueries({ queryKey: ['products-quick-search'] });
+      void queryClient.invalidateQueries({ queryKey: ['purchase-invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['purchase-returns'] });
+      void queryClient.invalidateQueries({ queryKey: ['sales-invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['sales-returns'] });
+      void queryClient.invalidateQueries({ queryKey: ['partners'] });
+    };
+
+    conn.on('OnStockChanged', (stocks?: ProductStockDto[]) => {
+      handleStockChanges(stocks);
+    });
+
+    conn.on('StockUpdated', (stocks?: ProductStockDto[]) => {
+      handleStockChanges(stocks);
+    });
+
+    conn.on('OnSalesInvoiceCreated', (evt?: SalesInvoiceCreatedEventDto) => {
+      if (this.connection !== conn) {
+        return;
+      }
+      if (evt) {
+        usePosStore.getState().recordRemoteSale(evt);
+      }
+      void queryClient.invalidateQueries({ queryKey: ['sales-invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['partners'] });
+      void queryClient.invalidateQueries({ queryKey: ['cash-vouchers'] });
     });
 
     conn.onreconnecting((err) => {

@@ -1,0 +1,106 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  computeLineDiscountVnd,
+  computeLineTotal,
+  computeOrderTotals,
+  usePosStore,
+} from './usePosStore';
+import type { PartnerDto, ProductQuickSearchDto } from '../types/api';
+
+const sampleProduct: ProductQuickSearchDto = {
+  id: 'prod-1',
+  sku: 'SP-001',
+  barcode: '8931234567890',
+  name: 'Thép hộp 40x80',
+  unitName: 'Cây',
+  defaultSalePrice: 250_000,
+  currentStock: 10,
+  specification: '6m x 1.4ly',
+};
+
+const vipCustomer: PartnerDto = {
+  id: 'cust-vip',
+  code: 'KH-0001',
+  name: 'Công ty Xây dựng Minh Phát',
+  partnerType: 'Customer',
+  partnerTypeLabel: 'Khách hàng',
+  phone: '0901234567',
+  address: 'Quận 7, TP.HCM',
+  taxCode: null,
+  email: null,
+  notes: null,
+  currentReceivable: 1_500_000,
+  currentPayable: 0,
+  isActive: true,
+  createdAt: '2026-01-01T00:00:00Z',
+};
+
+describe('usePosStore & POS calculations', () => {
+  beforeEach(() => {
+    const store = usePosStore.getState();
+    store.resetTab(store.activeTabId);
+    while (usePosStore.getState().tabs.length > 1) {
+      const extra = usePosStore.getState().tabs[1];
+      usePosStore.getState().closeTab(extra.tabId);
+    }
+    usePosStore.setState({ liveStockByProductId: {}, recentRemoteSale: null });
+  });
+
+  it('auto-increments quantity on repeated scan/add and calculates percent/VND discounts accurately', () => {
+    const store = usePosStore.getState();
+    const tabId = store.activeTabId;
+
+    store.addOrIncrementProduct(tabId, sampleProduct, 1);
+    store.addOrIncrementProduct(tabId, sampleProduct, 1);
+
+    let tab = usePosStore.getState().tabs.find((t) => t.tabId === tabId)!;
+    expect(tab.items).toHaveLength(1);
+    expect(tab.items[0].quantity).toBe(2);
+
+    // 10% discount on 2 * 250,000 = 500,000 -> 50,000 discount, 450,000 total
+    store.updateCartItem(tabId, tab.items[0].lineKey, {
+      discountMode: 'percent',
+      discountValue: 10,
+    });
+
+    tab = usePosStore.getState().tabs.find((t) => t.tabId === tabId)!;
+    expect(computeLineDiscountVnd(tab.items[0])).toBe(50_000);
+    expect(computeLineTotal(tab.items[0])).toBe(450_000);
+
+    // Select VIP customer with OldDebt = 1,500,000 and pay 200,000 -> NewDebt = 1,500,000 + 250,000 = 1,750,000
+    store.setTabCustomer(tabId, vipCustomer);
+    store.updateTabFields(tabId, { paidAmount: 200_000, paidAmountTouched: true });
+
+    tab = usePosStore.getState().tabs.find((t) => t.tabId === tabId)!;
+    const totals = computeOrderTotals(tab);
+    expect(totals.subTotal).toBe(450_000);
+    expect(totals.totalAmount).toBe(450_000);
+    expect(totals.invoiceRemaining).toBe(250_000);
+    expect(totals.newDebt).toBe(1_750_000);
+    expect(totals.changeAmount).toBe(0);
+  });
+
+  it('supports parallel multi-tabs and updates live stock across all tabs from SignalR', () => {
+    const store = usePosStore.getState();
+    const tab1Id = store.activeTabId;
+    store.addOrIncrementProduct(tab1Id, sampleProduct, 2);
+
+    const tab2Id = store.addTab();
+    store.addOrIncrementProduct(tab2Id, sampleProduct, 1);
+
+    usePosStore.getState().syncStocks([
+      {
+        productId: sampleProduct.id,
+        sku: sampleProduct.sku,
+        name: sampleProduct.name,
+        currentStock: 0,
+      },
+    ]);
+
+    const state = usePosStore.getState();
+    expect(state.tabs).toHaveLength(2);
+    expect(state.liveStockByProductId[sampleProduct.id]).toBe(0);
+    expect(state.tabs[0].items[0].currentStock).toBe(0);
+    expect(state.tabs[1].items[0].currentStock).toBe(0);
+  });
+});

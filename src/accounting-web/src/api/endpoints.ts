@@ -6,10 +6,12 @@ import type {
   CategoryDto,
   CategoryTreeNodeDto,
   CompletePurchaseInvoiceRequest,
+  CompleteSalesInvoiceRequest,
   CreateCashVoucherRequest,
   CreatePartnerRequest,
   CreateProductRequest,
   CreatePurchaseReturnRequest,
+  CreateSalesReturnRequest,
   CreateUserRequest,
   CurrentUserDto,
   DebtType,
@@ -29,8 +31,14 @@ import type {
   PurchaseReturnDetailDto,
   PurchaseReturnListResponse,
   ReturnablePurchaseInfoDto,
+  ReturnableSalesInfoDto,
   RoleDto,
   SavePurchaseInvoiceRequest,
+  SaveSalesInvoiceRequest,
+  SalesInvoiceDetailDto,
+  SalesInvoiceListResponse,
+  SalesReturnDetailDto,
+  SalesReturnListResponse,
   SystemSettingDto,
   UnitDto,
   UpdatePartnerRequest,
@@ -260,4 +268,60 @@ export const apiEndpoints = {
 
   createPurchaseReturn: async (payload: CreatePurchaseReturnRequest) =>
     (await httpClient.post<PurchaseReturnDetailDto>('/api/purchase-returns', payload)).data,
+
+  // Sales Invoices (POS & Danh sách)
+  getSalesInvoices: async (params?: {
+    fromDate?: string;
+    toDate?: string;
+    customerId?: string;
+    status?: InvoiceStatus;
+    search?: string;
+    page?: number;
+    pageSize?: number;
+  }) => (await httpClient.get<SalesInvoiceListResponse>('/api/sales-invoices', { params })).data,
+
+  getSalesInvoiceById: async (id: string) =>
+    (await httpClient.get<SalesInvoiceDetailDto>(`/api/sales-invoices/${id}`)).data,
+
+  createSalesDraft: async (payload: SaveSalesInvoiceRequest) =>
+    (await httpClient.post<SalesInvoiceDetailDto>('/api/sales-invoices', payload)).data,
+
+  updateSalesDraft: async (id: string, payload: SaveSalesInvoiceRequest) =>
+    (await httpClient.put<SalesInvoiceDetailDto>(`/api/sales-invoices/${id}`, payload)).data,
+
+  deleteSalesDraft: async (id: string) => {
+    await httpClient.delete(`/api/sales-invoices/${id}`);
+  },
+
+  completeSalesInvoice: async (id: string, payload?: CompleteSalesInvoiceRequest) =>
+    (await httpClient.post<SalesInvoiceDetailDto>(`/api/sales-invoices/${id}/complete`, payload ?? {})).data,
+
+  createAndCompleteSalesInvoice: async (payload: SaveSalesInvoiceRequest) =>
+    (await httpClient.post<SalesInvoiceDetailDto>('/api/sales-invoices/complete', payload)).data,
+
+  updateAndCompleteSalesInvoice: async (id: string, payload: SaveSalesInvoiceRequest) =>
+    (await httpClient.post<SalesInvoiceDetailDto>(`/api/sales-invoices/${id}/save-and-complete`, payload)).data,
+
+  cancelSalesInvoice: async (id: string, cancelReason: string) =>
+    (await httpClient.post<SalesInvoiceDetailDto>(`/api/sales-invoices/${id}/cancel`, { cancelReason })).data,
+
+  // Sales Returns (Khách trả hàng bán)
+  getSalesReturns: async (params?: {
+    fromDate?: string;
+    toDate?: string;
+    customerId?: string;
+    salesInvoiceId?: string;
+    search?: string;
+    page?: number;
+    pageSize?: number;
+  }) => (await httpClient.get<SalesReturnListResponse>('/api/sales-returns', { params })).data,
+
+  getSalesReturnById: async (id: string) =>
+    (await httpClient.get<SalesReturnDetailDto>(`/api/sales-returns/${id}`)).data,
+
+  getReturnableFromSales: async (salesInvoiceId: string) =>
+    (await httpClient.get<ReturnableSalesInfoDto>(`/api/sales-returns/from-sales/${salesInvoiceId}`)).data,
+
+  createSalesReturn: async (payload: CreateSalesReturnRequest) =>
+    (await httpClient.post<SalesReturnDetailDto>('/api/sales-returns', payload)).data,
 };
