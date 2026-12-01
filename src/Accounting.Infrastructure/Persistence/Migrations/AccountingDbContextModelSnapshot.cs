@@ -174,6 +174,11 @@ namespace Accounting.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UnitId");
 
+                    b.HasIndex(new[] { "Sku" }, "IX_Products_Sku_Trgm");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex(new[] { "Sku" }, "IX_Products_Sku_Trgm"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex(new[] { "Sku" }, "IX_Products_Sku_Trgm"), new[] { "gin_trgm_ops" });
+
                     b.ToTable("Products", (string)null);
                 });
 

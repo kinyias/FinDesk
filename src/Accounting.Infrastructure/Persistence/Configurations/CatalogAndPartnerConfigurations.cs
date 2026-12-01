@@ -80,6 +80,9 @@ public sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(x => x.Sku).IsUnique();
+        builder.HasIndex(x => x.Sku, "IX_Products_Sku_Trgm")
+            .HasMethod("gin")
+            .HasOperators("gin_trgm_ops");
         builder.HasIndex(x => x.Barcode)
             .IsUnique()
             .HasFilter("\"Barcode\" IS NOT NULL");
