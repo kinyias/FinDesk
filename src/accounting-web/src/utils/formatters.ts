@@ -116,6 +116,23 @@ export function extractHostLabel(serverUrl: string | null | undefined): string {
   }
 }
 
+export function formatServerDisplayLabel(
+  serverUrl: string | null | undefined,
+  mode?: 'Server' | 'Client',
+): string {
+  const host = extractHostLabel(serverUrl);
+  const hostname = host.replace(/^\[|\]$/g, '').split(':')[0]?.toLowerCase() ?? '';
+  if (
+    mode === 'Server' ||
+    hostname === 'localhost' ||
+    hostname === '127.0.0.1' ||
+    hostname === '::1'
+  ) {
+    return 'Máy chủ chính';
+  }
+  return hostname || host;
+}
+
 export function formatCompactVnd(value: number | string | null | undefined): string {
   const num = toNumeric(value);
   if (num === null) {
@@ -133,4 +150,50 @@ export function formatCompactVnd(value: number | string | null | undefined): str
     return `${sign}${Math.round(abs / 1_000).toLocaleString('vi-VN')} K`;
   }
   return `${sign}${Math.round(abs).toLocaleString('vi-VN')}`;
+}
+
+export function formatRoleLabel(role: string | null | undefined): string {
+  switch (role) {
+    case 'Admin':
+      return 'Quản trị viên';
+    case 'Accountant':
+      return 'Kế toán';
+    case 'SalesStaff':
+      return 'Nhân viên bán hàng';
+    default:
+      return role || '—';
+  }
+}
+
+export function formatAuditEntityLabel(entityName: string | null | undefined): string {
+  switch (entityName) {
+    case 'PurchaseInvoice':
+      return 'Phiếu nhập hàng';
+    case 'SalesInvoice':
+      return 'Hóa đơn bán hàng';
+    case 'PurchaseReturn':
+      return 'Phiếu trả hàng nhập';
+    case 'SalesReturn':
+      return 'Khách trả hàng';
+    case 'CashVoucher':
+      return 'Phiếu thu / chi Sổ quỹ';
+    case 'PeriodLock':
+      return 'Khóa sổ kế toán';
+    case 'Product':
+      return 'Hàng hóa / Giá bán';
+    case 'Partner':
+      return 'Khách hàng / NCC';
+    case 'Category':
+      return 'Nhóm hàng';
+    case 'Unit':
+      return 'Đơn vị tính';
+    case 'SystemSetting':
+      return 'Tham số hệ thống';
+    case 'User':
+      return 'Tài khoản người dùng';
+    case 'DatabaseBackup':
+      return 'Sao lưu / Phục hồi dữ liệu';
+    default:
+      return entityName || '—';
+  }
 }

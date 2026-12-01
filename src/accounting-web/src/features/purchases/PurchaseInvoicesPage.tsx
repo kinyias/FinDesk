@@ -714,7 +714,7 @@ export function PurchaseInvoicesPage() {
             type="warning"
             showIcon
             message="Cảnh báo ảnh hưởng tồn kho & giá vốn các phiếu bán sau đó"
-            description="Hệ thống sẽ sinh bút toán đảo kho CancelPurchase, hoàn trả công nợ NCC, tự động hủy phiếu chi liên quan (nếu có) và kích hoạt RecalculateCostEngine tính lại Giá vốn MAC cũng như giá vốn trên toàn bộ phiếu bán phát sinh sau phiếu nhập này."
+            description="Hệ thống sẽ sinh bút toán đảo kho, hoàn trả công nợ nhà cung cấp, tự động hủy phiếu chi liên quan (nếu có) và tự động tính lại giá vốn bình quân cho các giao dịch phát sinh sau phiếu nhập này."
           />
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">

@@ -12,7 +12,7 @@ import { getApiErrorMessage } from '../../api/httpClient';
 import { desktopBridge } from '../../bridge/desktopBridge';
 import { useAppConfigStore } from '../../stores/useAppConfigStore';
 import { useAuthStore } from '../../stores/useAuthStore';
-import { extractHostLabel } from '../../utils/formatters';
+import { formatServerDisplayLabel } from '../../utils/formatters';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -112,8 +112,8 @@ export function LoginPage() {
               </Tag>
             </div>
             <div className="flex items-center justify-between text-blue-100">
-              <span>Máy chủ API:</span>
-              <span className="font-medium text-white">{extractHostLabel(serverUrl)}</span>
+              <span>Máy chủ:</span>
+              <span className="font-medium text-white">{formatServerDisplayLabel(serverUrl, mode)}</span>
             </div>
           </div>
         </div>
@@ -144,7 +144,7 @@ export function LoginPage() {
             >
               <Input
                 prefix={<UserOutlined className="text-slate-400" />}
-                placeholder="VD: admin"
+                placeholder="Nhập tên đăng nhập"
                 autoComplete="username"
                 autoFocus
               />
@@ -175,7 +175,7 @@ export function LoginPage() {
 
           <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
             <span className="text-xs text-slate-500">
-              Kết nối tới <strong className="text-slate-700">{extractHostLabel(serverUrl)}</strong>
+              Kết nối tới <strong className="text-slate-700">{formatServerDisplayLabel(serverUrl, mode)}</strong>
             </span>
             <Button
               type="link"
@@ -209,7 +209,7 @@ export function LoginPage() {
         <div className="space-y-3 py-2">
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
-              URL Máy chủ FinDesk API
+              Địa chỉ Máy chủ FinDesk
             </label>
             <Input
               value={draftServerUrl}

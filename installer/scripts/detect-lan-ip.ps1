@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Dò danh sách địa chỉ IPv4 mạng LAN hoạt động trên máy chủ FinDesk.
 #>

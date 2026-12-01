@@ -414,7 +414,7 @@ export function ProductImportModal({ open, onClose }: ProductImportModalProps) {
                 Kéo thả file <code>.xlsx</code> vào đây hoặc bấm để chọn file
               </p>
               <p className="ant-upload-hint text-xs">
-                Hỗ trợ import tốc độ cao 1.000+ mã hàng trong dưới 3 giây.
+                Hỗ trợ nhập hàng loạt danh mục sản phẩm, nhóm hàng, ĐVT và tồn đầu kỳ từ file Excel (.xlsx).
               </p>
             </Upload.Dragger>
 
@@ -513,8 +513,8 @@ export function ProductImportModal({ open, onClose }: ProductImportModalProps) {
               Import thành công {confirmResult.importedCount} mã hàng!
             </h3>
             <p className="text-xs text-slate-600 m-0">
-              Tạo mới {confirmResult.createdCategoriesCount} nhóm hàng, {confirmResult.createdUnitsCount} đơn vị tính
-              trong <strong>{confirmResult.elapsedMilliseconds} ms</strong>.
+              Đã tạo mới {confirmResult.createdCategoriesCount} nhóm hàng và{' '}
+              {confirmResult.createdUnitsCount} đơn vị tính.
             </p>
             <Button type="primary" onClick={resetModal}>
               Hoàn tất

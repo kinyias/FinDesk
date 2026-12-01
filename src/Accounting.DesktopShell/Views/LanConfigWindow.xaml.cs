@@ -37,7 +37,6 @@ public partial class LanConfigWindow : Window
         }
 
         ServerUrlTextBox.Text = _workingConfig.ServerUrl;
-        UiUrlTextBox.Text = _workingConfig.UiUrl;
     }
 
     public ShellConfig? SavedConfig { get; private set; }
@@ -77,9 +76,6 @@ public partial class LanConfigWindow : Window
         {
             _workingConfig.Mode = ClientModeRadio.IsChecked == true ? "Client" : "Server";
             _workingConfig.ServerUrl = ShellConfigService.NormalizeUrl(ServerUrlTextBox.Text);
-            _workingConfig.UiUrl = string.IsNullOrWhiteSpace(UiUrlTextBox.Text)
-                ? string.Empty
-                : ShellConfigService.NormalizeUrl(UiUrlTextBox.Text);
             _workingConfig.IsConfigured = true;
 
             SavedConfig = _workingConfig;

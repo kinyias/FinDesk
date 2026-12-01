@@ -45,7 +45,7 @@ import type {
   SystemSettingDto,
   UserDto,
 } from '../../types/api';
-import { formatDateTime } from '../../utils/formatters';
+import { formatDateTime, formatRoleLabel } from '../../utils/formatters';
 import {
   createVietQrSvgData,
   fetchVietQrBanks,
@@ -277,7 +277,7 @@ export function SettingsPage() {
     setSavingCompany(true);
     try {
       const pairs: Array<[string, string]> = [
-        ['Company.Name', companyNameDraft.trim() || 'Công ty TNHH FinDesk Demo'],
+        ['Company.Name', companyNameDraft.trim() || 'Công ty TNHH FinDesk'],
         ['Company.Phone', companyPhoneDraft.trim()],
         ['Company.Address', companyAddressDraft.trim()],
         ['Company.BankBin', bankBinDraft.trim()],
@@ -313,7 +313,7 @@ export function SettingsPage() {
 
       const sampleInvoice: SalesInvoiceDetailDto = {
         id: '00000000-0000-0000-0000-000000000001',
-        code: 'HD-TEST-0001',
+        code: 'HD-MAU-0001',
         customerId: '00000000-0000-0000-0000-000000000002',
         customerCode: 'KH-0001',
         customerName: 'Công ty Xây dựng Minh Phát',
@@ -329,7 +329,7 @@ export function SettingsPage() {
         oldDebt: 500_000,
         newDebt: 1_000_000,
         status: 'Completed',
-        notes: 'Mẫu in thử nghiệm từ Thiết lập FinDesk',
+        notes: 'Phiếu in kiểm tra cấu hình máy in',
         cancelReason: null,
         cancelledAt: null,
         cancelledBy: null,
@@ -387,7 +387,7 @@ export function SettingsPage() {
             bankBin: bankBinDraft,
             accountNumber: bankAccountDraft,
             amount: 1_500_000,
-            description: 'TT HD-TEST-0001',
+            description: 'TT HD-MAU-0001',
           })
         : null,
     [bankBinDraft, bankAccountDraft],
@@ -422,26 +422,28 @@ export function SettingsPage() {
             <div>
               <div className="text-slate-500">Môi trường chạy</div>
               <div className="font-semibold text-slate-900 mt-0.5">
-                {isDesktopShell ? 'WPF WebView2 DesktopShell' : 'Trình duyệt Web LAN'}
+                {isDesktopShell ? 'Ứng dụng FinDesk Desktop' : 'Trình duyệt Web'}
               </div>
             </div>
             <div>
               <div className="text-slate-500">Chế độ</div>
-              <div className="font-semibold text-slate-900 mt-0.5">{mode}</div>
+              <div className="font-semibold text-slate-900 mt-0.5">
+                {mode === 'Server' ? 'Máy chủ (Server)' : 'Máy trạm LAN (Client)'}
+              </div>
             </div>
             <div>
-              <div className="text-slate-500">Tên máy trạm (MachineName)</div>
+              <div className="text-slate-500">Tên máy trạm</div>
               <div className="font-semibold text-slate-900 mt-0.5">{machineName}</div>
             </div>
             <div>
-              <div className="text-slate-500">API đang kết nối</div>
+              <div className="text-slate-500">Địa chỉ máy chủ</div>
               <div className="font-semibold text-[#0070F4] mt-0.5 break-all">{serverUrl}</div>
             </div>
           </div>
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
-              Địa chỉ Máy chủ FinDesk API
+              Địa chỉ Máy chủ FinDesk
             </label>
             <Input
               value={draftUrl}
@@ -468,7 +470,7 @@ export function SettingsPage() {
             </Button>
             {isDesktopShell && (
               <Button onClick={() => void desktopBridge.openLanConfig()}>
-                Mở hộp thoại WPF LAN Config
+                Cấu hình kết nối Desktop
               </Button>
             )}
           </div>
@@ -480,7 +482,7 @@ export function SettingsPage() {
         title={
           <span className="flex items-center gap-2 text-sm font-semibold">
             <PrinterOutlined className="text-[#0070F4]" />
-            Máy in Cục bộ (qua C# HostBridge)
+            Máy in cục bộ trên máy trạm
           </span>
         }
         extra={
@@ -494,7 +496,7 @@ export function SettingsPage() {
             type="info"
             showIcon
             message="Đang mở bằng trình duyệt web"
-            description="Để liệt kê danh sách máy in Windows và in im lặng (Silent Print), hãy mở ứng dụng bằng Accounting.DesktopShell.exe."
+            description="Để liệt kê danh sách máy in Windows và in nhanh trực tiếp, hãy mở bằng ứng dụng FinDesk Desktop."
           />
         ) : printers.length === 0 ? (
           <div className="text-xs text-slate-500">Không phát hiện máy in Windows nào.</div>
@@ -541,8 +543,8 @@ export function SettingsPage() {
               type="info"
               showIcon
               className="text-xs"
-              message="Đang chạy trên trình duyệt web LAN"
-              description="Cấu hình khổ giấy vẫn áp dụng cho bản in PDF/Browser. Để chọn đích danh máy in Windows và in im lặng không hiện Print Dialog (Silent Print), hãy chạy bằng Accounting.DesktopShell.exe."
+              message="Đang sử dụng qua trình duyệt web"
+              description="Cấu hình khổ giấy vẫn áp dụng cho bản in PDF hoặc qua trình duyệt. Để chọn đích danh máy in Windows và in nhanh trực tiếp, hãy mở bằng ứng dụng FinDesk Desktop."
             />
           )}
 
@@ -553,8 +555,8 @@ export function SettingsPage() {
               </div>
               <div className="text-[11px] text-slate-500">
                 {draftSilentPrint
-                  ? 'Gửi thẳng lệnh in tới máy in đã chọn trên máy trạm này (Silent Print).'
-                  : 'Mở hộp thoại Xem trước khi in chuẩn Chromium để chọn máy in hoặc lưu PDF.'}
+                  ? 'Gửi thẳng lệnh in tới máy in đã chọn trên máy trạm này.'
+                  : 'Mở hộp thoại xem trước khi in của hệ thống để chọn máy in hoặc lưu PDF.'}
               </div>
             </div>
             <Switch
@@ -678,7 +680,7 @@ export function SettingsPage() {
                 Tự động in tuần tự cả 2 mẫu khi nhấn F9 trên POS
               </div>
               <div className="text-[11px] text-slate-500">
-                Mẫu 1 vào hàng đợi trước, sau đó tự động chuyển sang Mẫu 2 để không đè job in.
+                Mẫu 1 vào hàng đợi trước, sau đó tự động chuyển sang Mẫu 2 để không bị chồng lệnh in.
               </div>
             </div>
             <Switch checked={draftAutoF9} onChange={setDraftAutoF9} />
@@ -709,7 +711,7 @@ export function SettingsPage() {
             <Alert
               type="warning"
               showIcon
-              message="Chỉ tài khoản Admin mới được sửa thông tin doanh nghiệp và tài khoản VietQR dùng chung toàn LAN."
+              message="Chỉ Quản trị viên mới được sửa thông tin doanh nghiệp và tài khoản VietQR dùng chung toàn LAN."
             />
           )}
 
@@ -721,7 +723,7 @@ export function SettingsPage() {
                 disabled={!isAdmin}
                 value={companyNameDraft}
                 onChange={(e) => setCompanyNameDraft(e.target.value)}
-                placeholder="Công ty TNHH FinDesk Demo"
+                placeholder="VD: Công ty TNHH Thương mại Minh Phát"
               />
             </div>
             <div>
@@ -763,10 +765,10 @@ export function SettingsPage() {
                 >
                   {vietQrBanks.length} ngân hàng (
                   {vietQrBanksSource === 'api'
-                    ? 'VietQR API'
+                    ? 'VietQR'
                     : vietQrBanksSource === 'cache'
-                      ? 'Cache cục bộ'
-                      : 'Offline'}
+                      ? 'Bộ nhớ đệm'
+                      : 'Mặc định'}
                   )
                 </Tag>
                 <Button
@@ -898,7 +900,7 @@ export function SettingsPage() {
     <div className="space-y-3">
       <div className="flex justify-between items-center bg-white border border-slate-200 rounded-md px-3.5 py-2.5">
         <div className="text-xs text-slate-600">
-          Quản lý người dùng nội bộ & phân quyền xem giá vốn / lợi nhuận (Admin, Accountant, SalesStaff).
+          Quản lý người dùng nội bộ & phân quyền xem giá vốn / lợi nhuận.
         </div>
         <Button
           type="primary"
@@ -927,7 +929,7 @@ export function SettingsPage() {
             key: 'roleName',
             render: (role: string, record) => (
               <Tag color={record.canViewCostAndProfit ? 'blue' : 'default'}>
-                {role}
+                {formatRoleLabel(role)}
               </Tag>
             ),
           },
@@ -937,9 +939,9 @@ export function SettingsPage() {
             key: 'canViewCostAndProfit',
             render: (allowed: boolean) =>
               allowed ? (
-                <Tag color="green">Có</Tag>
+                <Tag color="green">Cho phép</Tag>
               ) : (
-                <Tag color="red">Bị chặn từ API</Tag>
+                <Tag color="orange">Ẩn giá vốn</Tag>
               ),
           },
           {
@@ -1011,7 +1013,7 @@ export function SettingsPage() {
               placeholder="Chọn vai trò"
               options={(rolesQuery.data ?? []).map((r) => ({
                 value: r.id,
-                label: `${r.name} — ${r.canViewCostAndProfit ? 'Xem được giá vốn' : 'Ẩn giá vốn/lợi nhuận'}`,
+                label: `${formatRoleLabel(r.name)} — ${r.canViewCostAndProfit ? 'Xem được giá vốn' : 'Ẩn giá vốn / lợi nhuận'}`,
               }))}
             />
           </Form.Item>
@@ -1123,7 +1125,7 @@ export function SettingsPage() {
                   key: 'audit-logs',
                   label: (
                     <span className="flex items-center gap-1.5">
-                      <HistoryOutlined /> Nhật ký hệ thống (Audit)
+                      <HistoryOutlined /> Nhật ký thao tác
                     </span>
                   ),
                   children: <AuditLogsTab />,
@@ -1132,7 +1134,7 @@ export function SettingsPage() {
                   key: 'backup-restore',
                   label: (
                     <span className="flex items-center gap-1.5">
-                      <CloudServerOutlined /> Sao lưu & Phục hồi DB
+                      <CloudServerOutlined /> Sao lưu & Phục hồi dữ liệu
                     </span>
                   ),
                   children: <BackupRestoreTab />,

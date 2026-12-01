@@ -31,7 +31,7 @@ import { desktopBridge } from '../bridge/desktopBridge';
 import { useAppConfigStore } from '../stores/useAppConfigStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useLanStatusStore } from '../stores/useLanStatusStore';
-import { extractHostLabel, formatDateTime } from '../utils/formatters';
+import { formatDateTime, formatRoleLabel, formatServerDisplayLabel } from '../utils/formatters';
 
 export function FinDeskLayout() {
   const location = useLocation();
@@ -41,6 +41,7 @@ export function FinDeskLayout() {
   const refreshToken = useAuthStore((s) => s.refreshToken);
   const clearAuth = useAuthStore((s) => s.clearAuth);
 
+  const mode = useAppConfigStore((s) => s.mode);
   const serverUrl = useAppConfigStore((s) => s.serverUrl);
   const machineName = useAppConfigStore((s) => s.machineName);
   const isDesktopShell = useAppConfigStore((s) => s.isDesktopShell);
@@ -94,14 +95,17 @@ export function FinDeskLayout() {
     }
   };
 
-  const hostDisplay = serverIpLabel || extractHostLabel(serverUrl);
+  const hostDisplay = formatServerDisplayLabel(
+    serverIpLabel && serverIpLabel !== 'localhost:5000' ? serverIpLabel : serverUrl,
+    mode,
+  );
   const statusIndicator = (() => {
     if (lanStatus === 'connected') {
       return {
         dotClass: 'bg-emerald-500',
         textClass: 'text-emerald-700',
         pillClass: 'bg-emerald-50 border-emerald-200',
-        label: `LAN Online — ${hostDisplay}`,
+        label: `Đã kết nối · ${hostDisplay}`,
       };
     }
     if (lanStatus === 'reconnecting') {
@@ -109,14 +113,14 @@ export function FinDeskLayout() {
         dotClass: 'bg-amber-500 animate-pulse',
         textClass: 'text-amber-700',
         pillClass: 'bg-amber-50 border-amber-200',
-        label: `Đang kết nối lại — ${hostDisplay}`,
+        label: `Đang kết nối lại · ${hostDisplay}`,
       };
     }
     return {
       dotClass: 'bg-red-500',
       textClass: 'text-red-700',
       pillClass: 'bg-red-50 border-red-200',
-      label: `Mất kết nối — ${hostDisplay}`,
+      label: `Mất kết nối · ${hostDisplay}`,
     };
   })();
 
@@ -144,7 +148,7 @@ export function FinDeskLayout() {
 
       {onlineClients.length === 0 ? (
         <div className="text-xs text-slate-500 py-2">
-          Chưa có danh sách máy trạm từ SignalR Hub.
+          Chưa có máy trạm nào đang kết nối.
         </div>
       ) : (
         <div className="max-h-56 overflow-y-auto divide-y divide-slate-100">
@@ -159,7 +163,7 @@ export function FinDeskLayout() {
                 </div>
               </div>
               <Tag color="blue" className="m-0 text-[10px]">
-                {c.role}
+                {formatRoleLabel(c.role)}
               </Tag>
             </div>
           ))}
@@ -175,7 +179,7 @@ export function FinDeskLayout() {
         <div className="py-0.5">
           <div className="font-semibold text-slate-900 text-xs">{user?.fullName}</div>
           <div className="text-[11px] text-slate-500">
-            {user?.username} · {user?.role}
+            {user?.username} · {formatRoleLabel(user?.role)}
           </div>
         </div>
       ),
@@ -252,10 +256,14 @@ export function FinDeskLayout() {
               </span>
             </button>
 
-            <span className="hidden sm:inline-block text-slate-300">|</span>
-            <span className="hidden sm:inline-block text-xs font-medium text-slate-700 truncate max-w-[220px]">
-              {companyName}
-            </span>
+            {companyName && companyName !== 'FinDesk' && (
+              <>
+                <span className="hidden sm:inline-block text-slate-300">|</span>
+                <span className="hidden sm:inline-block text-xs font-medium text-slate-700 truncate max-w-[260px] xl:max-w-[360px]">
+                  {companyName}
+                </span>
+              </>
+            )}
 
             <Popover
               content={lanPopoverContent}

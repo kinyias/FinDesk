@@ -86,7 +86,7 @@ export function PeriodLockTab() {
             Phiếu nhập hàng, Trả hàng và Phiếu thu chi có ngày chứng từ{' '}
             <code>&le; {formatted}</code>.
           </p>
-          <p className="m-0">Mọi thay đổi mốc khóa sổ đều được ghi vào Nhật ký kiểm toán (Audit Log).</p>
+          <p className="m-0">Mọi thay đổi mốc khóa sổ đều được ghi vào Nhật ký thao tác hệ thống.</p>
         </div>
       ),
       okText: 'Xác nhận khóa sổ',

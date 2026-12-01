@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractHostLabel, formatCompactVnd, formatQty, formatVnd } from './formatters';
+import { extractHostLabel, formatCompactVnd, formatQty, formatServerDisplayLabel, formatVnd } from './formatters';
 
 describe('Vietnamese currency & quantity formatters', () => {
   it('formats VND with dot thousand separators and no .00 suffix', () => {
@@ -20,6 +20,9 @@ describe('Vietnamese currency & quantity formatters', () => {
   it('extracts host:port label from LAN server URLs', () => {
     expect(extractHostLabel('http://192.168.1.100:5000')).toBe('192.168.1.100:5000');
     expect(extractHostLabel('http://localhost:5000/')).toBe('localhost:5000');
+    expect(formatServerDisplayLabel('http://localhost:5000/', 'Server')).toBe('Máy chủ chính');
+    expect(formatServerDisplayLabel('http://127.0.0.1:5000', 'Client')).toBe('Máy chủ chính');
+    expect(formatServerDisplayLabel('http://192.168.1.100:5000', 'Client')).toBe('192.168.1.100');
   });
 
   it('formats compact VND chart axis labels cleanly', () => {

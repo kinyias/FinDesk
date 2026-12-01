@@ -99,7 +99,7 @@ export function BackupRestoreTab() {
 
   const handleBrowseFolder = async (target: 'primary' | 'secondary') => {
     if (!isDesktopShell) {
-      message.info('Chọn thư mục trực quan khả dụng khi chạy trên FinDesk Desktop App (WebView2). Vui lòng nhập đường dẫn trực tiếp trên máy chủ.');
+      message.info('Chọn thư mục trực quan khả dụng khi sử dụng ứng dụng FinDesk Desktop. Vui lòng nhập đường dẫn trực tiếp trên máy chủ.');
       return;
     }
 
@@ -116,18 +116,18 @@ export function BackupRestoreTab() {
 
   const handleConfirmRestore = (file: BackupFileDto) => {
     modal.confirm({
-      title: 'Cảnh báo: Khôi phục Cơ sở dữ liệu 1-Click',
+      title: 'Cảnh báo: Khôi phục Cơ sở dữ liệu',
       icon: <RollbackOutlined className="text-red-600" />,
       content: (
         <div className="space-y-1.5 text-xs text-slate-600 pt-1">
           <p className="m-0">
-            Bạn đang chuẩn bị khôi phục toàn bộ dữ liệu PostgreSQL từ bản sao lưu{' '}
+            Bạn đang chuẩn bị khôi phục toàn bộ dữ liệu từ bản sao lưu{' '}
             <strong className="text-slate-900">{file.fileName}</strong> (tạo lúc{' '}
             {formatDateTime(file.createdAt)}).
           </p>
           <p className="m-0 text-red-700 font-medium">
             Mọi giao dịch phát sinh sau thời điểm bản sao lưu này sẽ bị ghi đè. Hệ thống sẽ tạm
-            khóa truy cập và ngắt các kết nối LAN trong vài giây để chạy <code>pg_restore</code>.
+            khóa truy cập và ngắt các kết nối LAN trong vài giây để khôi phục dữ liệu.
           </p>
         </div>
       ),
@@ -151,15 +151,15 @@ export function BackupRestoreTab() {
         title={
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-semibold">
-              Cấu hình Sao lưu Tự động PostgreSQL (pg_dump)
+              Cấu hình Sao lưu Dữ liệu Tự động
             </span>
             {pgDumpReady ? (
               <Tag color="green" icon={<CheckCircleOutlined />} className="m-0 text-[11px]">
-                pg_dump sẵn sàng
+                Công cụ sao lưu sẵn sàng
               </Tag>
             ) : (
               <Tag color="red" className="m-0 text-[11px]">
-                Chưa tìm thấy pg_dump.exe
+                Chưa tìm thấy công cụ sao lưu PostgreSQL
               </Tag>
             )}
           </div>
@@ -323,13 +323,8 @@ export function BackupRestoreTab() {
               title: 'Tên file sao lưu (.zip)',
               dataIndex: 'fileName',
               key: 'fileName',
-              render: (name: string, r) => (
-                <div>
-                  <div className="font-mono text-xs font-semibold text-slate-900">{name}</div>
-                  {r.migrationId && (
-                    <div className="text-[11px] text-slate-400">Schema: {r.migrationId}</div>
-                  )}
-                </div>
+              render: (name: string) => (
+                <div className="font-mono text-xs font-semibold text-slate-900">{name}</div>
               ),
             },
             {
@@ -349,7 +344,7 @@ export function BackupRestoreTab() {
               render: (t: string) =>
                 t === 'Scheduled' ? (
                   <Tag color="blue" className="m-0">
-                    Tự động 22h
+                    Tự động
                   </Tag>
                 ) : (
                   <Tag color="default" className="m-0">
@@ -375,7 +370,7 @@ export function BackupRestoreTab() {
               render: (synced: boolean) =>
                 synced ? (
                   <Tag color="green" className="m-0">
-                    Đã sync phụ
+                    Đã đồng bộ phụ
                   </Tag>
                 ) : (
                   <Tag color="default" className="m-0">

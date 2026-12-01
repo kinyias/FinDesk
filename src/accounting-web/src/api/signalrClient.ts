@@ -112,7 +112,7 @@ class LanSignalRClient {
       if (this.connection === conn) {
         useLanStatusStore
           .getState()
-          .setStatus('reconnecting', hostLabel, err?.message ?? 'Đang kết nối lại SignalR...');
+          .setStatus('reconnecting', hostLabel, err?.message ?? 'Đang kết nối lại máy chủ...');
       }
     });
 
@@ -156,7 +156,7 @@ class LanSignalRClient {
         lanStore.setStatus(
           'disconnected',
           hostLabel,
-          error instanceof Error ? error.message : 'Không kết nối được SignalR Hub.',
+          error instanceof Error ? error.message : 'Không kết nối được tới máy chủ đồng bộ thời gian thực.',
         );
       }
     }

@@ -23,7 +23,7 @@ export const useAppConfigStore = create<AppConfigState>((set) => ({
   mode: 'Server',
   serverUrl: (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://localhost:5000',
   machineName: 'LOCAL',
-  companyName: 'Công ty TNHH FinDesk Demo',
+  companyName: 'FinDesk',
   printers: [],
   defaultPrinter: null,
 
@@ -55,7 +55,7 @@ export const useAppConfigStore = create<AppConfigState>((set) => ({
   },
 
   setCompanyName: (companyName: string) => {
-    set({ companyName: companyName || 'Công ty TNHH FinDesk Demo' });
+    set({ companyName: companyName || 'FinDesk' });
   },
 
   refreshPrinters: async () => {

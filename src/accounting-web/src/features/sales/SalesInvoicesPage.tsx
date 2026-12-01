@@ -185,7 +185,7 @@ function ExpandedSalesRow({
     ...(canViewCost
       ? ([
           {
-            title: <div className="text-right">Giá vốn SS</div>,
+            title: <div className="text-right">Giá vốn xuất</div>,
             dataIndex: 'unitCostSnapshot',
             key: 'unitCostSnapshot',
             width: 115,
@@ -1006,7 +1006,7 @@ export function SalesInvoicesPage() {
           <Alert
             type="warning"
             showIcon
-            message="Hệ thống sẽ hoàn lại tồn kho theo đúng UnitCostSnapshot của hóa đơn, đảo công nợ và hủy các phiếu thu trực tiếp gắn kèm."
+            message="Hệ thống sẽ hoàn lại tồn kho theo đúng giá vốn xuất kho của hóa đơn, đảo công nợ và hủy các phiếu thu trực tiếp gắn kèm."
           />
           <div>
             <div className="text-xs font-semibold text-slate-700 mb-1">

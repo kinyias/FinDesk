@@ -23,7 +23,7 @@ import type {
   TopDebtCustomerDto,
   TopSellingProductDto,
 } from '../../types/api';
-import { extractHostLabel, formatDateTime, formatQty, formatVnd } from '../../utils/formatters';
+import { formatDateTime, formatQty, formatRoleLabel, formatServerDisplayLabel, formatVnd } from '../../utils/formatters';
 import { RevenueProfitBarChart, type ChartDataPoint } from '../reports/RevenueProfitBarChart';
 
 export function OverviewPage() {
@@ -31,9 +31,9 @@ export function OverviewPage() {
   const user = useAuthStore((s) => s.user);
   const canViewCost = Boolean(user?.canViewCostAndProfit);
 
+  const mode = useAppConfigStore((s) => s.mode);
   const serverUrl = useAppConfigStore((s) => s.serverUrl);
   const machineName = useAppConfigStore((s) => s.machineName);
-  const isDesktopShell = useAppConfigStore((s) => s.isDesktopShell);
   const lanStatus = useLanStatusStore((s) => s.status);
   const onlineClients = useLanStatusStore((s) => s.onlineClients);
 
@@ -74,7 +74,7 @@ export function OverviewPage() {
             Tổng quan Kinh doanh & Vận hành
           </h1>
           <p className="text-xs text-slate-500 m-0 mt-0.5">
-            Phiên làm việc: <strong>{user?.fullName}</strong> ({user?.role}) · Máy trạm{' '}
+            Phiên làm việc: <strong>{user?.fullName}</strong> ({formatRoleLabel(user?.role)}) · Máy trạm{' '}
             <strong>{machineName}</strong>
           </p>
         </div>
@@ -160,7 +160,7 @@ export function OverviewPage() {
             {overview?.lowStockCount ?? 0} mặt hàng
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
-            Sản phẩm có tồn kho <code>&le; MinStock</code>
+            Sản phẩm có tồn kho &le; mức tối thiểu
           </div>
         </Card>
 
@@ -178,15 +178,14 @@ export function OverviewPage() {
             />
             <span className="text-base font-semibold text-slate-900">
               {lanStatus === 'connected'
-                ? 'LAN Online'
+                ? 'Đã kết nối'
                 : lanStatus === 'reconnecting'
                   ? 'Đang kết nối lại'
                   : 'Chưa kết nối'}
             </span>
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
-            {clientsToDisplay.length} máy trạm · {extractHostLabel(serverUrl)} (
-            {isDesktopShell ? 'Desktop' : 'Web'})
+            {clientsToDisplay.length} máy trạm đang hoạt động · {formatServerDisplayLabel(serverUrl, mode)}
           </div>
         </Card>
       </div>
@@ -393,7 +392,7 @@ export function OverviewPage() {
             <div className="flex items-center justify-between">
               <span className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
                 <DesktopOutlined className="text-[#0070F4]" />
-                <span>Máy trạm SignalR LAN</span>
+                <span>Máy trạm LAN đang kết nối</span>
               </span>
               {lanQuery.data?.serverLanIps && lanQuery.data.serverLanIps.length > 0 && (
                 <span className="text-[11px] text-slate-500">
@@ -431,7 +430,7 @@ export function OverviewPage() {
                 render: (iso: string, record) => (
                   <div className="text-right">
                     <Tag color="blue" className="m-0 text-[10px]">
-                      {record.role}
+                      {formatRoleLabel(record.role)}
                     </Tag>
                     <div className="text-[10px] text-slate-400 tabular-nums mt-0.5">
                       {formatDateTime(iso)}

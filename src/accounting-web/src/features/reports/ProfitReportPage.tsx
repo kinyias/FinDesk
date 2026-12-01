@@ -228,7 +228,7 @@ export function ProfitReportPage() {
   return (
     <ManagementPageShell
       title="Báo cáo Lợi nhuận đa chiều"
-      subtitle="Phân tích Doanh thu thuần, Giá vốn (COGS), Lợi nhuận gộp và Lợi nhuận ròng (dành cho Admin & Kế toán)."
+      subtitle="Phân tích Doanh thu thuần, Giá vốn (COGS), Lợi nhuận gộp và Lợi nhuận ròng (dành cho Quản trị viên & Kế toán)."
       headerExtra={
         <Segmented
           value={dimension}

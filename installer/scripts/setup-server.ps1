@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Cài đặt & cấu hình máy chủ FinDesk LAN: PostgreSQL 16, DB/User, EF Core Migration,
     Windows Service (LanAccountingServer) và Windows Firewall (Private/Domain TCP 5000).

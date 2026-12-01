@@ -3,6 +3,7 @@ import { Button } from 'antd';
 import { LockOutlined } from '@ant-design/icons';
 import { useAuthStore } from '../stores/useAuthStore';
 import type { UserRoleName } from '../types/api';
+import { formatRoleLabel } from '../utils/formatters';
 
 interface RoleGuardProps {
   allowedRoles?: UserRoleName[];
@@ -42,7 +43,7 @@ export function RoleGuard({ allowedRoles, requireCostPermission }: RoleGuardProp
           Không đủ quyền truy cập
         </h2>
         <p className="text-sm text-slate-600 mt-1.5 mb-5">
-          Tài khoản <strong>{user.username}</strong> ({user.role}) không được phép truy cập mục dữ liệu này.
+          Tài khoản <strong>{user.username}</strong> ({formatRoleLabel(user.role)}) không được phép truy cập mục dữ liệu này.
         </p>
         <Button type="primary" onClick={() => navigate('/')}>
           Quay về Tổng quan

@@ -157,7 +157,7 @@ public sealed class DbSeeder(
         (string Key, string Value, string DataType, string Description)[] defaults =
         [
             ("AllowNegativeStock", "false", "bool", "Cho phép xuất âm kho (false = chặn xuất âm kho mặc định)"),
-            ("Company.Name", "Công ty TNHH FinDesk Demo", "string", "Tên doanh nghiệp hiển thị trên phiếu in & thanh tiêu đề"),
+            ("Company.Name", "Công ty TNHH FinDesk", "string", "Tên doanh nghiệp hiển thị trên phiếu in & thanh tiêu đề"),
             ("Company.Address", "", "string", "Địa chỉ doanh nghiệp"),
             ("Company.Phone", "", "string", "Số điện thoại doanh nghiệp"),
             ("Company.BankBin", "", "string", "Mã BIN ngân hàng NAPAS (VD: 970436 Vietcombank, 970415 VietinBank, 970422 MBBank)"),

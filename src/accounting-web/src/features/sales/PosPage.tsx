@@ -776,7 +776,7 @@ export function PosPage() {
               icon={<WarningOutlined />}
               message={
                 hasBlockingStockError
-                  ? 'Cảnh báo tồn kho Real-time: Có mặt hàng vượt tồn khả dụng (máy trạm khác vừa xuất kho).'
+                  ? 'Cảnh báo tồn kho: Có mặt hàng vượt tồn khả dụng (máy trạm khác vừa xuất kho).'
                   : 'Lưu ý tồn kho thấp trên giỏ hàng hiện tại:'
               }
               description={

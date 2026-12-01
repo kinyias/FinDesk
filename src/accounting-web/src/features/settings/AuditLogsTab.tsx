@@ -7,7 +7,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { apiEndpoints } from '../../api/endpoints';
 import { CompactDataTable } from '../../components/layout/CompactDataTable';
 import type { AuditLogDto } from '../../types/api';
-import { formatDateTime } from '../../utils/formatters';
+import { formatAuditEntityLabel, formatDateTime } from '../../utils/formatters';
 
 interface JsonDiffRow {
   field: string;
@@ -182,7 +182,7 @@ export function AuditLogsTab() {
           icon={<EyeOutlined />}
           onClick={() => setSelectedLog(r)}
         >
-          Xem diff
+          Chi tiết
         </Button>
       ),
     },
@@ -235,7 +235,10 @@ export function AuditLogsTab() {
               setPage(1);
               setEntityName(v);
             }}
-            options={(data?.availableEntities ?? []).map((e) => ({ label: e, value: e }))}
+            options={(data?.availableEntities ?? []).map((e) => ({
+              label: formatAuditEntityLabel(e),
+              value: e,
+            }))}
           />
 
           <Input
@@ -259,7 +262,7 @@ export function AuditLogsTab() {
           <div className="flex items-center justify-between">
             <span className="text-sm font-semibold flex items-center gap-1.5">
               <HistoryOutlined className="text-[#0070F4]" />
-              <span>Nhật ký kiểm toán hệ thống (Audit Logs)</span>
+              <span>Nhật ký hoạt động hệ thống</span>
             </span>
             <span className="text-xs text-slate-500 tabular-nums">
               {data?.totalCount ?? 0} bản ghi
@@ -288,7 +291,7 @@ export function AuditLogsTab() {
         title={
           selectedLog
             ? `Chi tiết thay đổi: ${selectedLog.entityLabel} — ${selectedLog.actionLabel}`
-            : 'Chi tiết Audit Log'
+            : 'Chi tiết nhật ký thao tác'
         }
         open={Boolean(selectedLog)}
         onCancel={() => setSelectedLog(null)}
@@ -339,7 +342,7 @@ export function AuditLogsTab() {
                   render: (f: string) => <code className="text-xs font-semibold">{f}</code>,
                 },
                 {
-                  title: 'Giá trị Trước (Before)',
+                  title: 'Giá trị trước',
                   dataIndex: 'before',
                   key: 'before',
                   render: (val: string, r) => (
@@ -355,7 +358,7 @@ export function AuditLogsTab() {
                   ),
                 },
                 {
-                  title: 'Giá trị Sau (After)',
+                  title: 'Giá trị sau',
                   dataIndex: 'after',
                   key: 'after',
                   render: (val: string, r) => (

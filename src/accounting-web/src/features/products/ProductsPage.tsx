@@ -248,7 +248,7 @@ export function ProductsPage() {
       subtitle={
         canViewCost
           ? 'Hiển thị đầy đủ giá bán và giá vốn bình quân gia quyền di động (MAC).'
-          : 'Chế độ nhân viên bán hàng: ẩn hoàn toàn cột giá vốn từ Backend API.'
+          : 'Chế độ nhân viên bán hàng: chỉ hiển thị giá bán và số lượng tồn kho.'
       }
       filterTitle="Lọc hàng hóa"
       onResetFilters={resetFilters}

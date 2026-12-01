@@ -4,7 +4,7 @@
         Title="FinDesk — Cấu hình Máy chủ LAN"
         Icon="pack://application:,,,/Assets/app.ico"
         Width="520"
-        Height="430"
+        Height="360"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
         Background="#F4F6F8"
@@ -16,7 +16,7 @@
                            FontSize="18"
                            FontWeight="SemiBold"
                            Foreground="#0F172A" />
-                <TextBlock Text="Chọn chế độ vận hành và địa chỉ IP máy chủ đang chạy FinDesk API (mặc định cổng 5000)."
+                <TextBlock Text="Chọn chế độ vận hành và địa chỉ máy chủ FinDesk trong mạng nội bộ."
                            FontSize="12"
                            Foreground="#475569"
                            TextWrapping="Wrap"
@@ -25,33 +25,21 @@
                 <TextBlock Text="Chế độ máy trạm" FontSize="12" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,6" />
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
                     <RadioButton x:Name="ServerModeRadio"
-                                 Content="Máy chủ (Server — localhost)"
+                                 Content="Máy chủ (cài đặt trên máy này)"
                                  GroupName="ModeGroup"
                                  Margin="0,0,20,0"
                                  Checked="OnModeChanged" />
                     <RadioButton x:Name="ClientModeRadio"
-                                 Content="Máy trạm LAN (Client)"
+                                 Content="Máy trạm LAN (kết nối máy chủ)"
                                  GroupName="ModeGroup"
                                  Checked="OnModeChanged" />
                 </StackPanel>
 
-                <TextBlock Text="Địa chỉ Máy chủ API (Server URL)" FontSize="12" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,6" />
+                <TextBlock Text="Địa chỉ Máy chủ FinDesk" FontSize="12" FontWeight="SemiBold" Foreground="#334155" Margin="0,0,0,6" />
                 <TextBox x:Name="ServerUrlTextBox"
                          Height="34"
                          Padding="10,6"
                          FontSize="13"
-                         BorderBrush="#CBD5E1"
-                         BorderThickness="1"
-                         VerticalContentAlignment="Center" />
-
-                <TextBlock Text="URL Giao diện Web (tùy chọn khi chạy Vite dev, bỏ trống nếu dùng từ Server)"
-                           FontSize="11"
-                           Foreground="#64748B"
-                           Margin="0,12,0,4" />
-                <TextBox x:Name="UiUrlTextBox"
-                         Height="32"
-                         Padding="10,5"
-                         FontSize="12"
                          BorderBrush="#CBD5E1"
                          BorderThickness="1"
                          VerticalContentAlignment="Center" />

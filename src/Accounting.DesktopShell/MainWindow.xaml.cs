@@ -127,8 +127,8 @@ public partial class MainWindow : Window, IDisposable
         catch (Exception ex)
         {
             ShowOfflineOverlay(
-                $"Lỗi khởi tạo WebView2 Runtime: {ex.Message}\n" +
-                "Vui lòng đảm bảo máy đã cài Microsoft Edge WebView2 Runtime Evergreen rồi bấm 'Thử kết nối lại'.");
+                $"Không thể khởi tạo trình hiển thị ứng dụng ({ex.Message}).\n" +
+                "Vui lòng đảm bảo máy đã cài Microsoft Edge WebView2 Runtime rồi nhấn 'Thử kết nối lại'.");
         }
     }
 
@@ -168,7 +168,7 @@ public partial class MainWindow : Window, IDisposable
         WebView.Visibility = Visibility.Visible;
 
         string targetUrl = _configService.CurrentConfig.EffectiveUiUrl;
-        Title = $"FinDesk — {(_configService.CurrentConfig.Mode == "Client" ? "Máy trạm LAN" : "Máy chủ")} ({_configService.CurrentConfig.ServerUrl})";
+        Title = $"FinDesk — Phần mềm Kế toán ({(_configService.CurrentConfig.Mode == "Client" ? "Máy trạm LAN" : "Máy chủ")})";
         WebView.CoreWebView2.Navigate(targetUrl);
     }
 
@@ -203,7 +203,7 @@ public partial class MainWindow : Window, IDisposable
     {
         Dispatcher.Invoke(() =>
         {
-            Title = $"FinDesk — {(_configService.CurrentConfig.Mode == "Client" ? "Máy trạm LAN" : "Máy chủ")} ({newServerUrl})";
+            Title = $"FinDesk — Phần mềm Kế toán ({(_configService.CurrentConfig.Mode == "Client" ? "Máy trạm LAN" : "Máy chủ")})";
             if (_isWebViewReady && string.IsNullOrWhiteSpace(_configService.CurrentConfig.UiUrl))
             {
                 NavigateToTarget();

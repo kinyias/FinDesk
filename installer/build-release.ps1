@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Đóng gói self-contained FinDesk Server & Client (API + React wwwroot + DesktopShell)
     và biên dịch bộ cài đặt ServerSetup.exe / ClientSetup.exe bằng Inno Setup 6 (nếu có ISCC.exe).

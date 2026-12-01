@@ -17,7 +17,7 @@ export function buildCompanyInfoFromSettings(settings?: SystemSettingDto[]): Pri
   }
 
   return {
-    name: map.get('company.name')?.trim() || 'Công ty TNHH FinDesk Demo',
+    name: map.get('company.name')?.trim() || 'Cửa hàng / Doanh nghiệp',
     address: map.get('company.address')?.trim() || '',
     phone: map.get('company.phone')?.trim() || '',
     bankBin: map.get('company.bankbin')?.trim() || '',
