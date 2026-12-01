@@ -105,6 +105,18 @@ public sealed class CashVoucher : AuditableEntity, IConcurrencyToken
     public DateTimeOffset? CancelledAt { get; set; }
     public string? CancelledBy { get; set; }
     public uint RowVersion { get; set; }
+
+    public ICollection<CashVoucherAllocation> Allocations { get; set; } = [];
+}
+
+public sealed class CashVoucherAllocation : BaseEntity
+{
+    public Guid CashVoucherId { get; set; }
+    public CashVoucher? CashVoucher { get; set; }
+    public Guid InvoiceId { get; set; }
+    public string InvoiceCode { get; set; } = string.Empty;
+    public string InvoiceType { get; set; } = string.Empty; // "SalesInvoice" | "PurchaseInvoice"
+    public decimal AllocatedAmount { get; set; }
 }
 
 public sealed class PurchaseReturn : AuditableEntity, IConcurrencyToken

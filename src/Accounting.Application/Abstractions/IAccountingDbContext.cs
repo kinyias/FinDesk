@@ -23,6 +23,7 @@ public interface IAccountingDbContext
     DbSet<SalesReturn> SalesReturns { get; }
     DbSet<SalesReturnItem> SalesReturnItems { get; }
     DbSet<CashVoucher> CashVouchers { get; }
+    DbSet<CashVoucherAllocation> CashVoucherAllocations { get; }
 
     DbSet<InventoryTransaction> InventoryTransactions { get; }
     DbSet<DebtTransaction> DebtTransactions { get; }

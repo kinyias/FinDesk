@@ -31,6 +31,7 @@ public sealed class SchemaAndMigrationTests(FinDeskWebApplicationFactory factory
             "SalesReturns",
             "SalesReturnItems",
             "CashVouchers",
+            "CashVoucherAllocations",
             "InventoryTransactions",
             "DebtTransactions",
             "Roles",

@@ -324,6 +324,41 @@ namespace Accounting.Infrastructure.Persistence.Migrations
                     b.ToTable("CashVouchers", (string)null);
                 });
 
+            modelBuilder.Entity("Accounting.Domain.Entities.Documents.CashVoucherAllocation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("AllocatedAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid>("CashVoucherId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("InvoiceCode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("InvoiceType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CashVoucherId");
+
+                    b.HasIndex("InvoiceId", "InvoiceType");
+
+                    b.ToTable("CashVoucherAllocations", (string)null);
+                });
+
             modelBuilder.Entity("Accounting.Domain.Entities.Documents.PurchaseInvoice", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1415,6 +1450,17 @@ namespace Accounting.Infrastructure.Persistence.Migrations
                     b.Navigation("Partner");
                 });
 
+            modelBuilder.Entity("Accounting.Domain.Entities.Documents.CashVoucherAllocation", b =>
+                {
+                    b.HasOne("Accounting.Domain.Entities.Documents.CashVoucher", "CashVoucher")
+                        .WithMany("Allocations")
+                        .HasForeignKey("CashVoucherId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CashVoucher");
+                });
+
             modelBuilder.Entity("Accounting.Domain.Entities.Documents.PurchaseInvoice", b =>
                 {
                     b.HasOne("Accounting.Domain.Entities.Partners.Partner", "Supplier")
@@ -1604,6 +1650,11 @@ namespace Accounting.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Accounting.Domain.Entities.Catalog.Unit", b =>
                 {
                     b.Navigation("Products");
+                });
+
+            modelBuilder.Entity("Accounting.Domain.Entities.Documents.CashVoucher", b =>
+                {
+                    b.Navigation("Allocations");
                 });
 
             modelBuilder.Entity("Accounting.Domain.Entities.Documents.PurchaseInvoice", b =>

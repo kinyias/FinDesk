@@ -160,6 +160,27 @@ public sealed class CashVoucherConfiguration : IEntityTypeConfiguration<CashVouc
     }
 }
 
+public sealed class CashVoucherAllocationConfiguration : IEntityTypeConfiguration<CashVoucherAllocation>
+{
+    public void Configure(EntityTypeBuilder<CashVoucherAllocation> builder)
+    {
+        builder.ToTable("CashVoucherAllocations");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.InvoiceCode).HasMaxLength(32).IsRequired();
+        builder.Property(x => x.InvoiceType).HasMaxLength(32).IsRequired();
+        builder.Property(x => x.AllocatedAmount).HasPrecision(18, 2);
+
+        builder.HasOne(x => x.CashVoucher)
+            .WithMany(v => v.Allocations)
+            .HasForeignKey(x => x.CashVoucherId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasIndex(x => x.CashVoucherId);
+        builder.HasIndex(x => new { x.InvoiceId, x.InvoiceType });
+    }
+}
+
 public sealed class PurchaseReturnConfiguration : IEntityTypeConfiguration<PurchaseReturn>
 {
     public void Configure(EntityTypeBuilder<PurchaseReturn> builder)
