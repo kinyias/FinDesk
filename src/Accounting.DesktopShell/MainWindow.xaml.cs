@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Shell;
 using Accounting.DesktopShell.Bridge;
@@ -32,7 +33,8 @@ public partial class MainWindow : Window, IDisposable
             _silentPrintEngine,
             OpenLanConfigDialog,
             OnBridgeServerUrlUpdated,
-            SelectBackupFolder);
+            SelectBackupFolder,
+            ShowBrowserPrintPreview);
 
         Loaded += OnWindowLoaded;
         StateChanged += OnWindowStateChanged;
@@ -245,6 +247,27 @@ public partial class MainWindow : Window, IDisposable
             }
 
             return dialog.ShowDialog(this) == true ? dialog.FolderName : null;
+        });
+    }
+
+    private bool ShowBrowserPrintPreview()
+    {
+        return Dispatcher.Invoke(() =>
+        {
+            if (!_isWebViewReady || WebView.CoreWebView2 is null)
+            {
+                return false;
+            }
+
+            try
+            {
+                WebView.CoreWebView2.ShowPrintUI(CoreWebView2PrintDialogKind.Browser);
+                return true;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or COMException)
+            {
+                return false;
+            }
         });
     }
 }

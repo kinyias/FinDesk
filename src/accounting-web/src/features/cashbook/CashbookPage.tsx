@@ -5,6 +5,7 @@ import {
   Card,
   DatePicker,
   Descriptions,
+  Dropdown,
   Form,
   Input,
   Modal,
@@ -17,6 +18,8 @@ import {
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
+  DownOutlined,
+  EyeOutlined,
   MinusOutlined,
   PlusOutlined,
   PrinterOutlined,
@@ -449,17 +452,30 @@ export function CashbookPage() {
               )}
 
               <Space size={8} wrap>
-                <Button
+                <Dropdown.Button
                   size="small"
-                  icon={<PrinterOutlined />}
+                  icon={<DownOutlined />}
                   onClick={() =>
                     void printCashVoucherDocument(record, settingsQuery.data, 'A5Landscape').then(
                       (res) => message.info(res.message),
                     )
                   }
+                  menu={{
+                    items: [
+                      {
+                        key: 'preview-pdf',
+                        icon: <EyeOutlined />,
+                        label: 'Xem trước / Lưu PDF',
+                      },
+                    ],
+                    onClick: () =>
+                      void printCashVoucherDocument(record, settingsQuery.data, 'A5Landscape', {
+                        forcePreview: true,
+                      }).then((res) => message.info(res.message)),
+                  }}
                 >
-                  In phiếu (A5)
-                </Button>
+                  <PrinterOutlined /> In phiếu (A5)
+                </Dropdown.Button>
 
                 {canCancel && record.status === 'Completed' && (
                   <Button

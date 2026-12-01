@@ -78,6 +78,8 @@ export function SettingsPage() {
   const invoicePrinterName = usePrintSettingsStore((s) => s.invoicePrinterName);
   const invoicePaperSize = usePrintSettingsStore((s) => s.invoicePaperSize);
   const autoPrintBothOnF9 = usePrintSettingsStore((s) => s.autoPrintBothOnF9);
+  const silentPrint = usePrintSettingsStore((s) => s.silentPrint);
+  const setSilentPrint = usePrintSettingsStore((s) => s.setSilentPrint);
   const saveLocalPrintSettings = usePrintSettingsStore((s) => s.saveLocalPrintSettings);
 
   const [draftDeliveryPrinter, setDraftDeliveryPrinter] = useState(deliveryPrinterName);
@@ -85,6 +87,7 @@ export function SettingsPage() {
   const [draftInvoicePrinter, setDraftInvoicePrinter] = useState(invoicePrinterName);
   const [draftInvoicePaper, setDraftInvoicePaper] = useState<PaperSize>(invoicePaperSize);
   const [draftAutoF9, setDraftAutoF9] = useState(autoPrintBothOnF9);
+  const [draftSilentPrint, setDraftSilentPrint] = useState(silentPrint);
   const [savingPrintPrefs, setSavingPrintPrefs] = useState(false);
   const [testingTemplate, setTestingTemplate] = useState<'delivery' | 'invoice' | null>(null);
 
@@ -112,6 +115,10 @@ export function SettingsPage() {
     invoicePaperSize,
     autoPrintBothOnF9,
   ]);
+
+  useEffect(() => {
+    setDraftSilentPrint(silentPrint);
+  }, [silentPrint]);
 
   const usersQuery = useQuery({
     queryKey: ['users'],
@@ -211,6 +218,7 @@ export function SettingsPage() {
         invoicePrinterName: draftInvoicePrinter,
         invoicePaperSize: draftInvoicePaper,
         autoPrintBothOnF9: draftAutoF9,
+        silentPrint: draftSilentPrint,
       });
       message.success('Đã lưu cấu hình máy in & khổ giấy cục bộ cho máy trạm này.');
     } catch (err) {
@@ -255,6 +263,7 @@ export function SettingsPage() {
         invoicePrinterName: draftInvoicePrinter,
         invoicePaperSize: draftInvoicePaper,
         autoPrintBothOnF9: draftAutoF9,
+        silentPrint: draftSilentPrint,
       });
 
       const sampleInvoice: SalesInvoiceDetailDto = {
@@ -492,6 +501,26 @@ export function SettingsPage() {
             />
           )}
 
+          <div className="flex items-center justify-between gap-3 p-3 rounded-md border border-slate-200 bg-white">
+            <div>
+              <div className="text-xs font-semibold text-slate-900">
+                In nhanh (bỏ qua hộp thoại xem trước)
+              </div>
+              <div className="text-[11px] text-slate-500">
+                {draftSilentPrint
+                  ? 'Gửi thẳng lệnh in tới máy in đã chọn trên máy trạm này (Silent Print).'
+                  : 'Mở hộp thoại Xem trước khi in chuẩn Chromium để chọn máy in hoặc lưu PDF.'}
+              </div>
+            </div>
+            <Switch
+              checked={draftSilentPrint}
+              onChange={(checked) => {
+                setDraftSilentPrint(checked);
+                void setSilentPrint(checked);
+              }}
+            />
+          </div>
+
           {/* Mẫu 1: Phiếu Giao Hàng */}
           <div className="p-3 rounded-md border border-slate-200 bg-slate-50/70 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
@@ -520,11 +549,17 @@ export function SettingsPage() {
                   size="small"
                   className="w-full"
                   showSearch
+                  disabled={!draftSilentPrint}
                   optionFilterProp="label"
                   value={draftDeliveryPrinter}
                   onChange={setDraftDeliveryPrinter}
                   options={printerOptions}
                 />
+                {!draftSilentPrint && (
+                  <div className="text-[11px] text-slate-500 mt-1">
+                    Máy in sẽ được chọn trực tiếp trên hộp thoại in của hệ thống/trình duyệt.
+                  </div>
+                )}
               </div>
               <div>
                 <div className="text-[11px] font-medium text-slate-600 mb-1">Khổ giấy</div>
@@ -567,11 +602,17 @@ export function SettingsPage() {
                   size="small"
                   className="w-full"
                   showSearch
+                  disabled={!draftSilentPrint}
                   optionFilterProp="label"
                   value={draftInvoicePrinter}
                   onChange={setDraftInvoicePrinter}
                   options={printerOptions}
                 />
+                {!draftSilentPrint && (
+                  <div className="text-[11px] text-slate-500 mt-1">
+                    Máy in sẽ được chọn trực tiếp trên hộp thoại in của hệ thống/trình duyệt.
+                  </div>
+                )}
               </div>
               <div>
                 <div className="text-[11px] font-medium text-slate-600 mb-1">Khổ giấy</div>

@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { desktopBridge } from '../bridge/desktopBridge';
 import type { CashVoucherDto, SystemSettingDto } from '../types/api';
 import { formatDateTime, formatVnd } from '../utils/formatters';
 import { readVietnameseMoney } from '../utils/vietnameseNumberToWords';
+import { dispatchHtmlPrint } from './printDispatcher';
 import { buildCompanyInfoFromSettings } from './printRenderer';
 import { wrapStandalonePrintHtml } from './printStyles';
 import type { PaperSize, PrintCompanyInfo } from './printTypes';
@@ -150,14 +150,22 @@ export function CashVoucherTemplate({
   );
 }
 
+export function renderCashVoucherMarkup(
+  voucher: CashVoucherDto,
+  company: PrintCompanyInfo,
+  paperSize: PaperSize = 'A5Landscape',
+): string {
+  return renderToStaticMarkup(
+    <CashVoucherTemplate voucher={voucher} company={company} paperSize={paperSize} />,
+  );
+}
+
 export function renderCashVoucherDocumentHtml(
   voucher: CashVoucherDto,
   company: PrintCompanyInfo,
   paperSize: PaperSize = 'A5Landscape',
 ): string {
-  const markup = renderToStaticMarkup(
-    <CashVoucherTemplate voucher={voucher} company={company} paperSize={paperSize} />,
-  );
+  const markup = renderCashVoucherMarkup(voucher, company, paperSize);
   return wrapStandalonePrintHtml(`Phieu ${voucher.code}`, markup, paperSize);
 }
 
@@ -165,49 +173,26 @@ export async function printCashVoucherDocument(
   voucher: CashVoucherDto,
   settings?: SystemSettingDto[],
   paperSize: PaperSize = 'A5Landscape',
+  options?: { forcePreview?: boolean },
 ): Promise<{ success: boolean; message: string }> {
   const company = buildCompanyInfoFromSettings(settings);
-  const html = renderCashVoucherDocumentHtml(voucher, company, paperSize);
+  const markupHtml = renderCashVoucherMarkup(voucher, company, paperSize);
+  const title = `Phieu ${voucher.code}`;
+  const standaloneHtml = wrapStandalonePrintHtml(title, markupHtml, paperSize);
 
-  if (desktopBridge.isDesktopShell()) {
-    const res = await desktopBridge.silentPrint('invoice', html, paperSize);
-    return { success: res.success, message: res.message };
-  }
+  const outcome = await dispatchHtmlPrint(
+    {
+      template: 'invoice',
+      title,
+      markupHtml,
+      standaloneHtml,
+      paperSize,
+    },
+    { forcePreview: options?.forcePreview },
+  );
 
-  return new Promise((resolve) => {
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    iframe.srcdoc = html;
-
-    let done = false;
-    const cleanup = () => {
-      if (done) return;
-      done = true;
-      window.setTimeout(() => iframe.remove(), 300);
-      resolve({ success: true, message: `Đã mở hộp thoại in phiếu ${voucher.code} (${paperSize}).` });
-    };
-
-    iframe.onload = () => {
-      try {
-        const win = iframe.contentWindow;
-        if (!win) {
-          cleanup();
-          return;
-        }
-        win.onafterprint = cleanup;
-        win.focus();
-        win.print();
-        window.setTimeout(cleanup, 1500);
-      } catch {
-        window.print();
-        cleanup();
-      }
-    };
-    document.body.appendChild(iframe);
-  });
+  return {
+    success: outcome.success,
+    message: outcome.message,
+  };
 }

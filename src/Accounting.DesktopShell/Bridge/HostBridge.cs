@@ -15,7 +15,8 @@ public sealed class HostBridge(
     SilentPrintEngine silentPrintEngine,
     Action openLanConfigAction,
     Action<string> serverUrlUpdatedAction,
-    Func<string?, string?> selectFolderAction)
+    Func<string?, string?> selectFolderAction,
+    Func<bool> showPrintPreviewAction)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -32,7 +33,8 @@ public sealed class HostBridge(
             cfg.DeliveryPrinterName,
             cfg.InvoicePrinterName,
             cfg.DeliveryPaperSize,
-            cfg.InvoicePaperSize);
+            cfg.InvoicePaperSize,
+            cfg.SilentPrint);
 
         return JsonSerializer.Serialize(dto, JsonOptions);
     }
@@ -50,13 +52,15 @@ public sealed class HostBridge(
         string deliveryPrinterName,
         string deliveryPaperSize,
         string invoicePrinterName,
-        string invoicePaperSize)
+        string invoicePaperSize,
+        bool silentPrint)
     {
         ShellConfig updated = configService.SavePrinterSettings(
             deliveryPrinterName,
             deliveryPaperSize,
             invoicePrinterName,
-            invoicePaperSize);
+            invoicePaperSize,
+            silentPrint);
 
         return JsonSerializer.Serialize(new
         {
@@ -64,8 +68,16 @@ public sealed class HostBridge(
             deliveryPrinterName = updated.DeliveryPrinterName,
             deliveryPaperSize = updated.DeliveryPaperSize,
             invoicePrinterName = updated.InvoicePrinterName,
-            invoicePaperSize = updated.InvoicePaperSize
+            invoicePaperSize = updated.InvoicePaperSize,
+            silentPrint = updated.SilentPrint
         }, JsonOptions);
+    }
+
+    [ComVisible(true)]
+    public string showPrintPreview()
+    {
+        bool ok = showPrintPreviewAction();
+        return JsonSerializer.Serialize(new { ok }, JsonOptions);
     }
 
     [ComVisible(true)]
@@ -120,6 +132,7 @@ public sealed class HostBridge(
                 "saveServerUrl" => InvokeSaveServerUrl(root),
                 "savePrinterConfig" => InvokeSavePrinterConfig(root),
                 "silentPrint" => await InvokeSilentPrintAsync(root),
+                "showPrintPreview" => InvokeShowPrintPreview(),
                 "testServerConnection" => await InvokeTestConnectionAsync(root),
                 _ => throw new InvalidOperationException($"Lệnh bridge '{method}' không được hỗ trợ.")
             };
@@ -165,12 +178,14 @@ public sealed class HostBridge(
         string deliveryPaper = ReadString(payload, "deliveryPaperSize");
         string invoicePrinter = ReadString(payload, "invoicePrinterName");
         string invoicePaper = ReadString(payload, "invoicePaperSize");
+        bool? silentPrint = ReadNullableBool(payload, "silentPrint");
 
         ShellConfig updated = configService.SavePrinterSettings(
             deliveryPrinter,
             deliveryPaper,
             invoicePrinter,
-            invoicePaper);
+            invoicePaper,
+            silentPrint);
 
         return new
         {
@@ -178,8 +193,15 @@ public sealed class HostBridge(
             deliveryPrinterName = updated.DeliveryPrinterName,
             deliveryPaperSize = updated.DeliveryPaperSize,
             invoicePrinterName = updated.InvoicePrinterName,
-            invoicePaperSize = updated.InvoicePaperSize
+            invoicePaperSize = updated.InvoicePaperSize,
+            silentPrint = updated.SilentPrint
         };
+    }
+
+    private object InvokeShowPrintPreview()
+    {
+        bool ok = showPrintPreviewAction();
+        return new { ok };
     }
 
     private async Task<SilentPrintResult> InvokeSilentPrintAsync(JsonElement root)
@@ -212,5 +234,20 @@ public sealed class HostBridge(
         return obj.TryGetProperty(propertyName, out JsonElement prop) && prop.ValueKind == JsonValueKind.String
             ? prop.GetString() ?? string.Empty
             : string.Empty;
+    }
+
+    private static bool? ReadNullableBool(JsonElement obj, string propertyName)
+    {
+        if (obj.ValueKind != JsonValueKind.Object || !obj.TryGetProperty(propertyName, out JsonElement prop))
+        {
+            return null;
+        }
+
+        return prop.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            _ => null
+        };
     }
 }

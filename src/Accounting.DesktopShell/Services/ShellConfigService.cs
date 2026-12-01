@@ -83,6 +83,7 @@ public sealed class ShellConfigService
             InvoicePrinterName = CurrentConfig.InvoicePrinterName,
             DeliveryPaperSize = CurrentConfig.DeliveryPaperSize,
             InvoicePaperSize = CurrentConfig.InvoicePaperSize,
+            SilentPrint = CurrentConfig.SilentPrint,
             IsConfigured = true
         };
 
@@ -94,7 +95,8 @@ public sealed class ShellConfigService
         string? deliveryPrinterName,
         string? deliveryPaperSize,
         string? invoicePrinterName,
-        string? invoicePaperSize)
+        string? invoicePaperSize,
+        bool? silentPrint = null)
     {
         ShellConfig clone = new()
         {
@@ -105,6 +107,7 @@ public sealed class ShellConfigService
             InvoicePrinterName = invoicePrinterName?.Trim() ?? string.Empty,
             DeliveryPaperSize = NormalizePaperSize(deliveryPaperSize, fallback: "A5"),
             InvoicePaperSize = NormalizePaperSize(invoicePaperSize, fallback: "A4"),
+            SilentPrint = silentPrint ?? CurrentConfig.SilentPrint,
             IsConfigured = CurrentConfig.IsConfigured
         };
 

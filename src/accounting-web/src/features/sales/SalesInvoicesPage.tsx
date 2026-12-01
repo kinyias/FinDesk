@@ -6,6 +6,7 @@ import {
   Button,
   DatePicker,
   Descriptions,
+  Dropdown,
   Input,
   Modal,
   Popconfirm,
@@ -22,6 +23,7 @@ import type { ColumnsType } from 'antd/es/table';
 import {
   CheckCircleOutlined,
   DeleteOutlined,
+  DownOutlined,
   EditOutlined,
   EyeOutlined,
   FileTextOutlined,
@@ -89,7 +91,11 @@ function ExpandedSalesRow({
   onDeleteDraft: (id: string) => void;
   onReturnSales: (id: string) => void;
   onRequestCancel: (detail: SalesInvoiceDetailDto) => void;
-  onPrintDirect: (detail: SalesInvoiceDetailDto, mode: 'delivery' | 'invoice' | 'both') => void;
+  onPrintDirect: (
+    detail: SalesInvoiceDetailDto,
+    mode: 'delivery' | 'invoice' | 'both',
+    options?: { forcePreview?: boolean },
+  ) => void;
   onOpenPrintPreview: (detail: SalesInvoiceDetailDto, mode: 'delivery' | 'invoice') => void;
   completing: boolean;
   deleting: boolean;
@@ -345,14 +351,42 @@ function ExpandedSalesRow({
               >
                 In Phiếu tiền (Alt+2)
               </Button>
-              <Button
+              <Dropdown.Button
                 size="small"
                 type="primary"
-                icon={<PrinterOutlined />}
+                icon={<DownOutlined />}
                 onClick={() => onPrintDirect(detail, 'both')}
+                menu={{
+                  items: [
+                    {
+                      key: 'preview-both',
+                      icon: <EyeOutlined />,
+                      label: 'Xem trước / Lưu PDF',
+                    },
+                    {
+                      key: 'preview-delivery',
+                      icon: <FileTextOutlined />,
+                      label: 'Xem trước / Lưu PDF — Phiếu giao hàng',
+                    },
+                    {
+                      key: 'preview-invoice',
+                      icon: <PrinterOutlined />,
+                      label: 'Xem trước / Lưu PDF — Phiếu tính tiền',
+                    },
+                  ],
+                  onClick: ({ key }) => {
+                    if (key === 'preview-delivery') {
+                      onPrintDirect(detail, 'delivery', { forcePreview: true });
+                    } else if (key === 'preview-invoice') {
+                      onPrintDirect(detail, 'invoice', { forcePreview: true });
+                    } else {
+                      onPrintDirect(detail, 'both', { forcePreview: true });
+                    }
+                  },
+                }}
               >
-                In 2 mẫu
-              </Button>
+                <PrinterOutlined /> In 2 mẫu
+              </Dropdown.Button>
               <Button
                 size="small"
                 icon={<EyeOutlined />}
@@ -498,18 +532,26 @@ export function SalesInvoicesPage() {
   const handlePrintDirect = (
     detail: SalesInvoiceDetailDto,
     mode: 'delivery' | 'invoice' | 'both',
+    options?: { forcePreview?: boolean },
   ) => {
     if (mode === 'both') {
-      void dispatchDualPrint(detail, 'both', { settings: settingsQuery.data }).then((outcomes) => {
+      void dispatchDualPrint(detail, 'both', {
+        settings: settingsQuery.data,
+        forcePreview: options?.forcePreview,
+      }).then((outcomes) => {
         const failed = outcomes.filter((o) => !o.success);
         if (failed.length > 0) {
           void message.warning(failed.map((f) => f.message).join(' | '));
         } else {
-          void message.success(outcomes.map((o) => o.message).join(' | '));
+          const uniqueMsgs = Array.from(new Set(outcomes.map((o) => o.message)));
+          void message.success(uniqueMsgs.join(' | '));
         }
       });
     } else {
-      void dispatchSinglePrint(detail, mode, { settings: settingsQuery.data }).then((outcome) => {
+      void dispatchSinglePrint(detail, mode, {
+        settings: settingsQuery.data,
+        forcePreview: options?.forcePreview,
+      }).then((outcome) => {
         if (outcome.success) {
           void message.success(outcome.message);
         } else {

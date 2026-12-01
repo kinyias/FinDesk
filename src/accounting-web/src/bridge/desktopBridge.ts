@@ -8,6 +8,7 @@ export interface DesktopAppConfig {
   invoicePrinterName: string;
   deliveryPaperSize: 'A4' | 'A5' | 'A5Landscape' | 'K80' | string;
   invoicePaperSize: 'A4' | 'A5' | 'A5Landscape' | 'K80' | string;
+  silentPrint: boolean;
 }
 
 export interface SavePrinterConfigPayload {
@@ -15,6 +16,7 @@ export interface SavePrinterConfigPayload {
   deliveryPaperSize: string;
   invoicePrinterName: string;
   invoicePaperSize: string;
+  silentPrint: boolean;
 }
 
 export interface SilentPrintBridgeResult {
@@ -45,8 +47,10 @@ interface HostBridgeComObject {
     deliveryPaperSize: string,
     invoicePrinterName: string,
     invoicePaperSize: string,
+    silentPrint: boolean,
   ): Promise<string> | string;
   silentPrint(templateType: string, htmlContent: string, paperSize: string): Promise<string> | string;
+  showPrintPreview(): Promise<string> | string;
   getInstalledPrinters(): Promise<string> | string;
   getMachineName(): Promise<string> | string;
   openLanConfig(): Promise<void> | void;
@@ -157,11 +161,19 @@ export const desktopBridge = {
     const host = getWebView()?.hostObjects?.findeskBridge;
     if (host) {
       const json = await host.getAppConfig();
-      return JSON.parse(json) as DesktopAppConfig;
+      const parsed = JSON.parse(json) as Partial<DesktopAppConfig>;
+      return {
+        ...(parsed as DesktopAppConfig),
+        silentPrint: typeof parsed.silentPrint === 'boolean' ? parsed.silentPrint : true,
+      };
     }
 
     if (getWebView()?.postMessage) {
-      return invokeWebMessage<DesktopAppConfig>('getAppConfig');
+      const parsed = await invokeWebMessage<Partial<DesktopAppConfig>>('getAppConfig');
+      return {
+        ...(parsed as DesktopAppConfig),
+        silentPrint: typeof parsed.silentPrint === 'boolean' ? parsed.silentPrint : true,
+      };
     }
 
     const serverUrl = getBrowserFallbackServerUrl();
@@ -175,6 +187,7 @@ export const desktopBridge = {
       invoicePrinterName: '',
       deliveryPaperSize: 'A5',
       invoicePaperSize: 'A4',
+      silentPrint: true,
     };
   },
 
@@ -211,11 +224,27 @@ export const desktopBridge = {
         payload.deliveryPaperSize,
         payload.invoicePrinterName,
         payload.invoicePaperSize,
+        payload.silentPrint,
       );
       return JSON.parse(json) as SavePrinterConfigPayload & { ok: boolean };
     }
 
     return { ok: true, ...payload };
+  },
+
+  async showPrintPreview(): Promise<{ ok: boolean }> {
+    const webview = getWebView();
+    if (webview?.postMessage) {
+      return invokeWebMessage<{ ok: boolean }>('showPrintPreview');
+    }
+
+    const host = webview?.hostObjects?.findeskBridge;
+    if (host?.showPrintPreview) {
+      const json = await host.showPrintPreview();
+      return JSON.parse(json) as { ok: boolean };
+    }
+
+    return { ok: false };
   },
 
   async silentPrint(

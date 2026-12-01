@@ -11,6 +11,7 @@ public sealed class ShellConfig
     public string InvoicePrinterName { get; set; } = string.Empty;
     public string DeliveryPaperSize { get; set; } = "A5";
     public string InvoicePaperSize { get; set; } = "A4";
+    public bool SilentPrint { get; set; } = true;
     public bool IsConfigured { get; set; }
 
     [JsonIgnore]
@@ -27,7 +28,8 @@ public sealed record AppBridgeConfigDto(
     string DeliveryPrinterName,
     string InvoicePrinterName,
     string DeliveryPaperSize,
-    string InvoicePaperSize);
+    string InvoicePaperSize,
+    bool SilentPrint);
 
 public sealed record InstalledPrintersDto(
     string? DefaultPrinter,

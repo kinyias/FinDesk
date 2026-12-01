@@ -34,6 +34,7 @@ export interface PrintSettingsState {
   invoicePrinterName: string;
   invoicePaperSize: PaperSize;
   autoPrintBothOnF9: boolean;
+  silentPrint: boolean;
 
   hydrateFromDesktopConfig: (cfg: {
     isDesktopShell: boolean;
@@ -41,7 +42,10 @@ export interface PrintSettingsState {
     deliveryPaperSize?: string;
     invoicePrinterName?: string;
     invoicePaperSize?: string;
+    silentPrint?: boolean;
   }) => void;
+
+  setSilentPrint: (silentPrint: boolean) => Promise<void>;
 
   saveLocalPrintSettings: (patch: {
     deliveryPrinterName: string;
@@ -49,17 +53,19 @@ export interface PrintSettingsState {
     invoicePrinterName: string;
     invoicePaperSize: PaperSize;
     autoPrintBothOnF9: boolean;
+    silentPrint?: boolean;
   }) => Promise<void>;
 }
 
 export const usePrintSettingsStore = create<PrintSettingsState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       deliveryPrinterName: '',
       deliveryPaperSize: 'A5',
       invoicePrinterName: '',
       invoicePaperSize: 'A4',
       autoPrintBothOnF9: true,
+      silentPrint: true,
 
       hydrateFromDesktopConfig: (cfg) => {
         if (!cfg.isDesktopShell) {
@@ -74,12 +80,29 @@ export const usePrintSettingsStore = create<PrintSettingsState>()(
           invoicePaperSize: cfg.invoicePaperSize
             ? normalizePaperSize(cfg.invoicePaperSize, 'A4')
             : state.invoicePaperSize,
+          silentPrint:
+            typeof cfg.silentPrint === 'boolean' ? cfg.silentPrint : state.silentPrint,
         }));
+      },
+
+      setSilentPrint: async (silentPrint) => {
+        const current = get();
+        set({ silentPrint });
+
+        await desktopBridge.savePrinterConfig({
+          deliveryPrinterName: current.deliveryPrinterName,
+          deliveryPaperSize: current.deliveryPaperSize,
+          invoicePrinterName: current.invoicePrinterName,
+          invoicePaperSize: current.invoicePaperSize,
+          silentPrint,
+        });
       },
 
       saveLocalPrintSettings: async (patch) => {
         const deliveryPaperSize = normalizePaperSize(patch.deliveryPaperSize, 'A5');
         const invoicePaperSize = normalizePaperSize(patch.invoicePaperSize, 'A4');
+        const silentPrint =
+          typeof patch.silentPrint === 'boolean' ? patch.silentPrint : get().silentPrint;
 
         set({
           deliveryPrinterName: patch.deliveryPrinterName,
@@ -87,6 +110,7 @@ export const usePrintSettingsStore = create<PrintSettingsState>()(
           invoicePrinterName: patch.invoicePrinterName,
           invoicePaperSize,
           autoPrintBothOnF9: patch.autoPrintBothOnF9,
+          silentPrint,
         });
 
         await desktopBridge.savePrinterConfig({
@@ -94,6 +118,7 @@ export const usePrintSettingsStore = create<PrintSettingsState>()(
           deliveryPaperSize,
           invoicePrinterName: patch.invoicePrinterName,
           invoicePaperSize,
+          silentPrint,
         });
       },
     }),

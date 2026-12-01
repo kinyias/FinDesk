@@ -70,3 +70,33 @@ input:focus-visible {
   outline: 2px solid var(--findesk-primary);
   outline-offset: 2px;
 }
+
+@media screen {
+  #findesk-print-root {
+    display: none !important;
+  }
+}
+
+@media print {
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: auto !important;
+    min-height: 0 !important;
+    height: auto !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    overflow: visible !important;
+  }
+
+  body.findesk-printing > *:not(#findesk-print-root) {
+    display: none !important;
+  }
+
+  body.findesk-printing #findesk-print-root {
+    display: block !important;
+    width: 100%;
+    background: #ffffff !important;
+  }
+}

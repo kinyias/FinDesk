@@ -23,6 +23,7 @@ public partial class LanConfigWindow : Window
             InvoicePrinterName = currentConfig.InvoicePrinterName,
             DeliveryPaperSize = currentConfig.DeliveryPaperSize,
             InvoicePaperSize = currentConfig.InvoicePaperSize,
+            SilentPrint = currentConfig.SilentPrint,
             IsConfigured = currentConfig.IsConfigured
         };
 

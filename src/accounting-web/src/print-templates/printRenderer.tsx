@@ -32,14 +32,31 @@ export function buildCompanyInfoFromSettings(settings?: SystemSettingDto[]): Pri
   };
 }
 
-export function renderDeliveryNoteDocumentHtml(
+export function renderDeliveryNoteMarkup(
   invoice: SalesInvoiceDetailDto,
   company: PrintCompanyInfo,
   paperSize: PaperSize,
 ): string {
   const cleanData = toDeliveryNotePrintData(invoice, company);
-  const markup = renderToStaticMarkup(<DeliveryNoteTemplate data={cleanData} paperSize={paperSize} />);
-  return wrapStandalonePrintHtml(`Phieu Giao Hang - ${cleanData.code}`, markup, paperSize);
+  return renderToStaticMarkup(<DeliveryNoteTemplate data={cleanData} paperSize={paperSize} />);
+}
+
+export function renderSalesInvoiceMarkup(
+  invoice: SalesInvoiceDetailDto,
+  company: PrintCompanyInfo,
+  paperSize: PaperSize,
+): string {
+  const invoiceData = toSalesInvoicePrintData(invoice, company);
+  return renderToStaticMarkup(<SalesInvoiceTemplate data={invoiceData} paperSize={paperSize} />);
+}
+
+export function renderDeliveryNoteDocumentHtml(
+  invoice: SalesInvoiceDetailDto,
+  company: PrintCompanyInfo,
+  paperSize: PaperSize,
+): string {
+  const markup = renderDeliveryNoteMarkup(invoice, company, paperSize);
+  return wrapStandalonePrintHtml(`Phieu Giao Hang - ${invoice.code}`, markup, paperSize);
 }
 
 export function renderSalesInvoiceDocumentHtml(
@@ -47,7 +64,6 @@ export function renderSalesInvoiceDocumentHtml(
   company: PrintCompanyInfo,
   paperSize: PaperSize,
 ): string {
-  const invoiceData = toSalesInvoicePrintData(invoice, company);
-  const markup = renderToStaticMarkup(<SalesInvoiceTemplate data={invoiceData} paperSize={paperSize} />);
-  return wrapStandalonePrintHtml(`Phieu Tinh Tien - ${invoiceData.code}`, markup, paperSize);
+  const markup = renderSalesInvoiceMarkup(invoice, company, paperSize);
+  return wrapStandalonePrintHtml(`Phieu Tinh Tien - ${invoice.code}`, markup, paperSize);
 }
