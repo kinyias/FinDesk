@@ -8,8 +8,10 @@ import 'dayjs/locale/vi';
 import { queryClient } from './api/queryClient';
 import { RequireAuth, RoleGuard } from './components/RoleGuard';
 import { LoginPage } from './features/auth/LoginPage';
+import { CashbookPage } from './features/cashbook/CashbookPage';
 import { ModulePlaceholderPage } from './features/common/ModulePlaceholderPage';
 import { OverviewPage } from './features/overview/OverviewPage';
+import { PartnersPage } from './features/partners/PartnersPage';
 import { ProductsPage } from './features/products/ProductsPage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { FinDeskLayout } from './layouts/FinDeskLayout';
@@ -83,36 +85,9 @@ function AppRoutes() {
               />
             }
           />
-          <Route
-            path="/partners/customers"
-            element={
-              <ModulePlaceholderPage
-                title="Danh mục Khách hàng"
-                sprintLabel="Phase 2 · Sprint 3"
-                description="Quản lý hồ sơ khách hàng, công nợ đầu kỳ và lịch sử giao dịch."
-              />
-            }
-          />
-          <Route
-            path="/partners/suppliers"
-            element={
-              <ModulePlaceholderPage
-                title="Danh mục Nhà cung cấp"
-                sprintLabel="Phase 2 · Sprint 3"
-                description="Quản lý nhà cung cấp, công nợ phải trả và chứng từ nhập hàng."
-              />
-            }
-          />
-          <Route
-            path="/cashbook"
-            element={
-              <ModulePlaceholderPage
-                title="Sổ quỹ Tiền mặt & Ngân hàng"
-                sprintLabel="Phase 2 & 5"
-                description="Lập phiếu thu/chi công nợ, chi phí vận hành và theo dõi tồn quỹ."
-              />
-            }
-          />
+          <Route path="/partners/customers" element={<PartnersPage defaultMode="Customer" />} />
+          <Route path="/partners/suppliers" element={<PartnersPage defaultMode="Supplier" />} />
+          <Route path="/cashbook" element={<CashbookPage />} />
           <Route
             path="/reports/debt"
             element={

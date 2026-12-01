@@ -30,7 +30,7 @@ export function OverviewPage() {
 
   const productsQuery = useQuery({
     queryKey: ['products'],
-    queryFn: apiEndpoints.getProducts,
+    queryFn: () => apiEndpoints.getProducts(),
   });
 
   const lanQuery = useQuery({

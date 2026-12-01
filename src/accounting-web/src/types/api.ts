@@ -74,6 +74,36 @@ export interface SystemSettingDto {
   updatedBy: string;
 }
 
+export interface CategoryDto {
+  id: string;
+  name: string;
+  parentId: string | null;
+  parentName: string | null;
+  description: string | null;
+  sortOrder: number;
+  isActive: boolean;
+  productCount: number;
+}
+
+export interface CategoryTreeNodeDto {
+  id: string;
+  name: string;
+  parentId: string | null;
+  description: string | null;
+  sortOrder: number;
+  isActive: boolean;
+  productCount: number;
+  children: CategoryTreeNodeDto[];
+}
+
+export interface UnitDto {
+  id: string;
+  name: string;
+  description: string | null;
+  isActive: boolean;
+  productCount: number;
+}
+
 export interface ProductSummaryDto {
   id: string;
   sku: string;
@@ -89,6 +119,177 @@ export interface ProductSummaryDto {
   minStock: number;
   specification: string | null;
   isActive: boolean;
+}
+
+export interface ProductQuickSearchDto {
+  id: string;
+  sku: string;
+  barcode: string | null;
+  name: string;
+  unitName: string;
+  defaultSalePrice: number;
+  currentAvgCost?: number;
+  currentStock: number;
+  specification: string | null;
+}
+
+export interface CreateProductRequest {
+  sku?: string | null;
+  barcode?: string | null;
+  name: string;
+  categoryId?: string | null;
+  unitId: string;
+  defaultSalePrice: number;
+  minStock: number;
+  specification?: string | null;
+  notes?: string | null;
+  openingStock?: number;
+  openingCost?: number;
+}
+
+export interface UpdateProductRequest {
+  sku: string;
+  barcode?: string | null;
+  name: string;
+  categoryId?: string | null;
+  unitId: string;
+  defaultSalePrice: number;
+  minStock: number;
+  specification?: string | null;
+  notes?: string | null;
+  isActive: boolean;
+}
+
+export interface ProductImportRowPreviewDto {
+  rowNumber: number;
+  sku: string | null;
+  barcode: string | null;
+  name: string;
+  categoryName: string | null;
+  unitName: string;
+  defaultSalePrice: number;
+  openingCost: number;
+  openingStock: number;
+  minStock: number;
+  specification: string | null;
+  notes: string | null;
+  isValid: boolean;
+  errorMessage: string | null;
+}
+
+export interface ProductImportPreviewResponse {
+  totalRows: number;
+  validCount: number;
+  errorCount: number;
+  rows: ProductImportRowPreviewDto[];
+}
+
+export interface ProductImportConfirmResponse {
+  importedCount: number;
+  createdCategoriesCount: number;
+  createdUnitsCount: number;
+  elapsedMilliseconds: number;
+}
+
+export type PartnerType = 'Customer' | 'Supplier' | 'Both';
+export type DebtType = 'Receivable' | 'Payable';
+
+export interface PartnerDto {
+  id: string;
+  code: string;
+  name: string;
+  partnerType: PartnerType;
+  partnerTypeLabel: string;
+  phone: string | null;
+  address: string | null;
+  taxCode: string | null;
+  email: string | null;
+  notes: string | null;
+  currentReceivable: number;
+  currentPayable: number;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface CreatePartnerRequest {
+  code?: string | null;
+  name: string;
+  partnerType: PartnerType;
+  phone?: string | null;
+  address?: string | null;
+  taxCode?: string | null;
+  email?: string | null;
+  notes?: string | null;
+  openingReceivable?: number;
+  openingPayable?: number;
+}
+
+export interface UpdatePartnerRequest {
+  code: string;
+  name: string;
+  partnerType: PartnerType;
+  phone?: string | null;
+  address?: string | null;
+  taxCode?: string | null;
+  email?: string | null;
+  notes?: string | null;
+  isActive: boolean;
+}
+
+export type VoucherType = 'Receipt' | 'Payment';
+export type VoucherCategory =
+  | 'CustomerDebtCollection'
+  | 'SupplierDebtPayment'
+  | 'OperatingExpense'
+  | 'OtherIncome'
+  | 'OtherExpense'
+  | 'SalesRefund'
+  | 'PurchaseRefund';
+export type PaymentMethod = 'Cash' | 'BankTransfer';
+export type InvoiceStatus = 'Draft' | 'Completed' | 'Cancelled';
+
+export interface CashVoucherDto {
+  id: string;
+  code: string;
+  voucherType: VoucherType;
+  voucherTypeLabel: string;
+  category: VoucherCategory;
+  categoryLabel: string;
+  partnerId: string | null;
+  partnerCode: string | null;
+  partnerName: string | null;
+  referenceInvoiceId: string | null;
+  referenceInvoiceCode: string | null;
+  amount: number;
+  paymentMethod: PaymentMethod;
+  paymentMethodLabel: string;
+  voucherDate: string;
+  description: string | null;
+  status: InvoiceStatus;
+  cancelReason: string | null;
+  cancelledAt: string | null;
+  cancelledBy: string | null;
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface CashVoucherListResponse {
+  totalReceipt: number;
+  totalPayment: number;
+  netCashFlow: number;
+  receiptCount: number;
+  paymentCount: number;
+  items: CashVoucherDto[];
+}
+
+export interface CreateCashVoucherRequest {
+  voucherType: VoucherType;
+  category: VoucherCategory;
+  partnerId?: string | null;
+  amount: number;
+  paymentMethod: PaymentMethod;
+  voucherDate: string;
+  description?: string | null;
 }
 
 export interface ConnectedClientDto {

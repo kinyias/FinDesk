@@ -1,17 +1,48 @@
 import { httpClient } from './httpClient';
 import type {
   AuthResponse,
+  CashVoucherDto,
+  CashVoucherListResponse,
+  CategoryDto,
+  CategoryTreeNodeDto,
+  CreateCashVoucherRequest,
+  CreatePartnerRequest,
+  CreateProductRequest,
   CreateUserRequest,
   CurrentUserDto,
+  DebtType,
   HealthResponse,
+  InvoiceStatus,
   LanClientsResponse,
   LoginRequest,
+  PartnerDto,
+  PartnerType,
+  PaymentMethod,
+  ProductImportConfirmResponse,
+  ProductImportPreviewResponse,
+  ProductQuickSearchDto,
   ProductSummaryDto,
   RoleDto,
   SystemSettingDto,
+  UnitDto,
+  UpdatePartnerRequest,
+  UpdateProductRequest,
   UpdateUserRequest,
   UserDto,
+  VoucherCategory,
+  VoucherType,
 } from '../types/api';
+
+function saveBlobAsFile(blob: Blob, filename: string) {
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
+}
 
 export const apiEndpoints = {
   health: async () => (await httpClient.get<HealthResponse>('/api/health')).data,
@@ -25,8 +56,122 @@ export const apiEndpoints = {
 
   getMe: async () => (await httpClient.get<CurrentUserDto>('/api/auth/me')).data,
 
-  getProducts: async () => (await httpClient.get<ProductSummaryDto[]>('/api/products')).data,
+  // Categories & Units
+  getCategories: async (includeInactive = false) =>
+    (await httpClient.get<CategoryDto[]>('/api/categories', { params: { includeInactive } })).data,
 
+  getCategoryTree: async (includeInactive = false) =>
+    (await httpClient.get<CategoryTreeNodeDto[]>('/api/categories/tree', { params: { includeInactive } })).data,
+
+  createCategory: async (payload: { name: string; parentId?: string | null; description?: string | null; sortOrder?: number }) =>
+    (await httpClient.post<CategoryDto>('/api/categories', payload)).data,
+
+  updateCategory: async (id: string, payload: { name: string; parentId?: string | null; description?: string | null; sortOrder: number; isActive: boolean }) =>
+    (await httpClient.put<CategoryDto>(`/api/categories/${id}`, payload)).data,
+
+  deleteCategory: async (id: string) => {
+    await httpClient.delete(`/api/categories/${id}`);
+  },
+
+  getUnits: async (includeInactive = false) =>
+    (await httpClient.get<UnitDto[]>('/api/units', { params: { includeInactive } })).data,
+
+  createUnit: async (payload: { name: string; description?: string | null }) =>
+    (await httpClient.post<UnitDto>('/api/units', payload)).data,
+
+  updateUnit: async (id: string, payload: { name: string; description?: string | null; isActive: boolean }) =>
+    (await httpClient.put<UnitDto>(`/api/units/${id}`, payload)).data,
+
+  deleteUnit: async (id: string) => {
+    await httpClient.delete(`/api/units/${id}`);
+  },
+
+  // Products
+  getProducts: async (params?: { search?: string; categoryId?: string | null; stockStatus?: string; isActive?: boolean | null }) =>
+    (await httpClient.get<ProductSummaryDto[]>('/api/products', { params })).data,
+
+  quickSearchProducts: async (q: string, limit = 20) =>
+    (await httpClient.get<ProductQuickSearchDto[]>('/api/products/quick-search', { params: { q, limit } })).data,
+
+  createProduct: async (payload: CreateProductRequest) =>
+    (await httpClient.post<ProductSummaryDto>('/api/products', payload)).data,
+
+  updateProduct: async (id: string, payload: UpdateProductRequest) =>
+    (await httpClient.put<ProductSummaryDto>(`/api/products/${id}`, payload)).data,
+
+  deleteProduct: async (id: string) =>
+    (await httpClient.delete<{ softDeleted: boolean; message: string }>(`/api/products/${id}`)).data,
+
+  setProductOpeningStock: async (id: string, payload: { quantity: number; unitCost: number; notes?: string | null }) =>
+    (await httpClient.post<ProductSummaryDto>(`/api/products/${id}/opening-balance`, payload)).data,
+
+  downloadProductImportTemplate: async () => {
+    const res = await httpClient.get<Blob>('/api/products/import-template', { responseType: 'blob' });
+    saveBlobAsFile(res.data, 'FinDesk_Mau_Import_HangHoa.xlsx');
+  },
+
+  previewProductImport: async (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await httpClient.post<ProductImportPreviewResponse>('/api/products/import/preview', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return res.data;
+  },
+
+  confirmProductImport: async (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await httpClient.post<ProductImportConfirmResponse>('/api/products/import/confirm', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return res.data;
+  },
+
+  exportProductsExcel: async (params?: { search?: string; categoryId?: string | null; stockStatus?: string; isActive?: boolean | null }) => {
+    const res = await httpClient.get<Blob>('/api/products/export', { params, responseType: 'blob' });
+    saveBlobAsFile(res.data, `FinDesk_HangHoa_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  },
+
+  // Partners
+  getPartners: async (params?: { partnerType?: PartnerType | null; search?: string; hasDebt?: boolean; isActive?: boolean | null }) =>
+    (await httpClient.get<PartnerDto[]>('/api/partners', { params })).data,
+
+  createPartner: async (payload: CreatePartnerRequest) =>
+    (await httpClient.post<PartnerDto>('/api/partners', payload)).data,
+
+  updatePartner: async (id: string, payload: UpdatePartnerRequest) =>
+    (await httpClient.put<PartnerDto>(`/api/partners/${id}`, payload)).data,
+
+  deletePartner: async (id: string) =>
+    (await httpClient.delete<{ softDeleted: boolean; message: string }>(`/api/partners/${id}`)).data,
+
+  setPartnerOpeningDebt: async (id: string, payload: { debtType: DebtType; amount: number; notes?: string | null }) =>
+    (await httpClient.post<PartnerDto>(`/api/partners/${id}/opening-balance`, payload)).data,
+
+  exportPartnersExcel: async (params?: { partnerType?: PartnerType | null; search?: string; hasDebt?: boolean; isActive?: boolean | null }) => {
+    const res = await httpClient.get<Blob>('/api/partners/export', { params, responseType: 'blob' });
+    saveBlobAsFile(res.data, `FinDesk_DoiTac_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  },
+
+  // Cashbook
+  getCashVouchers: async (params?: {
+    fromDate?: string;
+    toDate?: string;
+    voucherType?: VoucherType;
+    category?: VoucherCategory;
+    paymentMethod?: PaymentMethod;
+    status?: InvoiceStatus;
+    search?: string;
+  }) => (await httpClient.get<CashVoucherListResponse>('/api/cash-vouchers', { params })).data,
+
+  createCashVoucher: async (payload: CreateCashVoucherRequest) =>
+    (await httpClient.post<CashVoucherDto>('/api/cash-vouchers', payload)).data,
+
+  cancelCashVoucher: async (id: string, cancelReason: string) =>
+    (await httpClient.post<CashVoucherDto>(`/api/cash-vouchers/${id}/cancel`, { cancelReason })).data,
+
+  // Users & Settings
   getUsers: async () => (await httpClient.get<UserDto[]>('/api/users')).data,
 
   getRoles: async () => (await httpClient.get<RoleDto[]>('/api/roles')).data,
