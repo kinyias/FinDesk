@@ -10,7 +10,17 @@
         WindowStartupLocation="CenterScreen"
         Background="#F4F6F8">
     <Grid>
-        <wv2:WebView2 x:Name="WebView" />
+        <wv2:WebView2 x:Name="PrintWebView"
+                      Width="794"
+                      Height="1122"
+                      Visibility="Hidden"
+                      IsHitTestVisible="False"
+                      Focusable="False"
+                      Panel.ZIndex="-10"
+                      HorizontalAlignment="Left"
+                      VerticalAlignment="Top" />
+
+        <wv2:WebView2 x:Name="WebView" Panel.ZIndex="1" />
 
         <Border x:Name="OfflineOverlay"
                 Visibility="Collapsed"

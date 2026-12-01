@@ -7,22 +7,49 @@ using Microsoft.Web.WebView2.Core;
 
 namespace Accounting.DesktopShell;
 
-public partial class MainWindow : Window
+public partial class MainWindow : Window, IDisposable
 {
     private readonly ShellConfigService _configService;
+    private readonly SilentPrintEngine _silentPrintEngine;
     private readonly HostBridge _hostBridge;
+    private CoreWebView2Environment? _sharedEnvironment;
     private bool _isWebViewReady;
 
     public MainWindow(ShellConfigService configService)
     {
         InitializeComponent();
         _configService = configService;
+        _silentPrintEngine = new SilentPrintEngine(
+            _configService,
+            Dispatcher,
+            () => PrintWebView,
+            EnsureEnvironmentAsync);
         _hostBridge = new HostBridge(
             _configService,
+            _silentPrintEngine,
             OpenLanConfigDialog,
             OnBridgeServerUrlUpdated);
 
         Loaded += OnWindowLoaded;
+        Closed += (_, _) => Dispose();
+    }
+
+    public void Dispose()
+    {
+        _silentPrintEngine.Dispose();
+        GC.SuppressFinalize(this);
+    }
+
+    private async Task<CoreWebView2Environment> EnsureEnvironmentAsync()
+    {
+        if (_sharedEnvironment is not null)
+        {
+            return _sharedEnvironment;
+        }
+
+        _sharedEnvironment = await WebView2RuntimeHelper.CreateEnvironmentAsync(
+            _configService.WebViewUserDataFolder);
+        return _sharedEnvironment;
     }
 
     private async void OnWindowLoaded(object sender, RoutedEventArgs e)
@@ -51,8 +78,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            CoreWebView2Environment env = await WebView2RuntimeHelper.CreateEnvironmentAsync(
-                _configService.WebViewUserDataFolder);
+            CoreWebView2Environment env = await EnsureEnvironmentAsync();
 
             await WebView.EnsureCoreWebView2Async(env);
 

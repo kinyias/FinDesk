@@ -90,6 +90,45 @@ public sealed class ShellConfigService
         return clone;
     }
 
+    public ShellConfig SavePrinterSettings(
+        string? deliveryPrinterName,
+        string? deliveryPaperSize,
+        string? invoicePrinterName,
+        string? invoicePaperSize)
+    {
+        ShellConfig clone = new()
+        {
+            Mode = CurrentConfig.Mode,
+            ServerUrl = CurrentConfig.ServerUrl,
+            UiUrl = CurrentConfig.UiUrl,
+            DeliveryPrinterName = deliveryPrinterName?.Trim() ?? string.Empty,
+            InvoicePrinterName = invoicePrinterName?.Trim() ?? string.Empty,
+            DeliveryPaperSize = NormalizePaperSize(deliveryPaperSize, fallback: "A5"),
+            InvoicePaperSize = NormalizePaperSize(invoicePaperSize, fallback: "A4"),
+            IsConfigured = CurrentConfig.IsConfigured
+        };
+
+        SaveConfig(clone);
+        return clone;
+    }
+
+    public static string NormalizePaperSize(string? raw, string fallback = "A4")
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return fallback;
+        }
+
+        return raw.Trim().ToUpperInvariant() switch
+        {
+            "A4" => "A4",
+            "A5" or "A5PORTRAIT" => "A5",
+            "A5LANDSCAPE" or "A5_LANDSCAPE" or "A5-LANDSCAPE" => "A5Landscape",
+            "K80" or "80MM" => "K80",
+            _ => fallback
+        };
+    }
+
     public static string NormalizeUrl(string rawUrl)
     {
         if (string.IsNullOrWhiteSpace(rawUrl))

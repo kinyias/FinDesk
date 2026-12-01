@@ -159,7 +159,13 @@ public sealed class DbSeeder(
             ("Company.Name", "Công ty TNHH FinDesk Demo", "string", "Tên doanh nghiệp hiển thị trên phiếu in & thanh tiêu đề"),
             ("Company.Address", "", "string", "Địa chỉ doanh nghiệp"),
             ("Company.Phone", "", "string", "Số điện thoại doanh nghiệp"),
-            ("Invoice.DefaultPaperSize", "A4", "string", "Khổ giấy in mặc định (A4 / A5 / K80)")
+            ("Company.BankBin", "", "string", "Mã BIN ngân hàng NAPAS (VD: 970436 Vietcombank, 970415 VietinBank, 970422 MBBank)"),
+            ("Company.BankName", "", "string", "Tên ngân hàng nhận chuyển khoản VietQR"),
+            ("Company.BankAccount", "", "string", "Số tài khoản ngân hàng nhận tiền VietQR"),
+            ("Company.BankAccountName", "", "string", "Tên chủ tài khoản ngân hàng VietQR"),
+            ("Invoice.DefaultPaperSize", "A4", "string", "Khổ giấy in mặc định (A4 / A5 / K80)"),
+            ("Invoice.FooterNote", "Cảm ơn Quý khách đã tin tưởng và ủng hộ!", "string", "Lời chúc / lưu ý in cuối Phiếu tính tiền"),
+            ("Delivery.FooterNote", "Vui lòng kiểm tra đủ số lượng và quy cách trước khi ký nhận.", "string", "Lưu ý in cuối Phiếu giao hàng")
         ];
 
         bool changed = false;

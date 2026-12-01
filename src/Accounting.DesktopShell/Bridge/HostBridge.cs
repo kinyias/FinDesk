@@ -12,6 +12,7 @@ namespace Accounting.DesktopShell.Bridge;
 [ComVisible(true)]
 public sealed class HostBridge(
     ShellConfigService configService,
+    SilentPrintEngine silentPrintEngine,
     Action openLanConfigAction,
     Action<string> serverUrlUpdatedAction)
 {
@@ -41,6 +42,39 @@ public sealed class HostBridge(
         ShellConfig updated = configService.SaveServerUrl(url);
         serverUrlUpdatedAction(updated.ServerUrl);
         return JsonSerializer.Serialize(new { ok = true, serverUrl = updated.ServerUrl }, JsonOptions);
+    }
+
+    [ComVisible(true)]
+    public string savePrinterConfig(
+        string deliveryPrinterName,
+        string deliveryPaperSize,
+        string invoicePrinterName,
+        string invoicePaperSize)
+    {
+        ShellConfig updated = configService.SavePrinterSettings(
+            deliveryPrinterName,
+            deliveryPaperSize,
+            invoicePrinterName,
+            invoicePaperSize);
+
+        return JsonSerializer.Serialize(new
+        {
+            ok = true,
+            deliveryPrinterName = updated.DeliveryPrinterName,
+            deliveryPaperSize = updated.DeliveryPaperSize,
+            invoicePrinterName = updated.InvoicePrinterName,
+            invoicePaperSize = updated.InvoicePaperSize
+        }, JsonOptions);
+    }
+
+    [ComVisible(true)]
+    public Task<string> silentPrint(string templateType, string htmlContent, string paperSize)
+    {
+        return silentPrintEngine
+            .EnqueueSilentPrintAsync(templateType, htmlContent, paperSize)
+            .ContinueWith(
+                t => JsonSerializer.Serialize(t.GetAwaiter().GetResult(), JsonOptions),
+                TaskScheduler.Default);
     }
 
     [ComVisible(true)]
@@ -75,6 +109,8 @@ public sealed class HostBridge(
                 "getMachineName" => Environment.MachineName,
                 "openLanConfig" => InvokeOpenLanConfig(),
                 "saveServerUrl" => InvokeSaveServerUrl(root),
+                "savePrinterConfig" => InvokeSavePrinterConfig(root),
+                "silentPrint" => await InvokeSilentPrintAsync(root),
                 "testServerConnection" => await InvokeTestConnectionAsync(root),
                 _ => throw new InvalidOperationException($"Lệnh bridge '{method}' không được hỗ trợ.")
             };
@@ -105,6 +141,40 @@ public sealed class HostBridge(
         return new { ok = true, serverUrl = updated.ServerUrl };
     }
 
+    private object InvokeSavePrinterConfig(JsonElement root)
+    {
+        JsonElement payload = root.TryGetProperty("payload", out JsonElement p) ? p : default;
+        string deliveryPrinter = ReadString(payload, "deliveryPrinterName");
+        string deliveryPaper = ReadString(payload, "deliveryPaperSize");
+        string invoicePrinter = ReadString(payload, "invoicePrinterName");
+        string invoicePaper = ReadString(payload, "invoicePaperSize");
+
+        ShellConfig updated = configService.SavePrinterSettings(
+            deliveryPrinter,
+            deliveryPaper,
+            invoicePrinter,
+            invoicePaper);
+
+        return new
+        {
+            ok = true,
+            deliveryPrinterName = updated.DeliveryPrinterName,
+            deliveryPaperSize = updated.DeliveryPaperSize,
+            invoicePrinterName = updated.InvoicePrinterName,
+            invoicePaperSize = updated.InvoicePaperSize
+        };
+    }
+
+    private async Task<SilentPrintResult> InvokeSilentPrintAsync(JsonElement root)
+    {
+        JsonElement payload = root.TryGetProperty("payload", out JsonElement p) ? p : default;
+        string templateType = ReadString(payload, "templateType");
+        string htmlContent = ReadString(payload, "htmlContent");
+        string paperSize = ReadString(payload, "paperSize");
+
+        return await silentPrintEngine.EnqueueSilentPrintAsync(templateType, htmlContent, paperSize);
+    }
+
     private static async Task<HealthCheckResult> InvokeTestConnectionAsync(JsonElement root)
     {
         string url = root.TryGetProperty("payload", out JsonElement payload) &&
@@ -113,5 +183,17 @@ public sealed class HostBridge(
             : string.Empty;
 
         return await ShellConfigService.TestHealthAsync(url);
+    }
+
+    private static string ReadString(JsonElement obj, string propertyName)
+    {
+        if (obj.ValueKind != JsonValueKind.Object)
+        {
+            return string.Empty;
+        }
+
+        return obj.TryGetProperty(propertyName, out JsonElement prop) && prop.ValueKind == JsonValueKind.String
+            ? prop.GetString() ?? string.Empty
+            : string.Empty;
     }
 }
