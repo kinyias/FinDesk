@@ -1,5 +1,6 @@
 using Accounting.Application.Abstractions;
 using Accounting.Application.Features.Reports;
+using Accounting.Application.Security;
 using Accounting.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -14,6 +15,9 @@ public sealed class ReportsController(
     IDebtReportExcelExporter debtExcelExporter,
     IInventoryReportService inventoryReportService,
     IInventoryReportExcelExporter inventoryExcelExporter,
+    IProfitReportService profitReportService,
+    IProfitReportExcelExporter profitExcelExporter,
+    IDashboardOverviewService dashboardOverviewService,
     ICurrentUserService currentUserService) : ControllerBase
 {
     private const string XlsxContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -126,5 +130,65 @@ public sealed class ReportsController(
         byte[] bytes = await inventoryExcelExporter.ExportStockCardAsync(
             productId, fromDate, toDate, currentUserService.CanViewCostAndProfit, cancellationToken);
         return File(bytes, XlsxContentType, $"FinDesk_TheKho_{DateTime.UtcNow:yyyyMMdd_HHmm}.xlsx");
+    }
+
+    [HttpGet("profit")]
+    [Authorize(Roles = $"{RoleNames.Admin},{RoleNames.Accountant}")]
+    public async Task<ActionResult<ProfitReportResponse>> GetProfitReport(
+        [FromQuery] ProfitReportDimension dimension = ProfitReportDimension.Time,
+        [FromQuery] ProfitTimeGranularity granularity = ProfitTimeGranularity.Day,
+        [FromQuery] bool groupProductsByCategory = false,
+        [FromQuery] DateTimeOffset? fromDate = null,
+        [FromQuery] DateTimeOffset? toDate = null,
+        [FromQuery] Guid? categoryId = null,
+        [FromQuery] Guid? customerId = null,
+        [FromQuery] string? search = null,
+        CancellationToken cancellationToken = default)
+    {
+        return Ok(await profitReportService.GetProfitReportAsync(
+            new ProfitReportFilterRequest(
+                dimension,
+                granularity,
+                groupProductsByCategory,
+                fromDate,
+                toDate,
+                categoryId,
+                customerId,
+                search),
+            cancellationToken));
+    }
+
+    [HttpGet("profit/export")]
+    [Authorize(Roles = $"{RoleNames.Admin},{RoleNames.Accountant}")]
+    public async Task<IActionResult> ExportProfitWorkbook(
+        [FromQuery] ProfitTimeGranularity granularity = ProfitTimeGranularity.Day,
+        [FromQuery] bool groupProductsByCategory = false,
+        [FromQuery] DateTimeOffset? fromDate = null,
+        [FromQuery] DateTimeOffset? toDate = null,
+        [FromQuery] Guid? categoryId = null,
+        [FromQuery] Guid? customerId = null,
+        [FromQuery] string? search = null,
+        CancellationToken cancellationToken = default)
+    {
+        byte[] bytes = await profitExcelExporter.ExportProfitWorkbookAsync(
+            new ProfitReportFilterRequest(
+                ProfitReportDimension.Time,
+                granularity,
+                groupProductsByCategory,
+                fromDate,
+                toDate,
+                categoryId,
+                customerId,
+                search),
+            cancellationToken);
+        return File(bytes, XlsxContentType, $"FinDesk_BaoCaoLoiNhuan_{DateTime.UtcNow:yyyyMMdd_HHmm}.xlsx");
+    }
+
+    [HttpGet("overview")]
+    public async Task<ActionResult<OverviewDashboardResponse>> GetOverview(
+        [FromQuery] int trendDays = 7,
+        CancellationToken cancellationToken = default)
+    {
+        return Ok(await dashboardOverviewService.GetOverviewAsync(trendDays, cancellationToken));
     }
 }

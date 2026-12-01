@@ -38,6 +38,9 @@ public static class DependencyInjection
         services.AddScoped<IDebtReportExcelExporter, DebtReportExcelExporter>();
         services.AddScoped<IInventoryReportService, InventoryReportRepository>();
         services.AddScoped<IInventoryReportExcelExporter, InventoryReportExcelExporter>();
+        services.AddScoped<IProfitReportService, ProfitReportRepository>();
+        services.AddScoped<IProfitReportExcelExporter, ProfitReportExcelExporter>();
+        services.AddScoped<IDashboardOverviewService, DashboardOverviewRepository>();
 
         services.AddOptions<JwtOptions>()
             .Configure<IConfiguration>((opts, config) =>
