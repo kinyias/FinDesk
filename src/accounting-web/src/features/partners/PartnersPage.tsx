@@ -16,7 +16,12 @@ import {
   message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { DeleteOutlined, DollarOutlined, EditOutlined } from '@ant-design/icons';
+import {
+  CheckCircleOutlined,
+  DeleteOutlined,
+  DollarOutlined,
+  EditOutlined,
+} from '@ant-design/icons';
 import { apiEndpoints } from '../../api/endpoints';
 import { getApiErrorMessage } from '../../api/httpClient';
 import { CurrencyInput } from '../../components/CurrencyInput';
@@ -27,6 +32,7 @@ import {
 import { ManagementPageShell } from '../../components/layout/ManagementPageShell';
 import { TableToolbar, type ColumnOption } from '../../components/layout/TableToolbar';
 import { useAuthStore } from '../../stores/useAuthStore';
+import { DebtSettlementModal } from '../cashbook/DebtSettlementModal';
 import type {
   CreatePartnerRequest,
   DebtType,
@@ -52,6 +58,10 @@ export function PartnersPage({ defaultMode }: PartnersPageProps) {
   const [formOpen, setFormOpen] = useState(false);
   const [editingPartner, setEditingPartner] = useState<PartnerDto | null>(null);
   const [openingDebtPartner, setOpeningDebtPartner] = useState<PartnerDto | null>(null);
+  const [settleTarget, setSettleTarget] = useState<{
+    partner: PartnerDto;
+    debtType: DebtType;
+  } | null>(null);
 
   const [form] = Form.useForm();
   const [debtForm] = Form.useForm();
@@ -312,6 +322,27 @@ export function PartnersPage({ defaultMode }: PartnersPageProps) {
                 <Descriptions.Item label="Ghi chú">{record.notes || '—'}</Descriptions.Item>
               </Descriptions>
               <Space wrap size={8}>
+                {record.partnerType !== 'Supplier' && (
+                  <Button
+                    size="small"
+                    type="primary"
+                    icon={<CheckCircleOutlined />}
+                    onClick={() => setSettleTarget({ partner: record, debtType: 'Receivable' })}
+                  >
+                    Thu nợ KH
+                  </Button>
+                )}
+                {record.partnerType !== 'Customer' && (
+                  <Button
+                    size="small"
+                    type="primary"
+                    ghost
+                    icon={<CheckCircleOutlined />}
+                    onClick={() => setSettleTarget({ partner: record, debtType: 'Payable' })}
+                  >
+                    Trả nợ NCC
+                  </Button>
+                )}
                 <Button size="small" icon={<EditOutlined />} onClick={() => openEditModal(record)}>
                   Sửa thông tin
                 </Button>
@@ -466,6 +497,12 @@ export function PartnersPage({ defaultMode }: PartnersPageProps) {
           </Form.Item>
         </Form>
       </Modal>
+      <DebtSettlementModal
+        partner={settleTarget?.partner ?? null}
+        initialDebtType={settleTarget?.debtType ?? 'Receivable'}
+        open={Boolean(settleTarget)}
+        onClose={() => setSettleTarget(null)}
+      />
     </ManagementPageShell>
   );
 }

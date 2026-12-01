@@ -248,6 +248,14 @@ export type VoucherCategory =
 export type PaymentMethod = 'Cash' | 'BankTransfer';
 export type InvoiceStatus = 'Draft' | 'Completed' | 'Cancelled';
 
+export interface CashVoucherAllocationDto {
+  id: string;
+  invoiceId: string;
+  invoiceCode: string;
+  invoiceType: string;
+  allocatedAmount: number;
+}
+
 export interface CashVoucherDto {
   id: string;
   code: string;
@@ -271,15 +279,42 @@ export interface CashVoucherDto {
   cancelledBy: string | null;
   createdAt: string;
   createdBy: string;
+  allocations: CashVoucherAllocationDto[];
 }
 
 export interface CashVoucherListResponse {
+  openingBalance: number;
   totalReceipt: number;
   totalPayment: number;
   netCashFlow: number;
+  closingBalance: number;
   receiptCount: number;
   paymentCount: number;
   items: CashVoucherDto[];
+}
+
+export interface OpenDebtInvoiceDto {
+  invoiceId: string;
+  code: string;
+  invoiceType: string;
+  invoiceDate: string;
+  totalAmount: number;
+  paidAmount: number;
+  remainingAmount: number;
+}
+
+export interface PartnerOpenDebtResponse {
+  partnerId: string;
+  partnerCode: string;
+  partnerName: string;
+  debtType: DebtType;
+  currentPartnerDebt: number;
+  openInvoices: OpenDebtInvoiceDto[];
+}
+
+export interface CashVoucherInvoiceAllocationInput {
+  invoiceId: string;
+  allocatedAmount: number;
 }
 
 export interface CreateCashVoucherRequest {
@@ -290,6 +325,8 @@ export interface CreateCashVoucherRequest {
   paymentMethod: PaymentMethod;
   voucherDate: string;
   description?: string | null;
+  autoAllocateFifo?: boolean;
+  invoiceAllocations?: CashVoucherInvoiceAllocationInput[] | null;
 }
 
 export interface ConnectedClientDto {

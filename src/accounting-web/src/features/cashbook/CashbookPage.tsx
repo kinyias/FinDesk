@@ -11,11 +11,18 @@ import {
   Radio,
   Select,
   Space,
+  Switch,
   Tag,
   message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { MinusOutlined, PlusOutlined, StopOutlined } from '@ant-design/icons';
+import {
+  MinusOutlined,
+  PlusOutlined,
+  PrinterOutlined,
+  StopOutlined,
+  ThunderboltOutlined,
+} from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import { apiEndpoints } from '../../api/endpoints';
 import { getApiErrorMessage } from '../../api/httpClient';
@@ -26,16 +33,37 @@ import {
 } from '../../components/layout/CompactDataTable';
 import { ManagementPageShell } from '../../components/layout/ManagementPageShell';
 import { TableToolbar } from '../../components/layout/TableToolbar';
+import { printCashVoucherDocument } from '../../print-templates/CashVoucherTemplate';
 import { useAuthStore } from '../../stores/useAuthStore';
 import type {
   CashVoucherDto,
   CreateCashVoucherRequest,
   InvoiceStatus,
+  PartnerDto,
   PaymentMethod,
   VoucherCategory,
   VoucherType,
 } from '../../types/api';
 import { formatDateTime, formatVnd } from '../../utils/formatters';
+import { DebtSettlementModal } from './DebtSettlementModal';
+
+const CATEGORY_FILTER_OPTIONS: Array<{ value: VoucherCategory; label: string }> = [
+  { value: 'CustomerDebtCollection', label: 'Thu nợ khách hàng' },
+  { value: 'SupplierDebtPayment', label: 'Trả nợ nhà cung cấp' },
+  { value: 'OperatingExpense', label: 'Chi phí vận hành' },
+  { value: 'OtherIncome', label: 'Thu nhập khác' },
+  { value: 'OtherExpense', label: 'Chi phí khác' },
+  { value: 'SalesRefund', label: 'Hoàn tiền khách trả hàng' },
+  { value: 'PurchaseRefund', label: 'NCC hoàn tiền trả hàng' },
+];
+
+const OPERATING_EXPENSE_PRESETS = [
+  'Tiền điện / nước',
+  'Lương nhân viên',
+  'Thuê mặt bằng / kho',
+  'Xăng xe giao hàng',
+  'Văn phòng phẩm / Khác',
+];
 
 export function CashbookPage() {
   const queryClient = useQueryClient();
@@ -44,12 +72,18 @@ export function CashbookPage() {
 
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
   const [voucherType, setVoucherType] = useState<'ALL' | VoucherType>('ALL');
+  const [categoryFilter, setCategoryFilter] = useState<VoucherCategory | undefined>(undefined);
   const [paymentMethod, setPaymentMethod] = useState<'ALL' | PaymentMethod>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | InvoiceStatus>('Completed');
   const [search, setSearch] = useState('');
 
   const [createOpen, setCreateOpen] = useState(false);
   const [createType, setCreateType] = useState<VoucherType>('Receipt');
+  const [autoAllocateFifo, setAutoAllocateFifo] = useState(true);
+  const [settleTarget, setSettleTarget] = useState<{
+    partner: PartnerDto;
+    debtType: 'Receivable' | 'Payable';
+  } | null>(null);
   const [cancelTarget, setCancelTarget] = useState<CashVoucherDto | null>(null);
   const [cancelReason, setCancelReason] = useState('');
 
@@ -60,11 +94,12 @@ export function CashbookPage() {
       fromDate: dateRange?.[0]?.startOf('day').toISOString(),
       toDate: dateRange?.[1]?.endOf('day').toISOString(),
       voucherType: voucherType === 'ALL' ? undefined : voucherType,
+      category: categoryFilter,
       paymentMethod: paymentMethod === 'ALL' ? undefined : paymentMethod,
       status: statusFilter === 'ALL' ? undefined : statusFilter,
       search: search.trim() || undefined,
     }),
-    [dateRange, voucherType, paymentMethod, statusFilter, search],
+    [dateRange, voucherType, categoryFilter, paymentMethod, statusFilter, search],
   );
 
   const cashQuery = useQuery({
@@ -77,11 +112,20 @@ export function CashbookPage() {
     queryFn: () => apiEndpoints.getPartners({ isActive: true }),
   });
 
+  const settingsQuery = useQuery({
+    queryKey: ['system-settings'],
+    queryFn: apiEndpoints.getSystemSettings,
+    staleTime: 60_000,
+  });
+
   const createMutation = useMutation({
     mutationFn: (payload: CreateCashVoucherRequest) => apiEndpoints.createCashVoucher(payload),
     onSuccess: (created) => {
       void queryClient.invalidateQueries({ queryKey: ['cash-vouchers'] });
       void queryClient.invalidateQueries({ queryKey: ['partners'] });
+      void queryClient.invalidateQueries({ queryKey: ['sales-invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['purchase-invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['open-debt-invoices'] });
       message.success(`Đã lập ${created.voucherTypeLabel} ${created.code}`);
       setCreateOpen(false);
     },
@@ -94,7 +138,10 @@ export function CashbookPage() {
     onSuccess: (res) => {
       void queryClient.invalidateQueries({ queryKey: ['cash-vouchers'] });
       void queryClient.invalidateQueries({ queryKey: ['partners'] });
-      message.success(`Đã hủy phiếu ${res.code}`);
+      void queryClient.invalidateQueries({ queryKey: ['sales-invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['purchase-invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['open-debt-invoices'] });
+      message.success(`Đã hủy phiếu ${res.code} và đảo bút toán công nợ / hóa đơn.`);
       setCancelTarget(null);
       setCancelReason('');
     },
@@ -103,6 +150,7 @@ export function CashbookPage() {
 
   const openCreateModal = (type: VoucherType) => {
     setCreateType(type);
+    setAutoAllocateFifo(true);
     form.resetFields();
     form.setFieldsValue({
       voucherType: type,
@@ -115,6 +163,15 @@ export function CashbookPage() {
   };
 
   const selectedCategory = Form.useWatch('category', form) as VoucherCategory | undefined;
+  const selectedPartnerId = Form.useWatch('partnerId', form) as string | undefined;
+
+  const selectedPartner = useMemo(
+    () => (partnersQuery.data ?? []).find((p) => p.id === selectedPartnerId) ?? null,
+    [partnersQuery.data, selectedPartnerId],
+  );
+
+  const isDebtCategory =
+    selectedCategory === 'CustomerDebtCollection' || selectedCategory === 'SupplierDebtPayment';
 
   const categoryOptions =
     createType === 'Receipt'
@@ -137,7 +194,11 @@ export function CashbookPage() {
       key: 'code',
       width: 140,
       render: (code: string, r) => (
-        <span className={`font-semibold ${r.voucherType === 'Receipt' ? 'text-emerald-700' : 'text-red-600'}`}>
+        <span
+          className={`font-semibold ${
+            r.voucherType === 'Receipt' ? 'text-emerald-700' : 'text-red-600'
+          }`}
+        >
           {code}
         </span>
       ),
@@ -146,14 +207,16 @@ export function CashbookPage() {
       title: 'Thời gian',
       dataIndex: 'voucherDate',
       key: 'voucherDate',
-      width: 145,
-      render: (iso: string) => <span className="tabular-nums text-xs text-slate-600">{formatDateTime(iso)}</span>,
+      width: 140,
+      render: (iso: string) => (
+        <span className="tabular-nums text-xs text-slate-600">{formatDateTime(iso)}</span>
+      ),
     },
     {
       title: 'Loại',
       dataIndex: 'voucherTypeLabel',
       key: 'voucherTypeLabel',
-      width: 100,
+      width: 95,
       render: (label: string, r) => (
         <Tag color={r.voucherType === 'Receipt' ? 'green' : 'red'} className="m-0">
           {label}
@@ -164,7 +227,7 @@ export function CashbookPage() {
       title: 'Hạng mục',
       dataIndex: 'categoryLabel',
       key: 'categoryLabel',
-      width: 180,
+      width: 170,
     },
     {
       title: 'Đối tác',
@@ -174,16 +237,24 @@ export function CashbookPage() {
         val ? `${r.partnerCode} — ${val}` : <span className="text-slate-400">—</span>,
     },
     {
+      title: 'Chứng từ gắn',
+      dataIndex: 'referenceInvoiceCode',
+      key: 'referenceInvoiceCode',
+      width: 145,
+      render: (refCode: string | null) =>
+        refCode ? <Tag color="blue" className="m-0">{refCode}</Tag> : <span className="text-slate-400">—</span>,
+    },
+    {
       title: 'Phương thức',
       dataIndex: 'paymentMethodLabel',
       key: 'paymentMethodLabel',
-      width: 120,
+      width: 115,
     },
     {
       title: <div className="text-right">Giá trị</div>,
       dataIndex: 'amount',
       key: 'amount',
-      width: 140,
+      width: 130,
       align: 'right',
       render: (val: number) => renderMoneyCell(val, { strong: true }),
     },
@@ -191,7 +262,7 @@ export function CashbookPage() {
       title: 'Trạng thái',
       dataIndex: 'status',
       key: 'status',
-      width: 110,
+      width: 105,
       render: (st: InvoiceStatus) =>
         st === 'Cancelled' ? (
           <Tag color="default" className="m-0">Đã hủy</Tag>
@@ -206,11 +277,12 @@ export function CashbookPage() {
   return (
     <ManagementPageShell
       title="Sổ quỹ Tiền mặt & Ngân hàng"
-      subtitle="Quản lý phiếu thu, phiếu chi công nợ và chi phí vận hành."
+      subtitle="Quản lý phiếu thu/chi công nợ gắn hóa đơn, chi phí vận hành, tồn quỹ theo kỳ và in chứng từ A5."
       filterTitle="Lọc Sổ quỹ"
       onResetFilters={() => {
         setDateRange(null);
         setVoucherType('ALL');
+        setCategoryFilter(undefined);
         setPaymentMethod('ALL');
         setStatusFilter('Completed');
         setSearch('');
@@ -244,6 +316,19 @@ export function CashbookPage() {
           </div>
 
           <div>
+            <div className="text-xs font-semibold text-slate-700 mb-1.5">Danh mục thu / chi</div>
+            <Select
+              allowClear
+              size="small"
+              className="w-full"
+              placeholder="Tất cả hạng mục"
+              value={categoryFilter}
+              onChange={setCategoryFilter}
+              options={CATEGORY_FILTER_OPTIONS}
+            />
+          </div>
+
+          <div>
             <div className="text-xs font-semibold text-slate-700 mb-1.5">Phương thức</div>
             <Radio.Group
               value={paymentMethod}
@@ -272,7 +357,16 @@ export function CashbookPage() {
       }
       toolbar={
         <div className="space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* 4 KPI Cards: Quỹ đầu kỳ, Tổng thu, Tổng chi, Tồn quỹ cuối kỳ */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <Card size="small" className="border-slate-200">
+              <div className="text-xs text-slate-500">
+                Quỹ đầu kỳ ({dateRange ? 'trước kỳ lọc' : 'đầu sổ'})
+              </div>
+              <div className="text-base font-bold text-slate-800 tabular-nums mt-0.5">
+                {formatVnd(summary?.openingBalance ?? 0)}
+              </div>
+            </Card>
             <Card size="small" className="border-slate-200">
               <div className="text-xs text-slate-500">Tổng thu ({summary?.receiptCount ?? 0} phiếu)</div>
               <div className="text-base font-bold text-emerald-700 tabular-nums mt-0.5">
@@ -286,17 +380,18 @@ export function CashbookPage() {
               </div>
             </Card>
             <Card size="small" className="border-slate-200">
-              <div className="text-xs text-slate-500">Chênh lệch Thu – Chi</div>
+              <div className="text-xs text-slate-500">Tồn quỹ cuối kỳ</div>
               <div className="text-base font-bold text-[#0070F4] tabular-nums mt-0.5">
-                {formatVnd(summary?.netCashFlow ?? 0)}
+                {formatVnd(summary?.closingBalance ?? 0)}
               </div>
             </Card>
           </div>
 
           <TableToolbar
-            searchPlaceholder="Tìm theo mã phiếu, diễn giải, tên đối tác..."
+            searchPlaceholder="Tìm theo mã phiếu, mã hóa đơn gắn kèm, diễn giải, tên đối tác..."
             searchValue={search}
             onSearchChange={setSearch}
+            onExportExcel={() => void apiEndpoints.exportCashbookExcel(queryParams)}
             extraActions={
               <Space size={8}>
                 <Button
@@ -327,7 +422,7 @@ export function CashbookPage() {
         locale={{ emptyText: 'Chưa có chứng từ thu/chi nào phù hợp bộ lọc.' }}
         expandable={{
           expandedRowRender: (record) => (
-            <div className="space-y-2.5">
+            <div className="space-y-2.5 bg-slate-50/70 p-2.5 rounded border border-slate-200">
               <Descriptions size="small" column={{ xs: 1, sm: 2, md: 3 }}>
                 <Descriptions.Item label="Diễn giải">{record.description || '—'}</Descriptions.Item>
                 <Descriptions.Item label="Người lập">{record.createdBy}</Descriptions.Item>
@@ -342,19 +437,44 @@ export function CashbookPage() {
                 )}
               </Descriptions>
 
-              {canCancel && record.status === 'Completed' && (
+              {record.allocations && record.allocations.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="font-semibold text-slate-700">Phân bổ hóa đơn:</span>
+                  {record.allocations.map((alloc) => (
+                    <Tag key={alloc.id} color="blue" className="m-0 tabular-nums">
+                      {alloc.invoiceCode}: {formatVnd(alloc.allocatedAmount)}
+                    </Tag>
+                  ))}
+                </div>
+              )}
+
+              <Space size={8} wrap>
                 <Button
                   size="small"
-                  danger
-                  icon={<StopOutlined />}
-                  onClick={() => {
-                    setCancelTarget(record);
-                    setCancelReason('');
-                  }}
+                  icon={<PrinterOutlined />}
+                  onClick={() =>
+                    void printCashVoucherDocument(record, settingsQuery.data, 'A5Landscape').then(
+                      (res) => message.info(res.message),
+                    )
+                  }
                 >
-                  Hủy phiếu
+                  In phiếu (A5)
                 </Button>
-              )}
+
+                {canCancel && record.status === 'Completed' && (
+                  <Button
+                    size="small"
+                    danger
+                    icon={<StopOutlined />}
+                    onClick={() => {
+                      setCancelTarget(record);
+                      setCancelReason('');
+                    }}
+                  >
+                    Hủy phiếu
+                  </Button>
+                )}
+              </Space>
             </div>
           ),
         }}
@@ -382,6 +502,7 @@ export function CashbookPage() {
               paymentMethod: vals.paymentMethod,
               voucherDate: (vals.voucherDate as Dayjs).toISOString(),
               description: vals.description || null,
+              autoAllocateFifo: isDebtCategory ? autoAllocateFifo : false,
             })
           }
         >
@@ -393,8 +514,7 @@ export function CashbookPage() {
             name="partnerId"
             label="Đối tác liên quan"
             rules={
-              selectedCategory === 'CustomerDebtCollection' ||
-              selectedCategory === 'SupplierDebtPayment'
+              isDebtCategory
                 ? [{ required: true, message: 'Vui lòng chọn đối tác thu/chi nợ' }]
                 : []
             }
@@ -410,6 +530,68 @@ export function CashbookPage() {
               }))}
             />
           </Form.Item>
+
+          {isDebtCategory && selectedPartner && (
+            <div className="mb-3 p-2.5 rounded bg-slate-50 border border-slate-200 space-y-2 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-600">
+                  {selectedCategory === 'CustomerDebtCollection'
+                    ? 'Nợ phải thu hiện tại:'
+                    : 'Nợ phải trả NCC hiện tại:'}{' '}
+                  <strong className="text-red-600 tabular-nums">
+                    {formatVnd(
+                      selectedCategory === 'CustomerDebtCollection'
+                        ? selectedPartner.currentReceivable
+                        : selectedPartner.currentPayable,
+                    )}
+                  </strong>
+                </span>
+                <Button
+                  size="small"
+                  type="link"
+                  className="px-0 h-auto"
+                  onClick={() => {
+                    setCreateOpen(false);
+                    setSettleTarget({
+                      partner: selectedPartner,
+                      debtType:
+                        selectedCategory === 'CustomerDebtCollection' ? 'Receivable' : 'Payable',
+                    });
+                  }}
+                >
+                  Chọn từng hóa đơn...
+                </Button>
+              </div>
+              <div className="flex items-center gap-2">
+                <Switch
+                  size="small"
+                  checked={autoAllocateFifo}
+                  onChange={setAutoAllocateFifo}
+                />
+                <span className="text-slate-700 inline-flex items-center gap-1">
+                  <ThunderboltOutlined className="text-[#0070F4]" />
+                  Tự động phân bổ FIFO vào các hóa đơn còn nợ của đối tác
+                </span>
+              </div>
+            </div>
+          )}
+
+          {selectedCategory === 'OperatingExpense' && (
+            <div className="mb-3">
+              <div className="text-[11px] font-medium text-slate-600 mb-1">Gợi ý nhanh chi phí:</div>
+              <div className="flex flex-wrap gap-1.5">
+                {OPERATING_EXPENSE_PRESETS.map((preset) => (
+                  <Tag
+                    key={preset}
+                    className="cursor-pointer m-0 hover:border-[#0070F4] hover:text-[#0070F4]"
+                    onClick={() => form.setFieldValue('description', preset)}
+                  >
+                    {preset}
+                  </Tag>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
             <Form.Item
@@ -440,6 +622,13 @@ export function CashbookPage() {
         </Form>
       </Modal>
 
+      <DebtSettlementModal
+        partner={settleTarget?.partner ?? null}
+        initialDebtType={settleTarget?.debtType ?? 'Receivable'}
+        open={Boolean(settleTarget)}
+        onClose={() => setSettleTarget(null)}
+      />
+
       <Modal
         title={cancelTarget ? `Hủy chứng từ ${cancelTarget.code}` : 'Hủy chứng từ'}
         open={Boolean(cancelTarget)}
@@ -455,7 +644,8 @@ export function CashbookPage() {
       >
         <div className="space-y-2 py-2">
           <p className="text-xs text-slate-600 m-0">
-            Hệ thống sẽ giữ lại chứng từ ở trạng thái <strong>Đã hủy</strong> và tự động sinh bút toán đảo công nợ (nếu có).
+            Hệ thống sẽ giữ lại chứng từ ở trạng thái <strong>Đã hủy</strong>, tự động sinh bút
+            toán đảo công nợ và hoàn lại số dư chưa thanh toán trên hóa đơn gắn kèm (nếu có).
           </p>
           <Input.TextArea
             rows={3}

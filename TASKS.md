@@ -258,15 +258,15 @@
 **Mục tiêu Sprint:** Hoàn chỉnh luồng thanh toán công nợ (theo hóa đơn hoặc thu/chi gộp), chi phí vận hành và quản lý sổ quỹ chi tiết.
 
 * **Nghiệp vụ Thu/Chi Công nợ & Chi phí vận hành**
-  * [ ] **P5-S8-01** `[Application]` `P0` Xây dựng Use Case **Thu nợ Khách hàng & Trả nợ Nhà cung cấp** (`CashVouchers`):
+  * [x] **P5-S8-01** `[Application]` `P0` Xây dựng Use Case **Thu nợ Khách hàng & Trả nợ Nhà cung cấp** (`CashVouchers`):
     * Hỗ trợ **gắn trực tiếp với 1 hoặc nhiều hóa đơn chưa trả hết** (tự phân bổ số tiền thu/chi vào `PaidAmount` của từng hóa đơn, hoặc thu/chi gộp theo đối tác).
     * Ghi `DebtTransactions` (`Receivable` giảm hoặc `Payable` giảm), cập nhật `CurrentReceivable` / `CurrentPayable` của `Partner` trong Transaction khóa dòng đối tác.
-  * [ ] **P5-S8-02** `[Application]` `P1` Xây dựng Use Case **Ghi nhận Chi phí hoạt động** (`Category = OperatingExpense` trên `CashVouchers`, VD: tiền điện, lương, thuê kho, xăng xe giao hàng) để hạch toán vào Báo cáo Lợi nhuận ròng.
-  * [ ] **P5-S8-03** `[Application]` `P1` Xây dựng Use Case **Hủy Phiếu thu / Phiếu chi** (`Cancelled`, ghi lý do): sinh bút toán đảo trên `DebtTransactions` và hoàn lại `PaidAmount` trên hóa đơn gắn kèm (nếu có).
+  * [x] **P5-S8-02** `[Application]` `P1` Xây dựng Use Case **Ghi nhận Chi phí hoạt động** (`Category = OperatingExpense` trên `CashVouchers`, VD: tiền điện, lương, thuê kho, xăng xe giao hàng) để hạch toán vào Báo cáo Lợi nhuận ròng.
+  * [x] **P5-S8-03** `[Application]` `P1` Xây dựng Use Case **Hủy Phiếu thu / Phiếu chi** (`Cancelled`, ghi lý do): sinh bút toán đảo trên `DebtTransactions` và hoàn lại `PaidAmount` trên hóa đơn gắn kèm (nếu có).
 
 * **UI Sổ quỹ & Thanh toán Công nợ**
-  * [ ] **P5-S8-04** `[Web]` `P0` Nâng cấp màn hình **Sổ quỹ**: hiển thị 4 thẻ KPI (Quỹ đầu kỳ, Tổng thu, Tổng chi, Tồn quỹ cuối kỳ), lọc đa tiêu chí (Khoảng ngày, Loại phiếu, Danh mục, Phương thức `Tiền mặt` / `Chuyển khoản`), xuất Excel Sổ quỹ, in phiếu thu/chi A5.
-  * [ ] **P5-S8-05** `[Web]` `P0` Xây dựng **Modal Thu nợ / Trả nợ** tích hợp từ màn hình Đối tác & Chi tiết Công nợ: tải danh sách các hóa đơn còn nợ của đối tác, cho phép nhập tổng tiền và tự phân bổ FIFO hoặc tích chọn từng hóa đơn thanh toán.
+  * [x] **P5-S8-04** `[Web]` `P0` Nâng cấp màn hình **Sổ quỹ**: hiển thị 4 thẻ KPI (Quỹ đầu kỳ, Tổng thu, Tổng chi, Tồn quỹ cuối kỳ), lọc đa tiêu chí (Khoảng ngày, Loại phiếu, Danh mục, Phương thức `Tiền mặt` / `Chuyển khoản`), xuất Excel Sổ quỹ, in phiếu thu/chi A5.
+  * [x] **P5-S8-05** `[Web]` `P0` Xây dựng **Modal Thu nợ / Trả nợ** tích hợp từ màn hình Đối tác & Chi tiết Công nợ: tải danh sách các hóa đơn còn nợ của đối tác, cho phép nhập tổng tiền và tự phân bổ FIFO hoặc tích chọn từng hóa đơn thanh toán.
 
 **Definition of Done (Sprint 8):**
 * Thu nợ/Trả nợ khớp đúng `CurrentReceivable`/`CurrentPayable` và số dư hóa đơn; chi phí vận hành ghi nhận đầy đủ; Sổ quỹ cân bằng `Tồn cuối = Tồn đầu + Thu - Chi`.

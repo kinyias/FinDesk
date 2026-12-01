@@ -20,6 +20,7 @@ import type {
   LanClientsResponse,
   LoginRequest,
   PartnerDto,
+  PartnerOpenDebtResponse,
   PartnerType,
   PaymentMethod,
   ProductImportConfirmResponse,
@@ -180,6 +181,33 @@ export const apiEndpoints = {
     status?: InvoiceStatus;
     search?: string;
   }) => (await httpClient.get<CashVoucherListResponse>('/api/cash-vouchers', { params })).data,
+
+  getCashVoucherById: async (id: string) =>
+    (await httpClient.get<CashVoucherDto>(`/api/cash-vouchers/${id}`)).data,
+
+  getPartnerOpenInvoices: async (partnerId: string, debtType: DebtType) =>
+    (
+      await httpClient.get<PartnerOpenDebtResponse>(
+        `/api/cash-vouchers/open-invoices/${partnerId}`,
+        { params: { debtType } },
+      )
+    ).data,
+
+  exportCashbookExcel: async (params?: {
+    fromDate?: string;
+    toDate?: string;
+    voucherType?: VoucherType;
+    category?: VoucherCategory;
+    paymentMethod?: PaymentMethod;
+    status?: InvoiceStatus;
+    search?: string;
+  }) => {
+    const res = await httpClient.get<Blob>('/api/cash-vouchers/export', {
+      params,
+      responseType: 'blob',
+    });
+    saveBlobAsFile(res.data, `FinDesk_SoQuy_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  },
 
   createCashVoucher: async (payload: CreateCashVoucherRequest) =>
     (await httpClient.post<CashVoucherDto>('/api/cash-vouchers', payload)).data,
