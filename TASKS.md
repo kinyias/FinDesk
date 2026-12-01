@@ -105,22 +105,22 @@
 ### Sprint 3 (Tuần 3): CRUD Danh mục, Tồn/Nợ đầu kỳ, Tìm kiếm nhanh & Excel Import/Export
 
 * **Backend Danh mục, Đối tác & Khởi tạo đầu kỳ**
-  * [ ] **P2-S3-01** `[Application]` `P0` Xây dựng CRUD API & FluentValidation cho `Categories` (hỗ trợ cây nhóm hàng 2–3 cấp), `Units` (Đơn vị tính).
-  * [ ] **P2-S3-02** `[Application]` `P0` Xây dựng CRUD API cho `Products`: tự sinh `Sku` nếu bỏ trống, kiểm tra trùng `Sku`/`Barcode`, tự sinh `NormalizedName` (chuyển tiếng Việt không dấu viết thường), hỗ trợ soft-delete (`IsActive = false`) khi hàng hóa đã phát sinh giao dịch.
-  * [ ] **P2-S3-03** `[Application]` `P0` Xây dựng Endpoint tìm kiếm nhanh hàng hóa (`GET /api/products/quick-search?q=...`) tối ưu truy vấn theo prefix `Sku`, khớp chính xác `Barcode`, và tìm `NormalizedName` (sử dụng PostgreSQL `pg_trgm` / B-Tree index để đạt `< 150ms`).
-  * [ ] **P2-S3-04** `[Application]` `P0` Xây dựng CRUD API cho `Partners` (Khách hàng / Nhà cung cấp / Cả hai), tự sinh mã `KH-0001` / `NCC-0001`, kiểm tra trùng SĐT hoặc Mã đối tác.
-  * [ ] **P2-S3-05** `[Application]` `P1` Xây dựng Use Case **Nhập Tồn đầu kỳ & Giá vốn đầu kỳ** cho sản phẩm (ghi bản ghi `Adjustment` vào `InventoryTransactions`, cập nhật `CurrentStock` & `CurrentAvgCost`) và **Nhập Công nợ đầu kỳ** cho đối tác (ghi `DebtTransactions`, cập nhật `CurrentReceivable` / `CurrentPayable`).
-  * [ ] **P2-S3-06** `[Application]` `P1` Xây dựng API Sổ quỹ cơ bản (`CashVouchers`): tạo, xem danh sách, lọc, hủy phiếu thu/chi độc lập (`PT-YYYYMM-0001` / `PC-YYYYMM-0001`) theo phương thức `Cash` / `BankTransfer`.
+  * [x] **P2-S3-01** `[Application]` `P0` Xây dựng CRUD API & FluentValidation cho `Categories` (hỗ trợ cây nhóm hàng 2–3 cấp), `Units` (Đơn vị tính).
+  * [x] **P2-S3-02** `[Application]` `P0` Xây dựng CRUD API cho `Products`: tự sinh `Sku` nếu bỏ trống, kiểm tra trùng `Sku`/`Barcode`, tự sinh `NormalizedName` (chuyển tiếng Việt không dấu viết thường), hỗ trợ soft-delete (`IsActive = false`) khi hàng hóa đã phát sinh giao dịch.
+  * [x] **P2-S3-03** `[Application]` `P0` Xây dựng Endpoint tìm kiếm nhanh hàng hóa (`GET /api/products/quick-search?q=...`) tối ưu truy vấn theo prefix `Sku`, khớp chính xác `Barcode`, và tìm `NormalizedName` (sử dụng PostgreSQL `pg_trgm` / B-Tree index để đạt `< 150ms`).
+  * [x] **P2-S3-04** `[Application]` `P0` Xây dựng CRUD API cho `Partners` (Khách hàng / Nhà cung cấp / Cả hai), tự sinh mã `KH-0001` / `NCC-0001`, kiểm tra trùng SĐT hoặc Mã đối tác.
+  * [x] **P2-S3-05** `[Application]` `P1` Xây dựng Use Case **Nhập Tồn đầu kỳ & Giá vốn đầu kỳ** cho sản phẩm (ghi bản ghi `Adjustment` vào `InventoryTransactions`, cập nhật `CurrentStock` & `CurrentAvgCost`) và **Nhập Công nợ đầu kỳ** cho đối tác (ghi `DebtTransactions`, cập nhật `CurrentReceivable` / `CurrentPayable`).
+  * [x] **P2-S3-06** `[Application]` `P1` Xây dựng API Sổ quỹ cơ bản (`CashVouchers`): tạo, xem danh sách, lọc, hủy phiếu thu/chi độc lập (`PT-YYYYMM-0001` / `PC-YYYYMM-0001`) theo phương thức `Cash` / `BankTransfer`.
 
 * **Excel Import / Export tốc độ cao (ClosedXML)**
-  * [ ] **P2-S3-07** `[Infra]` `P0` Xây dựng `ExcelImportService` (ClosedXML) đọc file `.xlsx` mẫu danh mục Hàng hóa (tự động tạo `Category` / `Unit` mới nếu chưa có, validate kiểu số `decimal`, báo lỗi chi tiết theo từng dòng).
-  * [ ] **P2-S3-08** `[Infra]` `P0` Tối ưu batch insert PostgreSQL (EF Core batch / `NpgsqlBinaryImporter` hoặc bulk insert trong Transaction) để import **1.000 mã hàng + tồn đầu kỳ dưới 3 giây**; hỗ trợ xuất file Excel mẫu và xuất danh sách Hàng hóa / Đối tác.
+  * [x] **P2-S3-07** `[Infra]` `P0` Xây dựng `ExcelImportService` (ClosedXML) đọc file `.xlsx` mẫu danh mục Hàng hóa (tự động tạo `Category` / `Unit` mới nếu chưa có, validate kiểu số `decimal`, báo lỗi chi tiết theo từng dòng).
+  * [x] **P2-S3-08** `[Infra]` `P0` Tối ưu batch insert PostgreSQL (EF Core batch / `NpgsqlBinaryImporter` hoặc bulk insert trong Transaction) để import **1.000 mã hàng + tồn đầu kỳ dưới 3 giây**; hỗ trợ xuất file Excel mẫu và xuất danh sách Hàng hóa / Đối tác.
 
 * **Frontend Danh mục, Sổ quỹ cơ bản & Kiểm thử hiệu năng**
-  * [ ] **P2-S3-09** `[Web]` `P0` Xây dựng màn hình **Hàng hóa** phong cách KiotViet: bộ lọc trái 240px (Nhóm hàng, Tồn kho: Còn hàng / Hết hàng / Dưới định mức, Trạng thái), bảng Compact hỗ trợ Expandable Row xem tồn/giá vốn (theo role)/thông số, Modal Thêm/Sửa & Modal Import Excel 3 bước (Tải mẫu -> Upload & Preview lỗi -> Xác nhận).
-  * [ ] **P2-S3-10** `[Web]` `P0` Xây dựng màn hình **Đối tác** (2 tab hoặc bộ lọc Khách hàng / Nhà cung cấp): hiển thị Nợ cần thu / Nợ cần trả, Modal Thêm/Sửa, nhập công nợ đầu kỳ, Export Excel.
-  * [ ] **P2-S3-11** `[Web]` `P1` Xây dựng màn hình **Sổ quỹ cơ bản**: bảng phiếu thu/chi, lọc theo khoảng thời gian, loại phiếu, phương thức thanh toán, Modal lập Phiếu thu / Phiếu chi nhanh.
-  * [ ] **P2-S3-12** `[Test]` `P1` Viết benchmark test đo hiệu năng import 1.000 mã hàng (`< 3s`) và benchmark query tìm kiếm không dấu / barcode trên tập 10.000 mã hàng (`< 150ms`).
+  * [x] **P2-S3-09** `[Web]` `P0` Xây dựng màn hình **Hàng hóa** phong cách KiotViet: bộ lọc trái 240px (Nhóm hàng, Tồn kho: Còn hàng / Hết hàng / Dưới định mức, Trạng thái), bảng Compact hỗ trợ Expandable Row xem tồn/giá vốn (theo role)/thông số, Modal Thêm/Sửa & Modal Import Excel 3 bước (Tải mẫu -> Upload & Preview lỗi -> Xác nhận).
+  * [x] **P2-S3-10** `[Web]` `P0` Xây dựng màn hình **Đối tác** (2 tab hoặc bộ lọc Khách hàng / Nhà cung cấp): hiển thị Nợ cần thu / Nợ cần trả, Modal Thêm/Sửa, nhập công nợ đầu kỳ, Export Excel.
+  * [x] **P2-S3-11** `[Web]` `P1` Xây dựng màn hình **Sổ quỹ cơ bản**: bảng phiếu thu/chi, lọc theo khoảng thời gian, loại phiếu, phương thức thanh toán, Modal lập Phiếu thu / Phiếu chi nhanh.
+  * [x] **P2-S3-12** `[Test]` `P1` Viết benchmark test đo hiệu năng import 1.000 mã hàng (`< 3s`) và benchmark query tìm kiếm không dấu / barcode trên tập 10.000 mã hàng (`< 150ms`).
 
 **Definition of Done (Sprint 3 / Phase 2):**
 * Quản trị đầy đủ Hàng hóa, Nhóm hàng, ĐVT, Khách hàng, Nhà cung cấp, Sổ quỹ cơ bản và nhập Tồn/Nợ đầu kỳ.
@@ -396,8 +396,8 @@
 
 | Hạng mục kiểm chứng | Chỉ tiêu mục tiêu | Sprint xác nhận | Trạng thái |
 | :--- | :--- | :--- | :--- |
-| Import danh mục hàng hóa Excel | 1.000 mã hàng `< 3 giây` | Sprint 3 | [ ] |
-| Tìm kiếm không dấu & quét Barcode | Phản hồi `< 150ms` | Sprint 3 | [ ] |
+| Import danh mục hàng hóa Excel | 1.000 mã hàng `< 3 giây` | Sprint 3 | [x] |
+| Tìm kiếm không dấu & quét Barcode | Phản hồi `< 150ms` | Sprint 3 | [x] |
 | Thuật toán Giá vốn MAC & Replay lùi ngày | Khớp 100% Excel mẫu, dùng `decimal` chuẩn | Sprint 4 – 5 | [ ] |
 | Bảo mật giá vốn/lợi nhuận Role Bán hàng | Loại bỏ khỏi API JSON (không chỉ ẩn UI) | Sprint 1 & 6 | [ ] |
 | In Kép (Dual Print) & Silent Print | 1 click/F9 ra 2 mẫu đúng máy in, Phiếu giao ẩn 100% giá/nợ | Sprint 7 | [ ] |
