@@ -1,0 +1,108 @@
+using Accounting.Domain.Common;
+using Accounting.Domain.Entities.Catalog;
+using Accounting.Domain.Entities.Partners;
+using Accounting.Domain.Enums;
+
+namespace Accounting.Domain.Entities.Documents;
+
+public sealed class PurchaseInvoice : AuditableEntity, IConcurrencyToken
+{
+    public string Code { get; set; } = string.Empty;
+    public Guid SupplierId { get; set; }
+    public Partner? Supplier { get; set; }
+    public DateTimeOffset InvoiceDate { get; set; } = DateTimeOffset.UtcNow;
+
+    public decimal SubTotal { get; set; }
+    public decimal Discount { get; set; }
+    public decimal ExtraCost { get; set; }
+    public decimal TotalAmount { get; set; }
+    public decimal PaidAmount { get; set; }
+
+    public InvoiceStatus Status { get; set; } = InvoiceStatus.Draft;
+    public string? Notes { get; set; }
+    public string? CancelReason { get; set; }
+    public DateTimeOffset? CancelledAt { get; set; }
+    public string? CancelledBy { get; set; }
+    public uint RowVersion { get; set; }
+
+    public ICollection<PurchaseInvoiceItem> Items { get; set; } = [];
+}
+
+public sealed class PurchaseInvoiceItem : BaseEntity
+{
+    public Guid PurchaseInvoiceId { get; set; }
+    public PurchaseInvoice? PurchaseInvoice { get; set; }
+    public Guid ProductId { get; set; }
+    public Product? Product { get; set; }
+
+    public decimal Quantity { get; set; }
+    public decimal UnitPrice { get; set; }
+    public decimal DiscountAmount { get; set; }
+    public decimal AllocatedCost { get; set; }
+    public decimal NetUnitCost { get; set; }
+    public decimal TotalLineAmount { get; set; }
+    public string? Notes { get; set; }
+}
+
+public sealed class SalesInvoice : AuditableEntity, IConcurrencyToken
+{
+    public string Code { get; set; } = string.Empty;
+    public Guid CustomerId { get; set; }
+    public Partner? Customer { get; set; }
+    public DateTimeOffset InvoiceDate { get; set; } = DateTimeOffset.UtcNow;
+
+    public string? RecipientName { get; set; }
+    public string? DeliveryPhone { get; set; }
+    public string? DeliveryAddress { get; set; }
+
+    public decimal SubTotal { get; set; }
+    public decimal Discount { get; set; }
+    public decimal TotalAmount { get; set; }
+    public decimal PaidAmount { get; set; }
+
+    public InvoiceStatus Status { get; set; } = InvoiceStatus.Draft;
+    public string? Notes { get; set; }
+    public string? CancelReason { get; set; }
+    public DateTimeOffset? CancelledAt { get; set; }
+    public string? CancelledBy { get; set; }
+    public uint RowVersion { get; set; }
+
+    public ICollection<SalesInvoiceItem> Items { get; set; } = [];
+}
+
+public sealed class SalesInvoiceItem : BaseEntity
+{
+    public Guid SalesInvoiceId { get; set; }
+    public SalesInvoice? SalesInvoice { get; set; }
+    public Guid ProductId { get; set; }
+    public Product? Product { get; set; }
+
+    public decimal Quantity { get; set; }
+    public decimal UnitPrice { get; set; }
+    public decimal DiscountAmount { get; set; }
+    public decimal UnitCostSnapshot { get; set; }
+    public decimal TotalLineAmount { get; set; }
+    public string? Notes { get; set; }
+}
+
+public sealed class CashVoucher : AuditableEntity, IConcurrencyToken
+{
+    public string Code { get; set; } = string.Empty;
+    public VoucherType VoucherType { get; set; }
+    public VoucherCategory Category { get; set; }
+    public Guid? PartnerId { get; set; }
+    public Partner? Partner { get; set; }
+    public Guid? ReferenceInvoiceId { get; set; }
+    public string? ReferenceInvoiceCode { get; set; }
+
+    public decimal Amount { get; set; }
+    public PaymentMethod PaymentMethod { get; set; }
+    public DateTimeOffset VoucherDate { get; set; } = DateTimeOffset.UtcNow;
+    public string? Description { get; set; }
+
+    public InvoiceStatus Status { get; set; } = InvoiceStatus.Completed;
+    public string? CancelReason { get; set; }
+    public DateTimeOffset? CancelledAt { get; set; }
+    public string? CancelledBy { get; set; }
+    public uint RowVersion { get; set; }
+}
