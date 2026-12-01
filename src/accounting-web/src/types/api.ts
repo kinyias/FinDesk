@@ -422,6 +422,106 @@ export interface CompletePurchaseInvoiceRequest {
   notes?: string | null;
 }
 
+export interface PurchaseReturnSummaryDto {
+  id: string;
+  code: string;
+  supplierId: string;
+  supplierCode: string;
+  supplierName: string;
+  purchaseInvoiceId: string | null;
+  purchaseInvoiceCode: string | null;
+  returnDate: string;
+  itemCount: number;
+  totalQuantity: number;
+  totalAmount?: number | null;
+  refundedAmount?: number | null;
+  status: InvoiceStatus;
+  notes: string | null;
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface PurchaseReturnListResponse {
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  items: PurchaseReturnSummaryDto[];
+}
+
+export interface PurchaseReturnItemDto {
+  id: string;
+  productId: string;
+  productSku: string;
+  productName: string;
+  unitName: string;
+  purchaseInvoiceItemId: string | null;
+  quantity: number;
+  returnUnitCost?: number | null;
+  totalLineAmount?: number | null;
+  notes: string | null;
+}
+
+export interface PurchaseReturnDetailDto {
+  id: string;
+  code: string;
+  supplierId: string;
+  supplierCode: string;
+  supplierName: string;
+  purchaseInvoiceId: string | null;
+  purchaseInvoiceCode: string | null;
+  returnDate: string;
+  totalAmount?: number | null;
+  refundedAmount?: number | null;
+  status: InvoiceStatus;
+  notes: string | null;
+  createdAt: string;
+  createdBy: string;
+  items: PurchaseReturnItemDto[];
+  refundVouchers: PurchaseInvoicePaymentVoucherDto[];
+}
+
+export interface ReturnablePurchaseItemDto {
+  purchaseInvoiceItemId: string;
+  productId: string;
+  productSku: string;
+  productName: string;
+  unitName: string;
+  currentStock: number;
+  purchasedQuantity: number;
+  alreadyReturnedQuantity: number;
+  remainingQuantity: number;
+  netUnitCost?: number | null;
+}
+
+export interface ReturnablePurchaseInfoDto {
+  purchaseInvoiceId: string;
+  purchaseInvoiceCode: string;
+  supplierId: string;
+  supplierCode: string;
+  supplierName: string;
+  invoiceDate: string;
+  supplierCurrentPayable?: number | null;
+  items: ReturnablePurchaseItemDto[];
+}
+
+export interface CreatePurchaseReturnItemRequest {
+  productId: string;
+  purchaseInvoiceItemId?: string | null;
+  quantity: number;
+  returnUnitCost?: number | null;
+  notes?: string | null;
+}
+
+export interface CreatePurchaseReturnRequest {
+  supplierId: string;
+  purchaseInvoiceId?: string | null;
+  returnDate: string;
+  refundedAmount: number;
+  paymentMethod: PaymentMethod;
+  notes?: string | null;
+  items: CreatePurchaseReturnItemRequest[];
+}
+
 export interface ApiProblemDetails {
   title?: string;
   detail?: string;

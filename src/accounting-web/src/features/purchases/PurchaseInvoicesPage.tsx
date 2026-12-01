@@ -2,9 +2,12 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Alert,
   Button,
   DatePicker,
   Descriptions,
+  Input,
+  Modal,
   Popconfirm,
   Radio,
   Select,
@@ -20,6 +23,8 @@ import {
   CheckCircleOutlined,
   DeleteOutlined,
   EditOutlined,
+  RollbackOutlined,
+  StopOutlined,
 } from '@ant-design/icons';
 import type { Dayjs } from 'dayjs';
 import { apiEndpoints } from '../../api/endpoints';
@@ -63,6 +68,8 @@ function ExpandedPurchaseRow({
   onEditDraft,
   onCompleteDraft,
   onDeleteDraft,
+  onReturnPurchase,
+  onRequestCancel,
   completing,
   deleting,
 }: {
@@ -72,6 +79,8 @@ function ExpandedPurchaseRow({
   onEditDraft: (id: string) => void;
   onCompleteDraft: (id: string) => void;
   onDeleteDraft: (id: string) => void;
+  onReturnPurchase: (id: string) => void;
+  onRequestCancel: (detail: PurchaseInvoiceDetailDto) => void;
   completing: boolean;
   deleting: boolean;
 }) {
@@ -327,6 +336,25 @@ function ExpandedPurchaseRow({
           </Popconfirm>
         </Space>
       )}
+      {canManage && detail.status === 'Completed' && (
+        <Space wrap size={8}>
+          <Button
+            size="small"
+            icon={<RollbackOutlined />}
+            onClick={() => onReturnPurchase(detail.id)}
+          >
+            Trả hàng nhập
+          </Button>
+          <Button
+            size="small"
+            danger
+            icon={<StopOutlined />}
+            onClick={() => onRequestCancel(detail)}
+          >
+            Hủy phiếu nhập
+          </Button>
+        </Space>
+      )}
     </div>
   );
 }
@@ -344,6 +372,8 @@ export function PurchaseInvoicesPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const [cancelTarget, setCancelTarget] = useState<PurchaseInvoiceDetailDto | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
   const [visibleColumns, setVisibleColumns] = useState<string[]>([
     'code',
     'invoiceDate',
@@ -405,6 +435,22 @@ export function PurchaseInvoicesPage() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['purchase-invoices'] });
       message.success('Đã xóa phiếu nhập tạm.');
+    },
+    onError: (err) => message.error(getApiErrorMessage(err)),
+  });
+
+  const cancelMutation = useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      apiEndpoints.cancelPurchaseInvoice(id, reason),
+    onSuccess: (detail) => {
+      void queryClient.invalidateQueries({ queryKey: ['purchase-invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['purchase-invoice-detail', detail.id] });
+      void queryClient.invalidateQueries({ queryKey: ['products'] });
+      void queryClient.invalidateQueries({ queryKey: ['partners'] });
+      void queryClient.invalidateQueries({ queryKey: ['cash-vouchers'] });
+      setCancelTarget(null);
+      setCancelReason('');
+      message.success(`Đã hủy phiếu nhập ${detail.code} và tính lại giá vốn (MAC) cho các giao dịch liên quan.`);
     },
     onError: (err) => message.error(getApiErrorMessage(err)),
   });
@@ -638,12 +684,51 @@ export function PurchaseInvoicesPage() {
               onEditDraft={(id) => navigate(`/purchases/${id}/edit`)}
               onCompleteDraft={(id) => completeMutation.mutate(id)}
               onDeleteDraft={(id) => deleteMutation.mutate(id)}
+              onReturnPurchase={(id) => navigate(`/returns/purchases/new?purchaseInvoiceId=${id}`)}
+              onRequestCancel={(detail) => {
+                setCancelTarget(detail);
+                setCancelReason('');
+              }}
               completing={completeMutation.isPending}
               deleting={deleteMutation.isPending}
             />
           ),
         }}
       />
+
+      <Modal
+        title={cancelTarget ? `Hủy phiếu nhập hàng ${cancelTarget.code}` : 'Hủy phiếu nhập hàng'}
+        open={Boolean(cancelTarget)}
+        onCancel={() => setCancelTarget(null)}
+        okText="Xác nhận hủy phiếu & Tính lại giá vốn"
+        cancelText="Đóng"
+        okButtonProps={{ danger: true, disabled: !cancelReason.trim() }}
+        confirmLoading={cancelMutation.isPending}
+        onOk={() =>
+          cancelTarget &&
+          cancelMutation.mutate({ id: cancelTarget.id, reason: cancelReason.trim() })
+        }
+      >
+        <div className="space-y-3 py-2">
+          <Alert
+            type="warning"
+            showIcon
+            message="Cảnh báo ảnh hưởng tồn kho & giá vốn các phiếu bán sau đó"
+            description="Hệ thống sẽ sinh bút toán đảo kho CancelPurchase, hoàn trả công nợ NCC, tự động hủy phiếu chi liên quan (nếu có) và kích hoạt RecalculateCostEngine tính lại Giá vốn MAC cũng như giá vốn trên toàn bộ phiếu bán phát sinh sau phiếu nhập này."
+          />
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Lý do hủy phiếu <span className="text-red-500">*</span>
+            </label>
+            <Input.TextArea
+              rows={3}
+              placeholder="Nhập lý do hủy chứng từ nhập hàng (bắt buộc)..."
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+            />
+          </div>
+        </div>
+      </Modal>
     </ManagementPageShell>
   );
 }

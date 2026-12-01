@@ -15,6 +15,8 @@ import { PartnersPage } from './features/partners/PartnersPage';
 import { ProductsPage } from './features/products/ProductsPage';
 import { PurchaseInvoicesPage } from './features/purchases/PurchaseInvoicesPage';
 import { PurchaseOrderEditorPage } from './features/purchases/PurchaseOrderEditorPage';
+import { PurchaseReturnEditorPage } from './features/purchases/PurchaseReturnEditorPage';
+import { ReturnsPage } from './features/purchases/ReturnsPage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { FinDeskLayout } from './layouts/FinDeskLayout';
 import { useAppConfigStore } from './stores/useAppConfigStore';
@@ -72,16 +74,10 @@ function AppRoutes() {
               />
             }
           />
-          <Route
-            path="/returns"
-            element={
-              <ModulePlaceholderPage
-                title="Trả hàng Nhập & Trả hàng Bán"
-                sprintLabel="Phase 3 & 4"
-                description="Xử lý hoàn trả hàng nhập NCC và khách trả hàng bán kèm tự động tính lại giá vốn."
-              />
-            }
-          />
+          <Route path="/returns" element={<ReturnsPage />} />
+          <Route element={<RoleGuard allowedRoles={['Admin', 'Accountant']} requireCostPermission />}>
+            <Route path="/returns/purchases/new" element={<PurchaseReturnEditorPage />} />
+          </Route>
           <Route path="/partners/customers" element={<PartnersPage defaultMode="Customer" />} />
           <Route path="/partners/suppliers" element={<PartnersPage defaultMode="Supplier" />} />
           <Route path="/cashbook" element={<CashbookPage />} />

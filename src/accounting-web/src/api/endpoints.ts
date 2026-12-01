@@ -9,6 +9,7 @@ import type {
   CreateCashVoucherRequest,
   CreatePartnerRequest,
   CreateProductRequest,
+  CreatePurchaseReturnRequest,
   CreateUserRequest,
   CurrentUserDto,
   DebtType,
@@ -25,6 +26,9 @@ import type {
   ProductSummaryDto,
   PurchaseInvoiceDetailDto,
   PurchaseInvoiceListResponse,
+  PurchaseReturnDetailDto,
+  PurchaseReturnListResponse,
+  ReturnablePurchaseInfoDto,
   RoleDto,
   SavePurchaseInvoiceRequest,
   SystemSettingDto,
@@ -233,4 +237,27 @@ export const apiEndpoints = {
 
   updateAndCompletePurchaseInvoice: async (id: string, payload: SavePurchaseInvoiceRequest) =>
     (await httpClient.post<PurchaseInvoiceDetailDto>(`/api/purchase-invoices/${id}/save-and-complete`, payload)).data,
+
+  cancelPurchaseInvoice: async (id: string, cancelReason: string) =>
+    (await httpClient.post<PurchaseInvoiceDetailDto>(`/api/purchase-invoices/${id}/cancel`, { cancelReason })).data,
+
+  // Purchase Returns
+  getPurchaseReturns: async (params?: {
+    fromDate?: string;
+    toDate?: string;
+    supplierId?: string;
+    purchaseInvoiceId?: string;
+    search?: string;
+    page?: number;
+    pageSize?: number;
+  }) => (await httpClient.get<PurchaseReturnListResponse>('/api/purchase-returns', { params })).data,
+
+  getPurchaseReturnById: async (id: string) =>
+    (await httpClient.get<PurchaseReturnDetailDto>(`/api/purchase-returns/${id}`)).data,
+
+  getReturnableFromPurchase: async (purchaseInvoiceId: string) =>
+    (await httpClient.get<ReturnablePurchaseInfoDto>(`/api/purchase-returns/from-purchase/${purchaseInvoiceId}`)).data,
+
+  createPurchaseReturn: async (payload: CreatePurchaseReturnRequest) =>
+    (await httpClient.post<PurchaseReturnDetailDto>('/api/purchase-returns', payload)).data,
 };

@@ -71,6 +71,7 @@ class LanSignalRClient {
       if (this.connection === conn) {
         void queryClient.invalidateQueries({ queryKey: ['products'] });
         void queryClient.invalidateQueries({ queryKey: ['purchase-invoices'] });
+        void queryClient.invalidateQueries({ queryKey: ['purchase-returns'] });
       }
     });
 
