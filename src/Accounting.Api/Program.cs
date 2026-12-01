@@ -8,6 +8,7 @@ using Accounting.Api.Serialization;
 using Accounting.Api.Services;
 using Accounting.Application;
 using Accounting.Application.Abstractions;
+using Accounting.Application.Features.SystemSettings;
 using Accounting.Application.Security;
 using Accounting.Infrastructure;
 using Accounting.Infrastructure.Persistence;
@@ -48,6 +49,8 @@ try
     builder.Services.AddControllers();
     builder.Services.AddSignalR();
     builder.Services.AddSingleton<ILanConnectionTracker, InMemoryLanConnectionTracker>();
+    builder.Services.AddSingleton<IMaintenanceModeCoordinator, MaintenanceModeCoordinator>();
+    builder.Services.AddHostedService<PgBackupBackgroundService>();
     builder.Services.AddSingleton<IConfigureOptions<JsonOptions>, CostSensitiveJsonOptionsSetup>();
 
     builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
@@ -154,6 +157,7 @@ try
     }
 
     app.UseCors("LanCors");
+    app.UseMiddleware<MaintenanceModeMiddleware>();
     app.UseAuthentication();
     app.UseAuthorization();
 

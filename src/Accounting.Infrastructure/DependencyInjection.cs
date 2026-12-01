@@ -2,8 +2,10 @@ using Accounting.Application.Abstractions;
 using Accounting.Application.Features.Cashbook;
 using Accounting.Application.Features.Catalog;
 using Accounting.Application.Features.Reports;
+using Accounting.Application.Features.SystemSettings;
 using Accounting.Infrastructure.Excel;
 using Accounting.Infrastructure.Persistence;
+using Accounting.Infrastructure.Persistence.Interceptors;
 using Accounting.Infrastructure.Persistence.Queries;
 using Accounting.Infrastructure.Security;
 using Accounting.Infrastructure.Services;
@@ -17,6 +19,8 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services)
     {
+        services.AddScoped<AuditSaveChangesInterceptor>();
+
         services.AddDbContext<AccountingDbContext>((sp, options) =>
         {
             IConfiguration config = sp.GetRequiredService<IConfiguration>();
@@ -24,8 +28,9 @@ public static class DependencyInjection
                 ?? throw new InvalidOperationException("Thiếu ConnectionStrings:DefaultConnection trong cấu hình.");
 
             options.UseNpgsql(
-                connectionString,
-                npgsql => npgsql.MigrationsAssembly(typeof(AccountingDbContext).Assembly.FullName));
+                    connectionString,
+                    npgsql => npgsql.MigrationsAssembly(typeof(AccountingDbContext).Assembly.FullName))
+                .AddInterceptors(sp.GetRequiredService<AuditSaveChangesInterceptor>());
         });
 
         services.AddScoped<IAccountingDbContext>(sp => sp.GetRequiredService<AccountingDbContext>());
@@ -41,6 +46,8 @@ public static class DependencyInjection
         services.AddScoped<IProfitReportService, ProfitReportRepository>();
         services.AddScoped<IProfitReportExcelExporter, ProfitReportExcelExporter>();
         services.AddScoped<IDashboardOverviewService, DashboardOverviewRepository>();
+        services.AddScoped<IAuditLogService, AuditLogService>();
+        services.AddScoped<IPgBackupService, PgBackupService>();
 
         services.AddOptions<JwtOptions>()
             .Configure<IConfiguration>((opts, config) =>

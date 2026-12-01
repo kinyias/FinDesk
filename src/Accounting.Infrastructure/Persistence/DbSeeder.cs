@@ -5,6 +5,7 @@ using Accounting.Domain.Entities.Catalog;
 using Accounting.Domain.Entities.Partners;
 using Accounting.Domain.Entities.System;
 using Accounting.Domain.Enums;
+using Accounting.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace Accounting.Infrastructure.Persistence;
@@ -165,7 +166,13 @@ public sealed class DbSeeder(
             ("Company.BankAccountName", "", "string", "Tên chủ tài khoản ngân hàng VietQR"),
             ("Invoice.DefaultPaperSize", "A4", "string", "Khổ giấy in mặc định (A4 / A5 / K80)"),
             ("Invoice.FooterNote", "Cảm ơn Quý khách đã tin tưởng và ủng hộ!", "string", "Lời chúc / lưu ý in cuối Phiếu tính tiền"),
-            ("Delivery.FooterNote", "Vui lòng kiểm tra đủ số lượng và quy cách trước khi ký nhận.", "string", "Lưu ý in cuối Phiếu giao hàng")
+            ("Delivery.FooterNote", "Vui lòng kiểm tra đủ số lượng và quy cách trước khi ký nhận.", "string", "Lưu ý in cuối Phiếu giao hàng"),
+            ("Backup.AutoEnabled", "true", "bool", "Bật tự động sao lưu PostgreSQL hằng ngày"),
+            ("Backup.ScheduleTime", "22:00", "string", "Khung giờ chạy sao lưu tự động hằng ngày (HH:mm)"),
+            ("Backup.PgBinPath", "", "string", "Đường dẫn pg_dump.exe hoặc thư mục bin PostgreSQL (để trống = tự dò)"),
+            ("Backup.PrimaryDir", PgBackupService.DefaultPrimaryBackupDir, "string", "Thư mục lưu bản sao lưu chính (.zip)"),
+            ("Backup.SecondaryDir", "", "string", "Thư mục đồng bộ phụ (ổ đĩa thứ 2 / NAS / Google Drive / OneDrive)"),
+            ("Backup.RetentionDays", "30", "int", "Số ngày lưu giữ bản sao lưu luân phiên (mặc định 30 ngày)")
         ];
 
         bool changed = false;
