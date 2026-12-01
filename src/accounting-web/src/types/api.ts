@@ -796,3 +796,149 @@ export interface ApiProblemDetails {
   errorCode?: string;
   errors?: Record<string, string[]>;
 }
+
+export type DebtRefType =
+  | 'SalesInvoice'
+  | 'PurchaseInvoice'
+  | 'CashVoucher'
+  | 'CancelSalesInvoice'
+  | 'CancelPurchaseInvoice'
+  | 'SalesReturn'
+  | 'PurchaseReturn'
+  | 'OpeningBalance'
+  | 'Adjustment';
+
+export type InventoryRefType =
+  | 'Purchase'
+  | 'Sale'
+  | 'CancelPurchase'
+  | 'CancelSale'
+  | 'PurchaseReturn'
+  | 'SalesReturn'
+  | 'Adjustment';
+
+export interface DebtSummaryRowDto {
+  partnerId: string;
+  partnerCode: string;
+  partnerName: string;
+  partnerTypeLabel: string;
+  phone: string | null;
+  openingDebt: number;
+  periodIncrease: number;
+  periodDecrease: number;
+  closingDebt: number;
+}
+
+export interface DebtSummaryReportResponse {
+  debtType: DebtType;
+  fromDate: string;
+  toDate: string;
+  totalOpeningDebt: number;
+  totalPeriodIncrease: number;
+  totalPeriodDecrease: number;
+  totalClosingDebt: number;
+  isReconciled: boolean;
+  items: DebtSummaryRowDto[];
+}
+
+export interface DebtLedgerEntryDto {
+  id: string;
+  transactionDate: string;
+  refType: DebtRefType;
+  refTypeLabel: string;
+  refId: string;
+  refCode: string;
+  increaseAmount: number;
+  decreaseAmount: number;
+  amountChange: number;
+  runningBalance: number;
+  notes: string | null;
+  createdBy: string;
+}
+
+export interface PartnerDebtLedgerResponse {
+  partnerId: string;
+  partnerCode: string;
+  partnerName: string;
+  phone: string | null;
+  address: string | null;
+  debtType: DebtType;
+  fromDate: string;
+  toDate: string;
+  openingDebt: number;
+  periodIncrease: number;
+  periodDecrease: number;
+  closingDebt: number;
+  isReconciled: boolean;
+  entries: DebtLedgerEntryDto[];
+}
+
+export interface InventorySummaryRowDto {
+  productId: string;
+  sku: string;
+  productName: string;
+  categoryName: string | null;
+  unitName: string;
+  openingQty: number;
+  openingValue?: number | null;
+  inQty: number;
+  inValue?: number | null;
+  outQty: number;
+  outValue?: number | null;
+  closingQty: number;
+  closingValue?: number | null;
+  currentAvgCost?: number | null;
+}
+
+export interface InventorySummaryReportResponse {
+  fromDate: string;
+  toDate: string;
+  totalOpeningQty: number;
+  totalOpeningValue?: number | null;
+  totalInQty: number;
+  totalInValue?: number | null;
+  totalOutQty: number;
+  totalOutValue?: number | null;
+  totalClosingQty: number;
+  totalClosingValue?: number | null;
+  isReconciled: boolean;
+  items: InventorySummaryRowDto[];
+}
+
+export interface StockCardEntryDto {
+  id: string;
+  transactionDate: string;
+  refType: InventoryRefType;
+  refTypeLabel: string;
+  refId: string;
+  refCode: string;
+  inQty: number;
+  outQty: number;
+  qtyChange: number;
+  unitCost?: number | null;
+  totalCostChange?: number | null;
+  balanceQtyAfter: number;
+  avgCostAfter?: number | null;
+  notes: string | null;
+  createdBy: string;
+}
+
+export interface ProductStockCardResponse {
+  productId: string;
+  sku: string;
+  productName: string;
+  categoryName: string | null;
+  unitName: string;
+  fromDate: string;
+  toDate: string;
+  openingQty: number;
+  openingValue?: number | null;
+  inQty: number;
+  inValue?: number | null;
+  outQty: number;
+  outValue?: number | null;
+  closingQty: number;
+  closingValue?: number | null;
+  isReconciled: boolean;
+  entries: StockCardEntryDto[];
+}

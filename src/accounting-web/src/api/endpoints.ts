@@ -14,11 +14,14 @@ import type {
   CreateSalesReturnRequest,
   CreateUserRequest,
   CurrentUserDto,
+  DebtSummaryReportResponse,
   DebtType,
   HealthResponse,
+  InventorySummaryReportResponse,
   InvoiceStatus,
   LanClientsResponse,
   LoginRequest,
+  PartnerDebtLedgerResponse,
   PartnerDto,
   PartnerOpenDebtResponse,
   PartnerType,
@@ -26,6 +29,7 @@ import type {
   ProductImportConfirmResponse,
   ProductImportPreviewResponse,
   ProductQuickSearchDto,
+  ProductStockCardResponse,
   ProductSummaryDto,
   PurchaseInvoiceDetailDto,
   PurchaseInvoiceListResponse,
@@ -352,4 +356,98 @@ export const apiEndpoints = {
 
   createSalesReturn: async (payload: CreateSalesReturnRequest) =>
     (await httpClient.post<SalesReturnDetailDto>('/api/sales-returns', payload)).data,
+
+  // Reports (Công nợ & Xuất-Nhập-Tồn / Thẻ kho)
+  getDebtSummaryReport: async (params?: {
+    debtType?: DebtType;
+    fromDate?: string;
+    toDate?: string;
+    onlyWithBalance?: boolean;
+    search?: string;
+  }) => (await httpClient.get<DebtSummaryReportResponse>('/api/reports/debt/summary', { params })).data,
+
+  getPartnerDebtLedger: async (
+    partnerId: string,
+    params?: { debtType?: DebtType; fromDate?: string; toDate?: string },
+  ) =>
+    (
+      await httpClient.get<PartnerDebtLedgerResponse>(`/api/reports/debt/ledger/${partnerId}`, {
+        params,
+      })
+    ).data,
+
+  exportDebtSummaryExcel: async (params?: {
+    debtType?: DebtType;
+    fromDate?: string;
+    toDate?: string;
+    onlyWithBalance?: boolean;
+    search?: string;
+  }) => {
+    const res = await httpClient.get<Blob>('/api/reports/debt/export', {
+      params,
+      responseType: 'blob',
+    });
+    saveBlobAsFile(res.data, `FinDesk_CongNo_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  },
+
+  exportPartnerLedgerExcel: async (
+    partnerId: string,
+    params?: { debtType?: DebtType; fromDate?: string; toDate?: string },
+  ) => {
+    const res = await httpClient.get<Blob>(`/api/reports/debt/ledger/${partnerId}/export`, {
+      params,
+      responseType: 'blob',
+    });
+    saveBlobAsFile(
+      res.data,
+      `FinDesk_DoiChieuCongNo_${new Date().toISOString().slice(0, 10)}.xlsx`,
+    );
+  },
+
+  getInventorySummaryReport: async (params?: {
+    fromDate?: string;
+    toDate?: string;
+    categoryId?: string;
+    productId?: string;
+    search?: string;
+    onlyWithActivity?: boolean;
+  }) =>
+    (await httpClient.get<InventorySummaryReportResponse>('/api/reports/inventory/summary', { params }))
+      .data,
+
+  getProductStockCard: async (
+    productId: string,
+    params?: { fromDate?: string; toDate?: string },
+  ) =>
+    (
+      await httpClient.get<ProductStockCardResponse>(`/api/reports/inventory/stock-card/${productId}`, {
+        params,
+      })
+    ).data,
+
+  exportInventorySummaryExcel: async (params?: {
+    fromDate?: string;
+    toDate?: string;
+    categoryId?: string;
+    productId?: string;
+    search?: string;
+    onlyWithActivity?: boolean;
+  }) => {
+    const res = await httpClient.get<Blob>('/api/reports/inventory/export', {
+      params,
+      responseType: 'blob',
+    });
+    saveBlobAsFile(res.data, `FinDesk_XuatNhapTon_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  },
+
+  exportProductStockCardExcel: async (
+    productId: string,
+    params?: { fromDate?: string; toDate?: string },
+  ) => {
+    const res = await httpClient.get<Blob>(
+      `/api/reports/inventory/stock-card/${productId}/export`,
+      { params, responseType: 'blob' },
+    );
+    saveBlobAsFile(res.data, `FinDesk_TheKho_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  },
 };

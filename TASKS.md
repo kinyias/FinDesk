@@ -278,21 +278,21 @@
 **Mục tiêu Sprint:** Xây dựng tầng truy vấn Dapper tối ưu tốc độ cho 2 bộ báo cáo xương sống: Công nợ (Tổng hợp + Sổ chi tiết) và Xuất–Nhập–Tồn (XNT + Thẻ kho), đạt tốc độ `< 2s` trên dữ liệu 1 năm.
 
 * **Tầng Truy vấn Dapper & Tối ưu Index**
-  * [ ] **P5-S9-01** `[Infra]` `P0` Cấu hình `IDbConnectionFactory` (Npgsql + Dapper) dùng chung trong `Accounting.Infrastructure`, viết SQL tối ưu (CTE / Window Functions) và kiểm tra `EXPLAIN ANALYZE` trên bộ dữ liệu giả lập 1 năm (100.000+ dòng `InventoryTransactions` & `DebtTransactions`).
+  * [x] **P5-S9-01** `[Infra]` `P0` Cấu hình `IDbConnectionFactory` (Npgsql + Dapper) dùng chung trong `Accounting.Infrastructure`, viết SQL tối ưu (CTE / Window Functions) và kiểm tra `EXPLAIN ANALYZE` trên bộ dữ liệu giả lập 1 năm (100.000+ dòng `InventoryTransactions` & `DebtTransactions`).
 
 * **Báo cáo Công nợ Phải thu & Phải trả (`PLAN.md` §3.4.1)**
-  * [ ] **P5-S9-02** `[Infra]` `P0` Viết Dapper Query **Báo cáo Tổng hợp Công nợ theo kỳ** (cho cả `Receivable` và `Payable`): tính chính xác `Nợ đầu kỳ` (tổng hợp trước `FromDate`), `Phát sinh tăng` (Bán/Mua), `Phát sinh giảm` (Thu/Chi/Trả hàng), `Nợ cuối kỳ`; hỗ trợ lọc đối tác có số dư `!= 0`.
-  * [ ] **P5-S9-03** `[Infra]` `P0` Viết Dapper Query **Sổ chi tiết Công nợ từng đối tác (Ledger)**: liệt kê từng chứng từ hóa đơn và phiếu thu/chi theo dòng thời gian, tính lũy kế số dư (`RunningBalance`) sau mỗi giao dịch.
-  * [ ] **P5-S9-04** `[Infra]` `P1` Xây dựng `DebtReportExcelExporter` (ClosedXML): xuất bảng Tổng hợp công nợ và mẫu **Biên bản / Bảng đối chiếu công nợ chi tiết gửi khách hàng** định dạng chuẩn kế toán Việt Nam (format ô tiền tệ `#,##0`, số lượng `#,##0.##`).
+  * [x] **P5-S9-02** `[Infra]` `P0` Viết Dapper Query **Báo cáo Tổng hợp Công nợ theo kỳ** (cho cả `Receivable` và `Payable`): tính chính xác `Nợ đầu kỳ` (tổng hợp trước `FromDate`), `Phát sinh tăng` (Bán/Mua), `Phát sinh giảm` (Thu/Chi/Trả hàng), `Nợ cuối kỳ`; hỗ trợ lọc đối tác có số dư `!= 0`.
+  * [x] **P5-S9-03** `[Infra]` `P0` Viết Dapper Query **Sổ chi tiết Công nợ từng đối tác (Ledger)**: liệt kê từng chứng từ hóa đơn và phiếu thu/chi theo dòng thời gian, tính lũy kế số dư (`RunningBalance`) sau mỗi giao dịch.
+  * [x] **P5-S9-04** `[Infra]` `P1` Xây dựng `DebtReportExcelExporter` (ClosedXML): xuất bảng Tổng hợp công nợ và mẫu **Biên bản / Bảng đối chiếu công nợ chi tiết gửi khách hàng** định dạng chuẩn kế toán Việt Nam (format ô tiền tệ `#,##0`, số lượng `#,##0.##`).
 
 * **Báo cáo Xuất – Nhập – Tồn & Thẻ kho (`PLAN.md` §3.4.2)**
-  * [ ] **P5-S9-05** `[Infra]` `P0` Viết Dapper Query **Báo cáo Xuất – Nhập – Tồn (XNT)**: hiển thị song song **Số lượng** và **Giá trị (theo giá vốn)** cho 4 nhóm cột: `Tồn đầu kỳ`, `Nhập trong kỳ`, `Xuất trong kỳ`, `Tồn cuối kỳ`; lọc theo Nhóm hàng, Sản phẩm, khoảng thời gian.
-  * [ ] **P5-S9-06** `[Infra]` `P0` Viết Dapper Query **Thẻ kho (Stock Card)** cho từng `ProductId`: tra soát chi tiết từng lần nhập/xuất/hủy/điều chỉnh (`RefCode`, `RefType`, `QtyChange`, `UnitCost`, `TotalCostChange`, `BalanceQtyAfter`, `AvgCostAfter`).
-  * [ ] **P5-S9-07** `[Infra]` `P1` Xây dựng `InventoryReportExcelExporter` (ClosedXML): xuất báo cáo XNT (header gộp 2 tầng Số lượng & Giá trị, format ô tiền tệ `#,##0` và số lượng `#,##0.##`) và xuất Thẻ kho từng mã hàng.
+  * [x] **P5-S9-05** `[Infra]` `P0` Viết Dapper Query **Báo cáo Xuất – Nhập – Tồn (XNT)**: hiển thị song song **Số lượng** và **Giá trị (theo giá vốn)** cho 4 nhóm cột: `Tồn đầu kỳ`, `Nhập trong kỳ`, `Xuất trong kỳ`, `Tồn cuối kỳ`; lọc theo Nhóm hàng, Sản phẩm, khoảng thời gian.
+  * [x] **P5-S9-06** `[Infra]` `P0` Viết Dapper Query **Thẻ kho (Stock Card)** cho từng `ProductId`: tra soát chi tiết từng lần nhập/xuất/hủy/điều chỉnh (`RefCode`, `RefType`, `QtyChange`, `UnitCost`, `TotalCostChange`, `BalanceQtyAfter`, `AvgCostAfter`).
+  * [x] **P5-S9-07** `[Infra]` `P1` Xây dựng `InventoryReportExcelExporter` (ClosedXML): xuất báo cáo XNT (header gộp 2 tầng Số lượng & Giá trị, format ô tiền tệ `#,##0` và số lượng `#,##0.##`) và xuất Thẻ kho từng mã hàng.
 
 * **Frontend Báo cáo Công nợ & XNT**
-  * [ ] **P5-S9-08** `[Web]` `P0` Xây dựng trang **Báo cáo Công nợ** (Tab Phải thu KH / Phải trả NCC, filter số dư khác 0, click tên đối tác mở Drawer **Sổ chi tiết Công nợ** + nút Xuất đối chiếu Excel).
-  * [ ] **P5-S9-09** `[Web]` `P0` Xây dựng trang **Báo cáo Xuất–Nhập–Tồn**: bảng 8 cột số liệu (SL + Giá trị cho Đầu/Nhập/Xuất/Cuối), kiểm chứng tự động cờ đối soát (`Tồn cuối = Tồn đầu + Nhập - Xuất`), click từng mã hàng mở ngay **Drawer Thẻ kho (Stock Card)**.
+  * [x] **P5-S9-08** `[Web]` `P0` Xây dựng trang **Báo cáo Công nợ** (Tab Phải thu KH / Phải trả NCC, filter số dư khác 0, click tên đối tác mở Drawer **Sổ chi tiết Công nợ** + nút Xuất đối chiếu Excel).
+  * [x] **P5-S9-09** `[Web]` `P0` Xây dựng trang **Báo cáo Xuất–Nhập–Tồn**: bảng 8 cột số liệu (SL + Giá trị cho Đầu/Nhập/Xuất/Cuối), kiểm chứng tự động cờ đối soát (`Tồn cuối = Tồn đầu + Nhập - Xuất`), click từng mã hàng mở ngay **Drawer Thẻ kho (Stock Card)**.
 
 **Definition of Done (Sprint 9):**
 * Dữ liệu Công nợ và XNT/Thẻ kho đối soát khớp 100%; thời gian phản hồi query trên tập dữ liệu 1 năm `< 2 giây`; xuất Excel mở không lỗi định dạng.

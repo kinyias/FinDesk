@@ -17,6 +17,8 @@ import { PurchaseInvoicesPage } from './features/purchases/PurchaseInvoicesPage'
 import { PurchaseOrderEditorPage } from './features/purchases/PurchaseOrderEditorPage';
 import { PurchaseReturnEditorPage } from './features/purchases/PurchaseReturnEditorPage';
 import { ReturnsPage } from './features/purchases/ReturnsPage';
+import { DebtReportPage } from './features/reports/DebtReportPage';
+import { InventoryReportPage } from './features/reports/InventoryReportPage';
 import { PosPage } from './features/sales/PosPage';
 import { SalesInvoicesPage } from './features/sales/SalesInvoicesPage';
 import { SalesReturnEditorPage } from './features/sales/SalesReturnEditorPage';
@@ -68,26 +70,8 @@ function AppRoutes() {
           <Route path="/partners/customers" element={<PartnersPage defaultMode="Customer" />} />
           <Route path="/partners/suppliers" element={<PartnersPage defaultMode="Supplier" />} />
           <Route path="/cashbook" element={<CashbookPage />} />
-          <Route
-            path="/reports/debt"
-            element={
-              <ModulePlaceholderPage
-                title="Báo cáo Công nợ Phải thu / Phải trả"
-                sprintLabel="Phase 5 · Sprint 9"
-                description="Tổng hợp công nợ đầu kỳ, phát sinh, cuối kỳ và sổ chi tiết đối chiếu Excel."
-              />
-            }
-          />
-          <Route
-            path="/reports/inventory"
-            element={
-              <ModulePlaceholderPage
-                title="Báo cáo Xuất – Nhập – Tồn & Thẻ kho"
-                sprintLabel="Phase 5 · Sprint 9"
-                description="Theo dõi số lượng và giá trị tồn kho theo kỳ, tra cứu thẻ kho từng mã hàng."
-              />
-            }
-          />
+          <Route path="/reports/debt" element={<DebtReportPage />} />
+          <Route path="/reports/inventory" element={<InventoryReportPage />} />
 
           <Route element={<RoleGuard allowedRoles={['Admin', 'Accountant']} requireCostPermission />}>
             <Route
