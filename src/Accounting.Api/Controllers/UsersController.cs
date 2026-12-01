@@ -1,0 +1,62 @@
+using Accounting.Application.Features.Users;
+using Accounting.Application.Security;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Accounting.Api.Controllers;
+
+[ApiController]
+[Route("api/users")]
+[Authorize(Policy = PolicyNames.RequireAdmin)]
+public sealed class UsersController(IUserService userService) : ControllerBase
+{
+    [HttpGet]
+    public async Task<ActionResult<IReadOnlyList<UserDto>>> GetAll(CancellationToken cancellationToken)
+    {
+        IReadOnlyList<UserDto> users = await userService.GetAllAsync(cancellationToken);
+        return Ok(users);
+    }
+
+    [HttpGet("{id:guid}")]
+    public async Task<ActionResult<UserDto>> GetById(Guid id, CancellationToken cancellationToken)
+    {
+        UserDto user = await userService.GetByIdAsync(id, cancellationToken);
+        return Ok(user);
+    }
+
+    [HttpPost]
+    public async Task<ActionResult<UserDto>> Create(
+        [FromBody] CreateUserRequest request,
+        CancellationToken cancellationToken)
+    {
+        UserDto created = await userService.CreateAsync(request, cancellationToken);
+        return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
+    }
+
+    [HttpPut("{id:guid}")]
+    public async Task<ActionResult<UserDto>> Update(
+        Guid id,
+        [FromBody] UpdateUserRequest request,
+        CancellationToken cancellationToken)
+    {
+        UserDto updated = await userService.UpdateAsync(id, request, cancellationToken);
+        return Ok(updated);
+    }
+
+    [HttpPost("{id:guid}/reset-password")]
+    public async Task<IActionResult> ResetPassword(
+        Guid id,
+        [FromBody] ResetPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        await userService.ResetPasswordAsync(id, request, cancellationToken);
+        return NoContent();
+    }
+
+    [HttpGet("/api/roles")]
+    public async Task<ActionResult<IReadOnlyList<RoleDto>>> GetRoles(CancellationToken cancellationToken)
+    {
+        IReadOnlyList<RoleDto> roles = await userService.GetRolesAsync(cancellationToken);
+        return Ok(roles);
+    }
+}

@@ -1,0 +1,215 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using Accounting.Api.Middleware;
+using Accounting.Api.Serialization;
+using Accounting.Api.Services;
+using Accounting.Application;
+using Accounting.Application.Abstractions;
+using Accounting.Application.Security;
+using Accounting.Infrastructure;
+using Accounting.Infrastructure.Persistence;
+using Accounting.Infrastructure.Security;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi;
+using Serilog;
+
+Log.Logger = new LoggerConfiguration()
+    .WriteTo.Console(formatProvider: CultureInfo.InvariantCulture)
+    .CreateBootstrapLogger();
+
+try
+{
+    WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+
+    builder.Host.UseSerilog((context, services, configuration) => configuration
+        .ReadFrom.Configuration(context.Configuration)
+        .ReadFrom.Services(services)
+        .Enrich.FromLogContext()
+        .WriteTo.Console(formatProvider: CultureInfo.InvariantCulture)
+        .WriteTo.File(
+            path: Path.Combine(AppContext.BaseDirectory, "logs", "findesk-.log"),
+            formatProvider: CultureInfo.InvariantCulture,
+            rollingInterval: RollingInterval.Day,
+            retainedFileCountLimit: 30));
+
+    builder.Services.AddHttpContextAccessor();
+    builder.Services.AddScoped<ICurrentUserService, HttpCurrentUserService>();
+
+    builder.Services.AddApplication();
+    builder.Services.AddInfrastructure();
+
+    builder.Services.AddControllers();
+    builder.Services.AddSingleton<IConfigureOptions<JsonOptions>, CostSensitiveJsonOptionsSetup>();
+
+    builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+    builder.Services.AddProblemDetails();
+
+    builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+        .AddJwtBearer();
+
+    builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+        .Configure<IOptions<JwtOptions>>((options, jwtOptionsAccessor) =>
+        {
+            JwtOptions jwtOptions = jwtOptionsAccessor.Value;
+            if (string.IsNullOrWhiteSpace(jwtOptions.SecretKey) || jwtOptions.SecretKey.Length < 32)
+            {
+                throw new InvalidOperationException("Cấu hình Jwt:SecretKey không hợp lệ (tối thiểu 32 ký tự).");
+            }
+
+            options.TokenValidationParameters = new TokenValidationParameters
+            {
+                ValidateIssuer = true,
+                ValidIssuer = jwtOptions.Issuer,
+                ValidateAudience = true,
+                ValidAudience = jwtOptions.Audience,
+                ValidateIssuerSigningKey = true,
+                IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.SecretKey)),
+                ValidateLifetime = true,
+                ClockSkew = TimeSpan.FromSeconds(30)
+            };
+        });
+
+    builder.Services.AddAuthorizationBuilder()
+        .AddPolicy(PolicyNames.RequireAuthenticated, policy => policy.RequireAuthenticatedUser())
+        .AddPolicy(PolicyNames.RequireAdmin, policy => policy.RequireRole(RoleNames.Admin))
+        .AddPolicy(PolicyNames.RequireAdminOrAccountant, policy => policy.RequireRole(RoleNames.Admin, RoleNames.Accountant));
+
+    bool allowAnyLanOrigin = builder.Configuration.GetValue("Cors:AllowAnyLanOrigin", true);
+    HashSet<string> allowedOrigins = (builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [])
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    builder.Services.AddCors(options =>
+    {
+        options.AddPolicy("LanCors", policy =>
+        {
+            policy.SetIsOriginAllowed(origin => IsAllowedLanOrigin(origin, allowAnyLanOrigin, allowedOrigins))
+                .AllowAnyHeader()
+                .AllowAnyMethod()
+                .AllowCredentials();
+        });
+    });
+
+    builder.Services.AddEndpointsApiExplorer();
+    builder.Services.AddSwaggerGen(options =>
+    {
+        options.SwaggerDoc("v1", new OpenApiInfo
+        {
+            Title = "FinDesk Accounting LAN API",
+            Version = "v1",
+            Description = "ASP.NET Core .NET 10 Web API cho phần mềm kế toán & bán hàng nội địa FinDesk"
+        });
+
+        options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+        {
+            Name = "Authorization",
+            Type = SecuritySchemeType.Http,
+            Scheme = "bearer",
+            BearerFormat = "JWT",
+            In = ParameterLocation.Header,
+            Description = "Nhập JWT Access Token: Bearer {token}"
+        });
+
+        options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
+        {
+            [new OpenApiSecuritySchemeReference("Bearer", document)] = []
+        });
+    });
+
+    WebApplication app = builder.Build();
+
+    app.UseSerilogRequestLogging();
+    app.UseExceptionHandler();
+
+    if (app.Environment.IsDevelopment())
+    {
+        app.UseSwagger();
+        app.UseSwaggerUI(options =>
+        {
+            options.SwaggerEndpoint("/swagger/v1/swagger.json", "FinDesk API v1");
+        });
+    }
+
+    app.UseCors("LanCors");
+    app.UseAuthentication();
+    app.UseAuthorization();
+
+    app.MapControllers();
+
+    if (app.Configuration.GetValue("Database:AutoMigrateAndSeed", false))
+    {
+        using IServiceScope scope = app.Services.CreateScope();
+        AccountingDbContext dbContext = scope.ServiceProvider.GetRequiredService<AccountingDbContext>();
+        await dbContext.Database.MigrateAsync();
+
+        DbSeeder seeder = scope.ServiceProvider.GetRequiredService<DbSeeder>();
+        await seeder.SeedAsync();
+    }
+
+    await app.RunAsync();
+}
+catch (Exception ex) when (ex is not HostAbortedException)
+{
+    Log.Fatal(ex, "FinDesk API dừng đột ngột khi khởi động.");
+    throw;
+}
+finally
+{
+    await Log.CloseAndFlushAsync();
+}
+
+static bool IsAllowedLanOrigin(string origin, bool allowAnyLanOrigin, IReadOnlySet<string> configuredOrigins)
+{
+    if (string.IsNullOrWhiteSpace(origin))
+    {
+        return false;
+    }
+
+    if (configuredOrigins.Contains(origin))
+    {
+        return true;
+    }
+
+    if (!allowAnyLanOrigin || !Uri.TryCreate(origin, UriKind.Absolute, out Uri? uri))
+    {
+        return false;
+    }
+
+    if (uri.Scheme is not ("http" or "https"))
+    {
+        return false;
+    }
+
+    string host = uri.Host;
+    if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+        host.EndsWith(".local", StringComparison.OrdinalIgnoreCase))
+    {
+        return true;
+    }
+
+    if (IPAddress.TryParse(host, out IPAddress? ip) && ip.AddressFamily == AddressFamily.InterNetwork)
+    {
+        if (IPAddress.IsLoopback(ip))
+        {
+            return true;
+        }
+
+        byte[] bytes = ip.GetAddressBytes();
+        return bytes[0] switch
+        {
+            10 => true,
+            172 => bytes[1] >= 16 && bytes[1] <= 31,
+            192 => bytes[1] == 168,
+            _ => false
+        };
+    }
+
+    return false;
+}
+
+public partial class Program;
