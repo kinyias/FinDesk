@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using Accounting.Api.Hubs;
 using Accounting.Api.Middleware;
 using Accounting.Api.Serialization;
 using Accounting.Api.Services;
@@ -45,6 +46,8 @@ try
     builder.Services.AddInfrastructure();
 
     builder.Services.AddControllers();
+    builder.Services.AddSignalR();
+    builder.Services.AddSingleton<ILanConnectionTracker, InMemoryLanConnectionTracker>();
     builder.Services.AddSingleton<IConfigureOptions<JsonOptions>, CostSensitiveJsonOptionsSetup>();
 
     builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
@@ -72,6 +75,21 @@ try
                 IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.SecretKey)),
                 ValidateLifetime = true,
                 ClockSkew = TimeSpan.FromSeconds(30)
+            };
+
+            options.Events = new JwtBearerEvents
+            {
+                OnMessageReceived = context =>
+                {
+                    string? accessToken = context.Request.Query["access_token"];
+                    PathString path = context.HttpContext.Request.Path;
+                    if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs"))
+                    {
+                        context.Token = accessToken;
+                    }
+
+                    return Task.CompletedTask;
+                }
             };
         });
 
@@ -139,7 +157,14 @@ try
     app.UseAuthentication();
     app.UseAuthorization();
 
+    if (Directory.Exists(Path.Combine(app.Environment.ContentRootPath, "wwwroot")))
+    {
+        app.UseDefaultFiles();
+        app.UseStaticFiles();
+    }
+
     app.MapControllers();
+    app.MapHub<LanSyncHub>("/hubs/lan-sync");
 
     if (app.Configuration.GetValue("Database:AutoMigrateAndSeed", false))
     {
