@@ -106,3 +106,39 @@ public sealed class CashVoucher : AuditableEntity, IConcurrencyToken
     public string? CancelledBy { get; set; }
     public uint RowVersion { get; set; }
 }
+
+public sealed class PurchaseReturn : AuditableEntity, IConcurrencyToken
+{
+    public string Code { get; set; } = string.Empty;
+    public Guid SupplierId { get; set; }
+    public Partner? Supplier { get; set; }
+    public Guid? PurchaseInvoiceId { get; set; }
+    public PurchaseInvoice? PurchaseInvoice { get; set; }
+    public DateTimeOffset ReturnDate { get; set; } = DateTimeOffset.UtcNow;
+
+    public decimal TotalAmount { get; set; }
+    public decimal RefundedAmount { get; set; }
+
+    public InvoiceStatus Status { get; set; } = InvoiceStatus.Completed;
+    public string? Notes { get; set; }
+    public string? CancelReason { get; set; }
+    public DateTimeOffset? CancelledAt { get; set; }
+    public string? CancelledBy { get; set; }
+    public uint RowVersion { get; set; }
+
+    public ICollection<PurchaseReturnItem> Items { get; set; } = [];
+}
+
+public sealed class PurchaseReturnItem : BaseEntity
+{
+    public Guid PurchaseReturnId { get; set; }
+    public PurchaseReturn? PurchaseReturn { get; set; }
+    public Guid ProductId { get; set; }
+    public Product? Product { get; set; }
+    public Guid? PurchaseInvoiceItemId { get; set; }
+
+    public decimal Quantity { get; set; }
+    public decimal ReturnUnitCost { get; set; }
+    public decimal TotalLineAmount { get; set; }
+    public string? Notes { get; set; }
+}

@@ -159,3 +159,62 @@ public sealed class CashVoucherConfiguration : IEntityTypeConfiguration<CashVouc
         builder.HasIndex(x => x.PartnerId);
     }
 }
+
+public sealed class PurchaseReturnConfiguration : IEntityTypeConfiguration<PurchaseReturn>
+{
+    public void Configure(EntityTypeBuilder<PurchaseReturn> builder)
+    {
+        builder.ToTable("PurchaseReturns");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.Code).HasMaxLength(32).IsRequired();
+        builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(x => x.Notes).HasMaxLength(1000);
+        builder.Property(x => x.CancelReason).HasMaxLength(500);
+        builder.Property(x => x.CancelledBy).HasMaxLength(100);
+        builder.Property(x => x.CreatedBy).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.UpdatedBy).HasMaxLength(100);
+
+        builder.Property(x => x.TotalAmount).HasPrecision(18, 2);
+        builder.Property(x => x.RefundedAmount).HasPrecision(18, 2);
+        builder.Property(x => x.RowVersion).IsRowVersion();
+
+        builder.HasOne(x => x.Supplier)
+            .WithMany()
+            .HasForeignKey(x => x.SupplierId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(x => x.PurchaseInvoice)
+            .WithMany()
+            .HasForeignKey(x => x.PurchaseInvoiceId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(x => x.Code).IsUnique();
+        builder.HasIndex(x => new { x.SupplierId, x.ReturnDate });
+        builder.HasIndex(x => x.PurchaseInvoiceId);
+    }
+}
+
+public sealed class PurchaseReturnItemConfiguration : IEntityTypeConfiguration<PurchaseReturnItem>
+{
+    public void Configure(EntityTypeBuilder<PurchaseReturnItem> builder)
+    {
+        builder.ToTable("PurchaseReturnItems");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.Quantity).HasPrecision(18, 4);
+        builder.Property(x => x.ReturnUnitCost).HasPrecision(18, 4);
+        builder.Property(x => x.TotalLineAmount).HasPrecision(18, 2);
+        builder.Property(x => x.Notes).HasMaxLength(500);
+
+        builder.HasOne(x => x.PurchaseReturn)
+            .WithMany(x => x.Items)
+            .HasForeignKey(x => x.PurchaseReturnId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne(x => x.Product)
+            .WithMany()
+            .HasForeignKey(x => x.ProductId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
