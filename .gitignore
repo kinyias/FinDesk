@@ -49,6 +49,8 @@ Desktop.ini
 # Installer build outputs
 installer/Output/
 installer/*.exe
+installer/staging/
+installer/redist/
 
 # Local Windows symlink/junction for agent skills
 skills/

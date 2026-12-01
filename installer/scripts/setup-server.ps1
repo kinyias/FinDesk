@@ -1,0 +1,231 @@
+﻿<#
+.SYNOPSIS
+    Cài đặt & cấu hình máy chủ FinDesk LAN: PostgreSQL 16, DB/User, EF Core Migration,
+    Windows Service (LanAccountingServer) và Windows Firewall (Private/Domain TCP 5000).
+#>
+param(
+    [Parameter(Mandatory = $true)]
+    [string]$InstallDir,
+    [string]$PgSuperPassword = "postgres_admin_change_me",
+    [string]$AppDbName = "findesk_prod",
+    [string]$AppDbUser = "findesk",
+    [string]$AppDbPassword = "",
+    [int]$PgPort = 5432,
+    [int]$ApiPort = 5000,
+    [string]$RedistDir = ""
+)
+
+$ErrorActionPreference = 'Stop'
+
+function Write-Log([string]$Msg) {
+    $ts = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
+    Write-Host "[$ts] $Msg"
+}
+
+function Find-PsqlPath {
+    $cmd = Get-Command psql.exe -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+
+    foreach ($ver in @('16', '17', '18', '15')) {
+        $candidate = "C:\Program Files\PostgreSQL\$ver\bin\psql.exe"
+        if (Test-Path $candidate) { return $candidate }
+    }
+    return $null
+}
+
+function New-RandomHex([int]$ByteCount = 32) {
+    $bytes = New-Object byte[] $ByteCount
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    return ([BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant()
+}
+
+if ([string]::IsNullOrWhiteSpace($AppDbPassword)) {
+    $AppDbPassword = "FinDesk_" + (New-RandomHex -ByteCount 12)
+}
+
+Write-Log "Bắt đầu thiết lập FinDesk Server tại '$InstallDir'..."
+
+$apiDir = Join-Path $InstallDir "Api"
+$apiExe = Join-Path $apiDir "Accounting.Api.exe"
+if (-not (Test-Path $apiExe)) {
+    throw "Không tìm thấy '$apiExe'. Vui lòng kiểm tra lại thư mục cài đặt."
+}
+
+# 1. Kiểm tra hoặc cài đặt PostgreSQL 16 Silent
+$psqlPath = Find-PsqlPath
+if (-not $psqlPath -and -not [string]::IsNullOrWhiteSpace($RedistDir) -and (Test-Path $RedistDir)) {
+    $pgSetup = Get-ChildItem -Path $RedistDir -Filter "postgresql*windows-x64.exe" -ErrorAction SilentlyContinue |
+        Select-Object -First 1 -ExpandProperty FullName
+    if ($pgSetup -and (Test-Path $pgSetup)) {
+        Write-Log "Chưa thấy PostgreSQL trên máy. Đang chạy bộ cài silent: $pgSetup"
+        $pgArgs = @(
+            "--mode", "unattended",
+            "--unattendedmodeui", "none",
+            "--superpassword", $PgSuperPassword,
+            "--servicename", "postgresql-x64-16",
+            "--serverport", "$PgPort",
+            "--locale", "C"
+        )
+        $proc = Start-Process -FilePath $pgSetup -ArgumentList $pgArgs -Wait -PassThru -NoNewWindow
+        if ($proc.ExitCode -ne 0) {
+            throw "Cài đặt PostgreSQL thất bại với mã lỗi $($proc.ExitCode)."
+        }
+        $psqlPath = Find-PsqlPath
+    }
+}
+
+if (-not $psqlPath) {
+    throw "Không tìm thấy PostgreSQL (psql.exe) trên máy chủ và không có file cài đặt PostgreSQL 16 trong redist\. Vui lòng cài PostgreSQL 16 rồi chạy lại setup-server.ps1."
+}
+
+Write-Log "Đã phát hiện PostgreSQL CLI: $psqlPath"
+
+# Đảm bảo dịch vụ PostgreSQL đang chạy nếu có service cục bộ
+$pgService = Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($pgService -and $pgService.Status -ne 'Running') {
+    Write-Log "Khởi động service $($pgService.Name)..."
+    Start-Service -Name $pgService.Name
+    $pgService.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+}
+
+# 2. Khởi tạo role và database findesk_prod
+$localConfigPath = Join-Path $apiDir "appsettings.Local.json"
+if (-not (Test-Path $localConfigPath)) {
+    Write-Log "Khởi tạo user '$AppDbUser' và database '$AppDbName' trong PostgreSQL..."
+    $env:PGPASSWORD = $PgSuperPassword
+    try {
+        $roleExists = (& $psqlPath -h localhost -p $PgPort -U postgres -tAc "SELECT 1 FROM pg_roles WHERE rolname = '$AppDbUser'" 2>$null).Trim()
+        if ($roleExists -ne "1") {
+            & $psqlPath -h localhost -p $PgPort -U postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE $AppDbUser WITH LOGIN PASSWORD '$AppDbPassword';"
+            if ($LASTEXITCODE -ne 0) { throw "Không thể tạo role PostgreSQL '$AppDbUser'." }
+        }
+        else {
+            & $psqlPath -h localhost -p $PgPort -U postgres -v ON_ERROR_STOP=1 -c "ALTER ROLE $AppDbUser WITH LOGIN PASSWORD '$AppDbPassword';"
+            if ($LASTEXITCODE -ne 0) { throw "Không thể cập nhật mật khẩu role '$AppDbUser'." }
+        }
+
+        $dbExists = (& $psqlPath -h localhost -p $PgPort -U postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$AppDbName'" 2>$null).Trim()
+        if ($dbExists -ne "1") {
+            & $psqlPath -h localhost -p $PgPort -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE $AppDbName OWNER $AppDbUser;"
+            if ($LASTEXITCODE -ne 0) { throw "Không thể tạo database '$AppDbName'." }
+        }
+
+        & $psqlPath -h localhost -p $PgPort -U postgres -d $AppDbName -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS pg_trgm; CREATE EXTENSION IF NOT EXISTS unaccent;"
+    }
+    finally {
+        $env:PGPASSWORD = ""
+    }
+
+    $jwtSecret = New-RandomHex -ByteCount 32
+    $localConfig = [ordered]@{
+        Urls = "http://0.0.0.0:$ApiPort"
+        ConnectionStrings = @{
+            DefaultConnection = "Host=localhost;Port=$PgPort;Database=$AppDbName;Username=$AppDbUser;Password=$AppDbPassword"
+        }
+        Jwt = @{
+            Issuer = "FinDesk.LanServer"
+            Audience = "FinDesk.Clients"
+            SecretKey = $jwtSecret
+            AccessTokenMinutes = 60
+        }
+        Cors = @{
+            AllowAnyLanOrigin = $true
+        }
+        Database = @{
+            AutoMigrateAndSeed = $true
+        }
+    }
+
+    $localConfig | ConvertTo-Json -Depth 5 | Set-Content -Path $localConfigPath -Encoding UTF8
+    Write-Log "Đã tạo tệp cấu hình bảo mật '$localConfigPath'."
+}
+else {
+    Write-Log "Giữ nguyên tệp cấu hình hiện có '$localConfigPath' (chế độ nâng cấp an toàn)."
+}
+
+# Tạo thư mục sao lưu mặc định
+$backupRoot = "C:\ProgramData\FinDesk\Backups"
+if (-not (Test-Path $backupRoot)) {
+    New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
+}
+
+# 3. Chạy EF Core Migration & Seeding (--migrate-only)
+Write-Log "Đang chạy EF Core migration và khởi tạo dữ liệu gốc..."
+$migrateProc = Start-Process -FilePath $apiExe -ArgumentList "--migrate-only" -WorkingDirectory $apiDir -Wait -PassThru -NoNewWindow
+if ($migrateProc.ExitCode -ne 0) {
+    throw "EF Core Migration (--migrate-only) thất bại với mã lỗi $($migrateProc.ExitCode). Kiểm tra logs tại '$apiDir\logs'."
+}
+
+# 4. Đăng ký & khởi động Windows Service LanAccountingServer (Automatic + Auto Recovery)
+$serviceName = "LanAccountingServer"
+$existingSvc = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+if ($existingSvc) {
+    Write-Log "Dừng và cập nhật lại Windows Service '$serviceName'..."
+    if ($existingSvc.Status -ne 'Stopped') {
+        Stop-Service -Name $serviceName -Force -ErrorAction SilentlyContinue
+        $existingSvc.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(20))
+    }
+    & sc.exe delete $serviceName | Out-Null
+    Start-Sleep -Seconds 2
+}
+
+$binPathArg = "`"$apiExe`""
+& sc.exe create $serviceName "binPath=" $binPathArg "start=" "auto" "DisplayName=" "FinDesk Accounting LAN Server" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Không thể tạo Windows Service '$serviceName'." }
+
+& sc.exe description $serviceName "Máy chủ API, SignalR và sao lưu tự động trên mạng LAN cho phần mềm kế toán FinDesk." | Out-Null
+& sc.exe failure $serviceName "reset=" 86400 "actions=" "restart/5000/restart/15000/restart/30000" | Out-Null
+& sc.exe failureflag $serviceName 1 | Out-Null
+
+Write-Log "Đang khởi động Windows Service '$serviceName'..."
+Start-Service -Name $serviceName
+
+$healthOk = $false
+$healthUrl = "http://127.0.0.1:$ApiPort/api/health"
+for ($i = 0; $i -lt 30; $i++) {
+    try {
+        $resp = Invoke-RestMethod -Uri $healthUrl -TimeoutSec 2 -ErrorAction Stop
+        if ($resp.status -eq 'Healthy') {
+            $healthOk = $true
+            break
+        }
+    }
+    catch {
+        Start-Sleep -Seconds 1
+    }
+}
+
+if (-not $healthOk) {
+    throw "Windows Service '$serviceName' không phản hồi /api/health sau 30 giây."
+}
+Write-Log "Service '$serviceName' đã khởi động thành công trên cổng TCP $ApiPort."
+
+# 5. Mở Windows Firewall chỉ cho dải mạng nội bộ (Private & Domain)
+$ruleName = "FinDesk Accounting LAN API (TCP $ApiPort)"
+try {
+    Remove-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue
+    New-NetFirewallRule `
+        -DisplayName $ruleName `
+        -Description "Cho phép các máy trạm LAN truy cập FinDesk Server cổng $ApiPort trong mạng Private/Domain (chặn Public)." `
+        -Direction Inbound `
+        -Protocol TCP `
+        -LocalPort $ApiPort `
+        -Profile Private, Domain `
+        -Action Allow | Out-Null
+    Write-Log "Đã cấu hình Windows Firewall Inbound Rule '$ruleName' (Profile: Private, Domain)."
+}
+catch {
+    Write-Log "Thử fallback netsh advfirewall cho rule '$ruleName'..."
+    & netsh advfirewall firewall delete rule "name=$ruleName" | Out-Null
+    & netsh advfirewall firewall add rule "name=$ruleName" "dir=in" "action=allow" "protocol=TCP" "localport=$ApiPort" "profile=private,domain" | Out-Null
+}
+
+# 6. Lưu địa chỉ IP LAN hiện tại để hiển thị sau khi cài xong
+$detectScript = Join-Path $PSScriptRoot "detect-lan-ip.ps1"
+$lanInfoPath = "C:\ProgramData\FinDesk\server-lan-info.txt"
+if (Test-Path $detectScript) {
+    $urls = & $detectScript -ApiPort $ApiPort -OutFile $lanInfoPath
+    Write-Log "Địa chỉ truy cập LAN:`n$urls"
+}
+
+Write-Log "Hoàn tất thiết lập FinDesk Server."
