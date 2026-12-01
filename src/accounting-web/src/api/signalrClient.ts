@@ -9,6 +9,7 @@ import { useAuthStore } from '../stores/useAuthStore';
 import { useLanStatusStore } from '../stores/useLanStatusStore';
 import type { ConnectedClientDto } from '../types/api';
 import { extractHostLabel } from '../utils/formatters';
+import { queryClient } from './queryClient';
 
 class LanSignalRClient {
   private connection: HubConnection | null = null;
@@ -63,6 +64,13 @@ class LanSignalRClient {
     conn.on('ClientsUpdated', (clients: ConnectedClientDto[]) => {
       if (this.connection === conn) {
         useLanStatusStore.getState().setOnlineClients(clients);
+      }
+    });
+
+    conn.on('StockUpdated', () => {
+      if (this.connection === conn) {
+        void queryClient.invalidateQueries({ queryKey: ['products'] });
+        void queryClient.invalidateQueries({ queryKey: ['purchase-invoices'] });
       }
     });
 

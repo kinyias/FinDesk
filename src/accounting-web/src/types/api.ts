@@ -317,6 +317,111 @@ export interface HealthResponse {
   machineName: string;
 }
 
+export interface PurchaseInvoiceSummaryDto {
+  id: string;
+  code: string;
+  supplierId: string;
+  supplierCode: string;
+  supplierName: string;
+  invoiceDate: string;
+  itemCount: number;
+  totalQuantity: number;
+  subTotal?: number | null;
+  discount?: number | null;
+  extraCost?: number | null;
+  totalAmount?: number | null;
+  paidAmount?: number | null;
+  status: InvoiceStatus;
+  notes: string | null;
+  cancelReason: string | null;
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface PurchaseInvoiceListResponse {
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  items: PurchaseInvoiceSummaryDto[];
+}
+
+export interface PurchaseInvoiceItemDto {
+  id: string;
+  productId: string;
+  productSku: string;
+  productName: string;
+  unitName: string;
+  quantity: number;
+  unitPrice?: number | null;
+  discountAmount?: number | null;
+  allocatedCost?: number | null;
+  netUnitCost?: number | null;
+  totalLineAmount?: number | null;
+  notes: string | null;
+}
+
+export interface PurchaseInvoicePaymentVoucherDto {
+  id: string;
+  code: string;
+  voucherType: VoucherType;
+  paymentMethod: PaymentMethod;
+  paymentMethodLabel: string;
+  amount?: number | null;
+  voucherDate: string;
+  status: InvoiceStatus;
+  description: string | null;
+}
+
+export interface PurchaseInvoiceDetailDto {
+  id: string;
+  code: string;
+  supplierId: string;
+  supplierCode: string;
+  supplierName: string;
+  supplierCurrentPayable?: number | null;
+  invoiceDate: string;
+  subTotal?: number | null;
+  discount?: number | null;
+  extraCost?: number | null;
+  totalAmount?: number | null;
+  paidAmount?: number | null;
+  status: InvoiceStatus;
+  notes: string | null;
+  cancelReason: string | null;
+  cancelledAt: string | null;
+  cancelledBy: string | null;
+  createdAt: string;
+  createdBy: string;
+  items: PurchaseInvoiceItemDto[];
+  paymentVouchers: PurchaseInvoicePaymentVoucherDto[];
+}
+
+export interface SavePurchaseInvoiceItemRequest {
+  productId: string;
+  quantity: number;
+  unitPrice: number;
+  discountAmount: number;
+  notes?: string | null;
+}
+
+export interface SavePurchaseInvoiceRequest {
+  supplierId: string;
+  invoiceDate: string;
+  discount: number;
+  extraCost: number;
+  paidAmount: number;
+  paymentMethod: PaymentMethod;
+  notes?: string | null;
+  items: SavePurchaseInvoiceItemRequest[];
+}
+
+export interface CompletePurchaseInvoiceRequest {
+  paidAmount?: number | null;
+  paymentMethod?: PaymentMethod | null;
+  paymentDate?: string | null;
+  notes?: string | null;
+}
+
 export interface ApiProblemDetails {
   title?: string;
   detail?: string;

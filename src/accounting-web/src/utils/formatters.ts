@@ -50,6 +50,26 @@ export function formatVnd(
   return showSymbol ? `${formatted} ₫` : formatted;
 }
 
+const unitPriceFormatter = new Intl.NumberFormat('vi-VN', {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 4,
+});
+
+/**
+ * Định dạng đơn giá / giá vốn cho phép tối đa 4 chữ số thập phân khi có số lẻ (VD: 11.728,3 ₫).
+ */
+export function formatUnitPrice(
+  value: number | string | null | undefined,
+  emptyText = '—',
+): string {
+  const num = toNumeric(value);
+  if (num === null) {
+    return emptyText;
+  }
+  const normalized = Object.is(num, -0) ? 0 : num;
+  return `${unitPriceFormatter.format(normalized)} ₫`;
+}
+
 /**
  * Định dạng số lượng theo locale vi-VN (tối đa 4 chữ số thập phân, bỏ số 0 thừa).
  */

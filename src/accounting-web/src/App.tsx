@@ -13,6 +13,8 @@ import { ModulePlaceholderPage } from './features/common/ModulePlaceholderPage';
 import { OverviewPage } from './features/overview/OverviewPage';
 import { PartnersPage } from './features/partners/PartnersPage';
 import { ProductsPage } from './features/products/ProductsPage';
+import { PurchaseInvoicesPage } from './features/purchases/PurchaseInvoicesPage';
+import { PurchaseOrderEditorPage } from './features/purchases/PurchaseOrderEditorPage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { FinDeskLayout } from './layouts/FinDeskLayout';
 import { useAppConfigStore } from './stores/useAppConfigStore';
@@ -55,16 +57,11 @@ function AppRoutes() {
               />
             }
           />
-          <Route
-            path="/purchases"
-            element={
-              <ModulePlaceholderPage
-                title="Nhập hàng & Phân bổ chi phí"
-                sprintLabel="Phase 3 · Sprint 4–5"
-                description="Lập hóa đơn mua hàng, phân bổ chiết khấu/chi phí vận chuyển và tự động tính Giá vốn bình quân gia quyền di động (MAC)."
-              />
-            }
-          />
+          <Route path="/purchases" element={<PurchaseInvoicesPage />} />
+          <Route element={<RoleGuard allowedRoles={['Admin', 'Accountant']} requireCostPermission />}>
+            <Route path="/purchases/new" element={<PurchaseOrderEditorPage />} />
+            <Route path="/purchases/:id/edit" element={<PurchaseOrderEditorPage />} />
+          </Route>
           <Route
             path="/sales-invoices"
             element={

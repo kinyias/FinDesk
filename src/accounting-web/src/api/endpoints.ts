@@ -5,6 +5,7 @@ import type {
   CashVoucherListResponse,
   CategoryDto,
   CategoryTreeNodeDto,
+  CompletePurchaseInvoiceRequest,
   CreateCashVoucherRequest,
   CreatePartnerRequest,
   CreateProductRequest,
@@ -22,7 +23,10 @@ import type {
   ProductImportPreviewResponse,
   ProductQuickSearchDto,
   ProductSummaryDto,
+  PurchaseInvoiceDetailDto,
+  PurchaseInvoiceListResponse,
   RoleDto,
+  SavePurchaseInvoiceRequest,
   SystemSettingDto,
   UnitDto,
   UpdatePartnerRequest,
@@ -196,4 +200,37 @@ export const apiEndpoints = {
 
   getOnlineLanClients: async () =>
     (await httpClient.get<LanClientsResponse>('/api/lan/clients')).data,
+
+  // Purchase Invoices
+  getPurchaseInvoices: async (params?: {
+    fromDate?: string;
+    toDate?: string;
+    supplierId?: string;
+    status?: InvoiceStatus;
+    search?: string;
+    page?: number;
+    pageSize?: number;
+  }) => (await httpClient.get<PurchaseInvoiceListResponse>('/api/purchase-invoices', { params })).data,
+
+  getPurchaseInvoiceById: async (id: string) =>
+    (await httpClient.get<PurchaseInvoiceDetailDto>(`/api/purchase-invoices/${id}`)).data,
+
+  createPurchaseDraft: async (payload: SavePurchaseInvoiceRequest) =>
+    (await httpClient.post<PurchaseInvoiceDetailDto>('/api/purchase-invoices', payload)).data,
+
+  updatePurchaseDraft: async (id: string, payload: SavePurchaseInvoiceRequest) =>
+    (await httpClient.put<PurchaseInvoiceDetailDto>(`/api/purchase-invoices/${id}`, payload)).data,
+
+  deletePurchaseDraft: async (id: string) => {
+    await httpClient.delete(`/api/purchase-invoices/${id}`);
+  },
+
+  completePurchaseInvoice: async (id: string, payload?: CompletePurchaseInvoiceRequest) =>
+    (await httpClient.post<PurchaseInvoiceDetailDto>(`/api/purchase-invoices/${id}/complete`, payload ?? {})).data,
+
+  createAndCompletePurchaseInvoice: async (payload: SavePurchaseInvoiceRequest) =>
+    (await httpClient.post<PurchaseInvoiceDetailDto>('/api/purchase-invoices/complete', payload)).data,
+
+  updateAndCompletePurchaseInvoice: async (id: string, payload: SavePurchaseInvoiceRequest) =>
+    (await httpClient.post<PurchaseInvoiceDetailDto>(`/api/purchase-invoices/${id}/save-and-complete`, payload)).data,
 };
