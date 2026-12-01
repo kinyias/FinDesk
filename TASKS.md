@@ -72,25 +72,25 @@
 **Mục tiêu Sprint:** Chạy được Desktop App (`.exe`) nhúng React SPA qua WebView2, kết nối JS↔C# Bridge, cập nhật trạng thái LAN qua SignalR và hoàn thiện khung giao diện chuẩn KiotViet.
 
 * **Khởi tạo Frontend SPA (`accounting-web`)**
-  * [ ] **P1-S2-01** `[Web]` `P0` Khởi tạo `accounting-web` với React 18 + TypeScript + Vite + Ant Design 5 + Tailwind CSS (cấu hình locale `vi_VN`, theme màu chủ đạo `#0070F4`, hover `#0052CC`, nền `#F4F6F8`, cấu hình tương thích giữa Tailwind và Ant Design 5).
-  * [ ] **P1-S2-01b** `[Web]` `P0` Xây dựng bộ helper & component **định dạng tiền tệ Việt Nam**: `formatVnd()` dùng `Intl.NumberFormat('vi-VN')` (dấu chấm phân cách hàng nghìn, không hiện `.00` thừa, VD: `1.250.000 ₫` hoặc `1.250.000`), `formatQty()` cho số lượng, và component `CurrencyInput` (Ant Design `InputNumber` tự format dấu `.` khi gõ và parse chuẩn về `number`/`decimal`).
-  * [ ] **P1-S2-02** `[Web]` `P0` Cấu hình Axios client (dynamic `baseURL` lấy từ DesktopShell Bridge hoặc `.env` khi chạy web, interceptor đính kèm JWT & auto refresh token), TanStack Query client và Zustand store (`useAuthStore`, `useAppConfigStore`, `useLanStatusStore`).
-  * [ ] **P1-S2-03** `[Web]` `P0` Xây dựng màn hình Đăng nhập & Route Guard theo Role (`Admin`, `Accountant`, `SalesStaff`), cơ chế ẩn các tab/cột nhạy cảm tương ứng với dữ liệu Backend trả về.
+  * [x] **P1-S2-01** `[Web]` `P0` Khởi tạo `accounting-web` với React 18 + TypeScript + Vite + Ant Design 5 + Tailwind CSS (cấu hình locale `vi_VN`, theme màu chủ đạo `#0070F4`, hover `#0052CC`, nền `#F4F6F8`, cấu hình tương thích giữa Tailwind và Ant Design 5).
+  * [x] **P1-S2-01b** `[Web]` `P0` Xây dựng bộ helper & component **định dạng tiền tệ Việt Nam**: `formatVnd()` dùng `Intl.NumberFormat('vi-VN')` (dấu chấm phân cách hàng nghìn, không hiện `.00` thừa, VD: `1.250.000 ₫` hoặc `1.250.000`), `formatQty()` cho số lượng, và component `CurrencyInput` (Ant Design `InputNumber` tự format dấu `.` khi gõ và parse chuẩn về `number`/`decimal`).
+  * [x] **P1-S2-02** `[Web]` `P0` Cấu hình Axios client (dynamic `baseURL` lấy từ DesktopShell Bridge hoặc `.env` khi chạy web, interceptor đính kèm JWT & auto refresh token), TanStack Query client và Zustand store (`useAuthStore`, `useAppConfigStore`, `useLanStatusStore`).
+  * [x] **P1-S2-03** `[Web]` `P0` Xây dựng màn hình Đăng nhập & Route Guard theo Role (`Admin`, `Accountant`, `SalesStaff`), cơ chế ẩn các tab/cột nhạy cảm tương ứng với dữ liệu Backend trả về.
 
 * **Desktop Shell (`Accounting.DesktopShell`) & Cầu nối JS ↔ C#**
-  * [ ] **P1-S2-04** `[Shell]` `P0` Tạo project WPF (.NET 10) tích hợp `Microsoft.WebView2`, cấu hình `appsettings.json` / local config lưu `Mode` (`Server` hoặc `Client`) và `ServerUrl` (VD: `http://192.168.1.100:5000`).
-  * [ ] **P1-S2-05** `[Shell]` `P0` Xây dựng màn hình cấu hình **LAN Config Dialog** (WPF native) khi khởi động lần đầu ở chế độ Client hoặc khi mất kết nối: nhập IP/Port Server, nút "Kiểm tra kết nối" (`/api/health`), lưu cấu hình cục bộ theo máy trạm.
-  * [ ] **P1-S2-06** `[Shell]` `P0` Xây dựng `HostBridge` (C# `HostObject` / `WebMessageReceived` <-> `window.chrome.webview` phía JS) hỗ trợ các lệnh nền tảng: `getAppConfig()`, `saveServerUrl(url)`, `getInstalledPrinters()`, `getMachineName()`.
-  * [ ] **P1-S2-07** `[Web]` `P1` Xây dựng `src/bridge/desktopBridge.ts` bọc giao tiếp với `window.chrome.webview` kèm fallback an toàn khi mở app trên trình duyệt Chrome/Edge thường trong mạng LAN.
+  * [x] **P1-S2-04** `[Shell]` `P0` Tạo project WPF (.NET 10) tích hợp `Microsoft.WebView2`, cấu hình `appsettings.json` / local config lưu `Mode` (`Server` hoặc `Client`) và `ServerUrl` (VD: `http://192.168.1.100:5000`).
+  * [x] **P1-S2-05** `[Shell]` `P0` Xây dựng màn hình cấu hình **LAN Config Dialog** (WPF native) khi khởi động lần đầu ở chế độ Client hoặc khi mất kết nối: nhập IP/Port Server, nút "Kiểm tra kết nối" (`/api/health`), lưu cấu hình cục bộ theo máy trạm.
+  * [x] **P1-S2-06** `[Shell]` `P0` Xây dựng `HostBridge` (C# `HostObject` / `WebMessageReceived` <-> `window.chrome.webview` phía JS) hỗ trợ các lệnh nền tảng: `getAppConfig()`, `saveServerUrl(url)`, `getInstalledPrinters()`, `getMachineName()`.
+  * [x] **P1-S2-07** `[Web]` `P1` Xây dựng `src/bridge/desktopBridge.ts` bọc giao tiếp với `window.chrome.webview` kèm fallback an toàn khi mở app trên trình duyệt Chrome/Edge thường trong mạng LAN.
 
 * **SignalR LAN Sync & Khung Giao diện KiotViet (`PLAN.md` §5)**
-  * [ ] **P1-S2-08** `[Api]` `P1` Cấu hình SignalR Hub (`LanSyncHub` tại `/hubs/lan-sync`) xác thực qua JWT query token, quản lý danh sách máy trạm đang online (`MachineName`, `UserName`).
-  * [ ] **P1-S2-09** `[Web]` `P1` Xây dựng `signalrClient.ts` tự động reconnect và cập nhật chấm trạng thái trên Top Bar (`LAN Online — <ServerIP>` màu xanh / `Mất kết nối` màu đỏ).
-  * [ ] **P1-S2-10** `[Web]` `P0` Xây dựng **Layout 2 tầng chuẩn KiotViet** (mang tên thương hiệu **FinDesk** trên tiêu đề cửa sổ, màn hình đăng nhập & Top Bar):
+  * [x] **P1-S2-08** `[Api]` `P1` Cấu hình SignalR Hub (`LanSyncHub` tại `/hubs/lan-sync`) xác thực qua JWT query token, quản lý danh sách máy trạm đang online (`MachineName`, `UserName`).
+  * [x] **P1-S2-09** `[Web]` `P1` Xây dựng `signalrClient.ts` tự động reconnect và cập nhật chấm trạng thái trên Top Bar (`LAN Online — <ServerIP>` màu xanh / `Mất kết nối` màu đỏ).
+  * [x] **P1-S2-10** `[Web]` `P0` Xây dựng **Layout 2 tầng chuẩn KiotViet** (mang tên thương hiệu **FinDesk** trên tiêu đề cửa sổ, màn hình đăng nhập & Top Bar):
     * Tầng trên (mỏng): Tên doanh nghiệp, chấm xanh `LAN Online — <IP>`, nút chuyển nhanh **Màn hình Bán hàng**, thông báo, menu Tài khoản / Cấu hình máy trạm.
     * Tầng chính (xanh dương `#0070F4`): `Tổng quan` · `Hàng hóa` · `Giao dịch` (Nhập hàng / Hóa đơn / Trả hàng) · `Đối tác` (Khách hàng / NCC) · `Sổ quỹ` · `Báo cáo` · `Thiết lập`.
-  * [ ] **P1-S2-11** `[Web]` `P1` Xây dựng bộ Layout Component dùng chung cho các trang quản lý: `LeftFilterSidebar` (rộng `240px`), `TableToolbar` (Thêm mới, Xuất Excel, Chọn cột hiển thị), `CompactDataTable` (mật độ cao, hỗ trợ Expandable Row, số tiền căn phải font `tabular-nums` đậm).
-  * [ ] **P1-S2-12** `[Test]` `P1` Kiểm thử chạy thử `Accounting.Api` trên máy Server và kết nối từ 1 máy Client qua IP LAN (verify API, SignalR Online dot, đăng nhập bằng 2 role khác nhau).
+  * [x] **P1-S2-11** `[Web]` `P1` Xây dựng bộ Layout Component dùng chung cho các trang quản lý: `LeftFilterSidebar` (rộng `240px`), `TableToolbar` (Thêm mới, Xuất Excel, Chọn cột hiển thị), `CompactDataTable` (mật độ cao, hỗ trợ Expandable Row, số tiền căn phải font `tabular-nums` đậm).
+  * [x] **P1-S2-12** `[Test]` `P1` Kiểm thử chạy thử `Accounting.Api` trên máy Server và kết nối từ 1 máy Client qua IP LAN (verify API, SignalR Online dot, đăng nhập bằng 2 role khác nhau).
 
 **Definition of Done (Sprint 2 / Phase 1):**
 * Mở `Accounting.DesktopShell.exe` trên máy chủ và máy trạm LAN, kết nối thành công qua IP tĩnh LAN.
