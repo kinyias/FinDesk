@@ -1,4 +1,5 @@
 using Accounting.Application.Abstractions;
+using Accounting.Application.Features.Cashbook;
 using Accounting.Application.Features.Catalog;
 using Accounting.Infrastructure.Excel;
 using Accounting.Infrastructure.Persistence;
@@ -30,6 +31,7 @@ public static class DependencyInjection
         services.AddScoped<DbSeeder>();
         services.AddScoped<IProductQuickSearchQuery, ProductQuickSearchRepository>();
         services.AddScoped<IProductExcelService, ProductExcelService>();
+        services.AddScoped<ICashbookExcelService, CashbookExcelService>();
 
         services.AddOptions<JwtOptions>()
             .Configure<IConfiguration>((opts, config) =>

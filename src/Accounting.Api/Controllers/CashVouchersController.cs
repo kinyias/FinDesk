@@ -9,8 +9,12 @@ namespace Accounting.Api.Controllers;
 [ApiController]
 [Route("api/cash-vouchers")]
 [Authorize]
-public sealed class CashVouchersController(ICashVoucherService cashVoucherService) : ControllerBase
+public sealed class CashVouchersController(
+    ICashVoucherService cashVoucherService,
+    ICashbookExcelService cashbookExcelService) : ControllerBase
 {
+    private const string XlsxContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
     [HttpGet]
     public async Task<ActionResult<CashVoucherListResponse>> GetList(
         [FromQuery] DateTimeOffset? fromDate = null,
@@ -32,6 +36,46 @@ public sealed class CashVouchersController(ICashVoucherService cashVoucherServic
             search);
 
         return Ok(await cashVoucherService.GetListAsync(filter, cancellationToken));
+    }
+
+    [HttpGet("{id:guid}")]
+    public async Task<ActionResult<CashVoucherDto>> GetById(Guid id, CancellationToken cancellationToken)
+    {
+        return Ok(await cashVoucherService.GetByIdAsync(id, cancellationToken));
+    }
+
+    [HttpGet("open-invoices/{partnerId:guid}")]
+    public async Task<ActionResult<PartnerOpenDebtResponse>> GetOpenInvoices(
+        Guid partnerId,
+        [FromQuery] DebtType debtType = DebtType.Receivable,
+        CancellationToken cancellationToken = default)
+    {
+        return Ok(await cashVoucherService.GetOpenInvoicesAsync(partnerId, debtType, cancellationToken));
+    }
+
+    [HttpGet("export")]
+    public async Task<IActionResult> Export(
+        [FromQuery] DateTimeOffset? fromDate = null,
+        [FromQuery] DateTimeOffset? toDate = null,
+        [FromQuery] VoucherType? voucherType = null,
+        [FromQuery] VoucherCategory? category = null,
+        [FromQuery] PaymentMethod? paymentMethod = null,
+        [FromQuery] InvoiceStatus? status = null,
+        [FromQuery] string? search = null,
+        CancellationToken cancellationToken = default)
+    {
+        CashVoucherFilterRequest filter = new(
+            fromDate,
+            toDate,
+            voucherType,
+            category,
+            paymentMethod,
+            status,
+            search);
+
+        byte[] bytes = await cashbookExcelService.ExportCashbookAsync(filter, cancellationToken);
+        string filename = $"FinDesk_SoQuy_{DateTime.UtcNow:yyyyMMdd_HHmm}.xlsx";
+        return File(bytes, XlsxContentType, filename);
     }
 
     [HttpPost]

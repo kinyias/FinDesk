@@ -1,0 +1,213 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Accounting.Application.Features.Auth;
+using Accounting.Application.Features.Cashbook;
+using Accounting.Application.Features.Catalog;
+using Accounting.Application.Features.Partners;
+using Accounting.Application.Features.Purchases;
+using Accounting.Application.Features.Sales;
+using Accounting.Domain.Enums;
+using Xunit;
+
+namespace Accounting.Integration.Tests;
+
+[Collection(PostgresIntegrationCollection.Name)]
+public sealed class CashbookAndDebtSettlementTests(FinDeskWebApplicationFactory factory)
+{
+    private static readonly JsonSerializerOptions WebJsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    [Fact]
+    public async Task DebtCollectionAndPayment_FifoAndManualAllocation_CancelReversal_OperatingExpenses_AndExcelExport_Balanced()
+    {
+        using HttpClient client = factory.CreateClient();
+        AuthResponse adminAuth = await LoginAsync(client, "admin", "Admin@123");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAuth.AccessToken);
+
+        string tag = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        DateTimeOffset d1 = new(2026, 7, 1, 9, 0, 0, TimeSpan.FromHours(7));
+        DateTimeOffset d2 = d1.AddDays(1);
+        DateTimeOffset d3 = d1.AddDays(2);
+
+        List<UnitDto>? units = await client.GetFromJsonAsync<List<UnitDto>>("/api/units", WebJsonOptions);
+        Guid unitId = units![0].Id;
+
+        PartnerDto supplier = await PostJsonAsync<PartnerDto>(client, "/api/partners", new CreatePartnerRequest(
+            null, $"NCC Công Nợ {tag}", PartnerType.Supplier, $"0981{tag}", null, null, null, null, 0m, 0m));
+
+        PartnerDto customer = await PostJsonAsync<PartnerDto>(client, "/api/partners", new CreatePartnerRequest(
+            null, $"KH Công Nợ {tag}", PartnerType.Customer, $"0982{tag}", null, null, null, null, 0m, 0m));
+
+        ProductSummaryDto product = await PostJsonAsync<ProductSummaryDto>(client, "/api/products", new CreateProductRequest(
+            $"CB-{tag}", null, $"Thép tấm Sổ Quỹ {tag}", null, unitId, 200_000m, 1m, null, null, 0m, 0m));
+
+        // 1. Tạo 2 hóa đơn nhập ghi nợ 100%: PN-1 = 1.000.000 (d1), PN-2 = 800.000 (d2) -> Tổng nợ phải trả = 1.800.000
+        PurchaseInvoiceDetailDto pn1 = await PostJsonAsync<PurchaseInvoiceDetailDto>(client, "/api/purchase-invoices/complete",
+            new SavePurchaseInvoiceRequest(
+                supplier.Id, d1, 0m, 0m, 0m, PaymentMethod.Cash, "PN 1",
+                [new SavePurchaseInvoiceItemRequest(product.Id, 10m, 100_000m, 0m)]));
+
+        PurchaseInvoiceDetailDto pn2 = await PostJsonAsync<PurchaseInvoiceDetailDto>(client, "/api/purchase-invoices/complete",
+            new SavePurchaseInvoiceRequest(
+                supplier.Id, d2, 0m, 0m, 0m, PaymentMethod.Cash, "PN 2",
+                [new SavePurchaseInvoiceItemRequest(product.Id, 8m, 100_000m, 0m)]));
+
+        // 2. Tạo 2 hóa đơn bán ghi nợ 100%: HD-1 = 500.000 (d1), HD-2 = 700.000 (d2) -> Tổng nợ phải thu = 1.200.000
+        SalesInvoiceDetailDto hd1 = await PostJsonAsync<SalesInvoiceDetailDto>(client, "/api/sales-invoices/complete",
+            new SaveSalesInvoiceRequest(
+                customer.Id, d1, null, null, null, 0m, 0m, PaymentMethod.Cash, "HD 1",
+                [new SaveSalesInvoiceItemRequest(product.Id, 2.5m, 200_000m, 0m)]));
+
+        SalesInvoiceDetailDto hd2 = await PostJsonAsync<SalesInvoiceDetailDto>(client, "/api/sales-invoices/complete",
+            new SaveSalesInvoiceRequest(
+                customer.Id, d2, null, null, null, 0m, 0m, PaymentMethod.Cash, "HD 2",
+                [new SaveSalesInvoiceItemRequest(product.Id, 3.5m, 200_000m, 0m)]));
+
+        // Kiểm tra danh sách hóa đơn còn nợ của KH
+        PartnerOpenDebtResponse? openSalesBefore = await client.GetFromJsonAsync<PartnerOpenDebtResponse>(
+            $"/api/cash-vouchers/open-invoices/{customer.Id}?debtType=Receivable", WebJsonOptions);
+        Assert.NotNull(openSalesBefore);
+        Assert.Equal(1_200_000m, openSalesBefore.CurrentPartnerDebt);
+        Assert.Equal(2, openSalesBefore.OpenInvoices.Count);
+
+        // 3. Thu nợ KH theo cơ chế tự phân bổ FIFO (900.000 d2): HD-1 hết 500k, HD-2 trả 400k (còn 300k)
+        CashVoucherDto receiptFifo = await PostJsonAsync<CashVoucherDto>(client, "/api/cash-vouchers",
+            new CreateCashVoucherRequest(
+                VoucherType.Receipt,
+                VoucherCategory.CustomerDebtCollection,
+                customer.Id,
+                900_000m,
+                PaymentMethod.Cash,
+                d2.AddHours(2),
+                $"Thu nợ FIFO {tag}",
+                AutoAllocateFifo: true));
+
+        Assert.Equal(2, receiptFifo.Allocations.Count);
+        Assert.Contains(receiptFifo.Allocations, a => a.InvoiceId == hd1.Id && a.AllocatedAmount == 500_000m);
+        Assert.Contains(receiptFifo.Allocations, a => a.InvoiceId == hd2.Id && a.AllocatedAmount == 400_000m);
+
+        PartnerDto? custMid = await client.GetFromJsonAsync<PartnerDto>($"/api/partners/{customer.Id}", WebJsonOptions);
+        Assert.Equal(300_000m, custMid!.CurrentReceivable);
+
+        PartnerOpenDebtResponse? openSalesMid = await client.GetFromJsonAsync<PartnerOpenDebtResponse>(
+            $"/api/cash-vouchers/open-invoices/{customer.Id}?debtType=Receivable", WebJsonOptions);
+        Assert.Single(openSalesMid!.OpenInvoices);
+        Assert.Equal(hd2.Id, openSalesMid.OpenInvoices[0].InvoiceId);
+        Assert.Equal(300_000m, openSalesMid.OpenInvoices[0].RemainingAmount);
+
+        // Kiểm tra lịch sử thanh toán trên HD-2 hiển thị đúng khoản phân bổ 400.000 từ phiếu thu FIFO
+        SalesInvoiceDetailDto? hd2Detail = await client.GetFromJsonAsync<SalesInvoiceDetailDto>($"/api/sales-invoices/{hd2.Id}", WebJsonOptions);
+        Assert.Single(hd2Detail!.PaymentVouchers);
+        Assert.Equal(receiptFifo.Code, hd2Detail.PaymentVouchers[0].Code);
+        Assert.Equal(400_000m, hd2Detail.PaymentVouchers[0].Amount);
+
+        // Chặn hủy HD-2 nếu đang gắn phiếu thu chưa hủy
+        HttpResponseMessage blockedCancelHd2 = await client.PostAsJsonAsync(
+            $"/api/sales-invoices/{hd2.Id}/cancel",
+            new CancelSalesInvoiceRequest("Thử hủy khi còn phiếu thu"),
+            WebJsonOptions);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, blockedCancelHd2.StatusCode);
+
+        // 4. Trả nợ NCC chọn đích danh PN-2 (600.000 Chuyển khoản ở d2)
+        CashVoucherDto paySupplier = await PostJsonAsync<CashVoucherDto>(client, "/api/cash-vouchers",
+            new CreateCashVoucherRequest(
+                VoucherType.Payment,
+                VoucherCategory.SupplierDebtPayment,
+                supplier.Id,
+                600_000m,
+                PaymentMethod.BankTransfer,
+                d2.AddHours(3),
+                $"Trả riêng PN-2 {tag}",
+                AutoAllocateFifo: false,
+                InvoiceAllocations: [new CashVoucherInvoiceAllocationInput(pn2.Id, 600_000m)]));
+
+        Assert.Single(paySupplier.Allocations);
+        Assert.Equal(pn2.Id, paySupplier.Allocations[0].InvoiceId);
+
+        PartnerDto? supMid = await client.GetFromJsonAsync<PartnerDto>($"/api/partners/{supplier.Id}", WebJsonOptions);
+        Assert.Equal(1_200_000m, supMid!.CurrentPayable);
+
+        PartnerOpenDebtResponse? openPurchases = await client.GetFromJsonAsync<PartnerOpenDebtResponse>(
+            $"/api/cash-vouchers/open-invoices/{supplier.Id}?debtType=Payable", WebJsonOptions);
+        Assert.Equal(2, openPurchases!.OpenInvoices.Count);
+        Assert.Equal(1_000_000m, openPurchases.OpenInvoices.Single(x => x.InvoiceId == pn1.Id).RemainingAmount);
+        Assert.Equal(200_000m, openPurchases.OpenInvoices.Single(x => x.InvoiceId == pn2.Id).RemainingAmount);
+
+        // 5. Ghi nhận Chi phí hoạt động (OperatingExpense) ngày d3: 250.000 Tiền mặt
+        CashVoucherDto opExpense = await PostJsonAsync<CashVoucherDto>(client, "/api/cash-vouchers",
+            new CreateCashVoucherRequest(
+                VoucherType.Payment,
+                VoucherCategory.OperatingExpense,
+                null,
+                250_000m,
+                PaymentMethod.Cash,
+                d3.AddHours(1),
+                $"Tiền điện kho {tag}"));
+
+        Assert.Equal(VoucherCategory.OperatingExpense, opExpense.Category);
+
+        // Kiểm tra cân bằng Sổ quỹ trong kỳ [d3..d3+12h]: OpeningBalance + TotalReceipt - TotalPayment == ClosingBalance
+        CashVoucherListResponse? periodList = await client.GetFromJsonAsync<CashVoucherListResponse>(
+            $"/api/cash-vouchers?fromDate={Uri.EscapeDataString(d3.ToString("O"))}&toDate={Uri.EscapeDataString(d3.AddHours(12).ToString("O"))}&search={Uri.EscapeDataString(tag)}",
+            WebJsonOptions);
+        Assert.NotNull(periodList);
+        Assert.Equal(250_000m, periodList.TotalPayment);
+        Assert.Equal(0m, periodList.TotalReceipt);
+        Assert.Equal(
+            Accounting.Domain.Common.AccountingMath.RoundMoney(periodList.OpeningBalance + periodList.TotalReceipt - periodList.TotalPayment),
+            periodList.ClosingBalance);
+
+        // Kiểm tra Xuất Excel Sổ quỹ
+        HttpResponseMessage exportResp = await client.GetAsync(
+            $"/api/cash-vouchers/export?search={Uri.EscapeDataString(tag)}");
+        exportResp.EnsureSuccessStatusCode();
+        Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            exportResp.Content.Headers.ContentType?.MediaType);
+        byte[] xlsxBytes = await exportResp.Content.ReadAsByteArrayAsync();
+        Assert.True(xlsxBytes.Length > 2000);
+        Assert.Equal((byte)'P', xlsxBytes[0]);
+        Assert.Equal((byte)'K', xlsxBytes[1]);
+
+        // 6. Hủy phiếu thu FIFO -> hoàn lại PaidAmount trên HD-1 (0) & HD-2 (0), phục hồi CurrentReceivable = 1.200.000
+        CashVoucherDto cancelledReceipt = await PostJsonAsync<CashVoucherDto>(
+            client,
+            $"/api/cash-vouchers/{receiptFifo.Id}/cancel",
+            new CancelCashVoucherRequest("Khách báo chuyển nhầm khoản"));
+        Assert.Equal(InvoiceStatus.Cancelled, cancelledReceipt.Status);
+
+        PartnerDto? custAfterCancel = await client.GetFromJsonAsync<PartnerDto>($"/api/partners/{customer.Id}", WebJsonOptions);
+        Assert.Equal(1_200_000m, custAfterCancel!.CurrentReceivable);
+
+        PartnerOpenDebtResponse? openSalesRestored = await client.GetFromJsonAsync<PartnerOpenDebtResponse>(
+            $"/api/cash-vouchers/open-invoices/{customer.Id}?debtType=Receivable", WebJsonOptions);
+        Assert.Equal(2, openSalesRestored!.OpenInvoices.Count);
+        Assert.Equal(500_000m, openSalesRestored.OpenInvoices.Single(x => x.InvoiceId == hd1.Id).RemainingAmount);
+        Assert.Equal(700_000m, openSalesRestored.OpenInvoices.Single(x => x.InvoiceId == hd2.Id).RemainingAmount);
+
+        HttpResponseMessage dupCancel = await client.PostAsJsonAsync(
+            $"/api/cash-vouchers/{receiptFifo.Id}/cancel",
+            new CancelCashVoucherRequest("Hủy lại"),
+            WebJsonOptions);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, dupCancel.StatusCode);
+    }
+
+    private static async Task<AuthResponse> LoginAsync(HttpClient client, string username, string password)
+    {
+        HttpResponseMessage resp = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(username, password));
+        resp.EnsureSuccessStatusCode();
+        return (await resp.Content.ReadFromJsonAsync<AuthResponse>(WebJsonOptions))!;
+    }
+
+    private static async Task<T> PostJsonAsync<T>(HttpClient client, string url, object body)
+    {
+        HttpResponseMessage resp = await client.PostAsJsonAsync(url, body, WebJsonOptions);
+        string text = await resp.Content.ReadAsStringAsync();
+        Assert.True(resp.IsSuccessStatusCode, $"POST {url} failed ({resp.StatusCode}): {text}");
+        return JsonSerializer.Deserialize<T>(text, WebJsonOptions)!;
+    }
+}

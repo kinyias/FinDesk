@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Accounting.Application.Abstractions;
 using Accounting.Application.Common;
 using Accounting.Application.Common.Exceptions;
@@ -6,11 +7,19 @@ using Accounting.Domain.Common;
 using Accounting.Domain.Entities.Documents;
 using Accounting.Domain.Entities.Ledgers;
 using Accounting.Domain.Entities.Partners;
+using Accounting.Domain.Entities.System;
 using Accounting.Domain.Enums;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 
 namespace Accounting.Application.Features.Cashbook;
+
+public sealed record CashVoucherAllocationDto(
+    Guid Id,
+    Guid InvoiceId,
+    string InvoiceCode,
+    string InvoiceType,
+    decimal AllocatedAmount);
 
 public sealed record CashVoucherDto(
     Guid Id,
@@ -34,12 +43,15 @@ public sealed record CashVoucherDto(
     DateTimeOffset? CancelledAt,
     string? CancelledBy,
     DateTimeOffset CreatedAt,
-    string CreatedBy);
+    string CreatedBy,
+    IReadOnlyList<CashVoucherAllocationDto> Allocations);
 
 public sealed record CashVoucherListResponse(
+    decimal OpeningBalance,
     decimal TotalReceipt,
     decimal TotalPayment,
     decimal NetCashFlow,
+    decimal ClosingBalance,
     int ReceiptCount,
     int PaymentCount,
     IReadOnlyList<CashVoucherDto> Items);
@@ -53,6 +65,27 @@ public sealed record CashVoucherFilterRequest(
     InvoiceStatus? Status = null,
     string? Search = null);
 
+public sealed record OpenDebtInvoiceDto(
+    Guid InvoiceId,
+    string Code,
+    string InvoiceType,
+    DateTimeOffset InvoiceDate,
+    decimal TotalAmount,
+    decimal PaidAmount,
+    decimal RemainingAmount);
+
+public sealed record PartnerOpenDebtResponse(
+    Guid PartnerId,
+    string PartnerCode,
+    string PartnerName,
+    DebtType DebtType,
+    decimal CurrentPartnerDebt,
+    IReadOnlyList<OpenDebtInvoiceDto> OpenInvoices);
+
+public sealed record CashVoucherInvoiceAllocationInput(
+    Guid InvoiceId,
+    decimal AllocatedAmount);
+
 public sealed record CreateCashVoucherRequest(
     VoucherType VoucherType,
     VoucherCategory Category,
@@ -60,7 +93,9 @@ public sealed record CreateCashVoucherRequest(
     decimal Amount,
     PaymentMethod PaymentMethod,
     DateTimeOffset VoucherDate,
-    string? Description);
+    string? Description,
+    bool AutoAllocateFifo = false,
+    IReadOnlyList<CashVoucherInvoiceAllocationInput>? InvoiceAllocations = null);
 
 public sealed record CancelCashVoucherRequest(string CancelReason);
 
@@ -73,6 +108,13 @@ public sealed class CreateCashVoucherRequestValidator : AbstractValidator<Create
         RuleFor(x => x.PaymentMethod).IsInEnum();
         RuleFor(x => x.Amount).GreaterThan(0m).WithMessage("Số tiền thu/chi phải lớn hơn 0.");
         RuleFor(x => x.Description).MaximumLength(500);
+        RuleForEach(x => x.InvoiceAllocations).ChildRules(alloc =>
+        {
+            alloc.RuleFor(a => a.InvoiceId).NotEmpty();
+            alloc.RuleFor(a => a.AllocatedAmount)
+                .GreaterThan(0m)
+                .WithMessage("Số tiền phân bổ cho mỗi hóa đơn phải lớn hơn 0.");
+        });
     }
 }
 
@@ -89,6 +131,8 @@ public sealed class CancelCashVoucherRequestValidator : AbstractValidator<Cancel
 public interface ICashVoucherService
 {
     Task<CashVoucherListResponse> GetListAsync(CashVoucherFilterRequest filter, CancellationToken cancellationToken = default);
+    Task<CashVoucherDto> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<PartnerOpenDebtResponse> GetOpenInvoicesAsync(Guid partnerId, DebtType debtType, CancellationToken cancellationToken = default);
     Task<CashVoucherDto> CreateAsync(CreateCashVoucherRequest request, CancellationToken cancellationToken = default);
     Task<CashVoucherDto> CancelAsync(Guid id, CancelCashVoucherRequest request, CancellationToken cancellationToken = default);
 }
@@ -100,22 +144,51 @@ public sealed class CashVoucherService(
     IValidator<CreateCashVoucherRequest> createValidator,
     IValidator<CancelCashVoucherRequest> cancelValidator) : ICashVoucherService
 {
+    private static readonly JsonSerializerOptions AuditJsonOptions = new(JsonSerializerDefaults.Web);
+
     public async Task<CashVoucherListResponse> GetListAsync(
         CashVoucherFilterRequest filter,
         CancellationToken cancellationToken = default)
     {
+        decimal openingBalance = 0m;
+        if (filter.FromDate.HasValue)
+        {
+            DateTimeOffset fromUtc = filter.FromDate.Value.ToUniversalTime();
+            IQueryable<CashVoucher> prePeriodQuery = dbContext.CashVouchers
+                .AsNoTracking()
+                .Where(v => v.Status == InvoiceStatus.Completed && v.VoucherDate < fromUtc);
+
+            if (filter.PaymentMethod.HasValue)
+            {
+                prePeriodQuery = prePeriodQuery.Where(v => v.PaymentMethod == filter.PaymentMethod.Value);
+            }
+
+            decimal preReceipt = await prePeriodQuery
+                .Where(v => v.VoucherType == VoucherType.Receipt)
+                .SumAsync(v => (decimal?)v.Amount, cancellationToken) ?? 0m;
+
+            decimal prePayment = await prePeriodQuery
+                .Where(v => v.VoucherType == VoucherType.Payment)
+                .SumAsync(v => (decimal?)v.Amount, cancellationToken) ?? 0m;
+
+            openingBalance = AccountingMath.RoundMoney(preReceipt - prePayment);
+        }
+
         IQueryable<CashVoucher> query = dbContext.CashVouchers
             .AsNoTracking()
-            .Include(v => v.Partner);
+            .Include(v => v.Partner)
+            .Include(v => v.Allocations);
 
         if (filter.FromDate.HasValue)
         {
-            query = query.Where(v => v.VoucherDate >= filter.FromDate.Value);
+            DateTimeOffset fromUtc = filter.FromDate.Value.ToUniversalTime();
+            query = query.Where(v => v.VoucherDate >= fromUtc);
         }
 
         if (filter.ToDate.HasValue)
         {
-            query = query.Where(v => v.VoucherDate <= filter.ToDate.Value);
+            DateTimeOffset toUtc = filter.ToDate.Value.ToUniversalTime();
+            query = query.Where(v => v.VoucherDate <= toUtc);
         }
 
         if (filter.VoucherType.HasValue)
@@ -145,6 +218,7 @@ public sealed class CashVoucherService(
             string normalized = VietnameseTextNormalizer.Normalize(raw);
             query = query.Where(v =>
                 EF.Functions.Like(v.Code, $"%{codeUpper}%") ||
+                (v.ReferenceInvoiceCode != null && EF.Functions.Like(v.ReferenceInvoiceCode, $"%{codeUpper}%")) ||
                 (v.Description != null && EF.Functions.Like(v.Description, $"%{raw}%")) ||
                 (v.Partner != null && EF.Functions.Like(v.Partner.NormalizedName, $"%{normalized}%")));
         }
@@ -159,14 +233,95 @@ public sealed class CashVoucherService(
             active.Where(v => v.VoucherType == VoucherType.Receipt).Sum(v => v.Amount));
         decimal totalPayment = AccountingMath.RoundMoney(
             active.Where(v => v.VoucherType == VoucherType.Payment).Sum(v => v.Amount));
+        decimal netCashFlow = AccountingMath.RoundMoney(totalReceipt - totalPayment);
+        decimal closingBalance = AccountingMath.RoundMoney(openingBalance + netCashFlow);
 
         return new CashVoucherListResponse(
+            openingBalance,
             totalReceipt,
             totalPayment,
-            AccountingMath.RoundMoney(totalReceipt - totalPayment),
+            netCashFlow,
+            closingBalance,
             active.Count(v => v.VoucherType == VoucherType.Receipt),
             active.Count(v => v.VoucherType == VoucherType.Payment),
             vouchers.Select(MapDto).ToList());
+    }
+
+    public async Task<CashVoucherDto> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        CashVoucher voucher = await dbContext.CashVouchers
+            .AsNoTracking()
+            .Include(v => v.Partner)
+            .Include(v => v.Allocations)
+            .FirstOrDefaultAsync(v => v.Id == id, cancellationToken)
+            ?? throw new NotFoundException($"Không tìm thấy phiếu thu/chi với ID '{id}'.");
+
+        return MapDto(voucher);
+    }
+
+    public async Task<PartnerOpenDebtResponse> GetOpenInvoicesAsync(
+        Guid partnerId,
+        DebtType debtType,
+        CancellationToken cancellationToken = default)
+    {
+        Partner partner = await dbContext.Partners
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == partnerId, cancellationToken)
+            ?? throw new NotFoundException($"Không tìm thấy đối tác với ID '{partnerId}'.");
+
+        List<OpenDebtInvoiceDto> openInvoices;
+        decimal currentDebt;
+
+        if (debtType == DebtType.Receivable)
+        {
+            currentDebt = partner.CurrentReceivable;
+            openInvoices = await dbContext.SalesInvoices
+                .AsNoTracking()
+                .Where(s =>
+                    s.CustomerId == partnerId &&
+                    s.Status == InvoiceStatus.Completed &&
+                    s.TotalAmount > s.PaidAmount)
+                .OrderBy(s => s.InvoiceDate)
+                .ThenBy(s => s.CreatedAt)
+                .Select(s => new OpenDebtInvoiceDto(
+                    s.Id,
+                    s.Code,
+                    "SalesInvoice",
+                    s.InvoiceDate,
+                    s.TotalAmount,
+                    s.PaidAmount,
+                    AccountingMath.RoundMoney(s.TotalAmount - s.PaidAmount)))
+                .ToListAsync(cancellationToken);
+        }
+        else
+        {
+            currentDebt = partner.CurrentPayable;
+            openInvoices = await dbContext.PurchaseInvoices
+                .AsNoTracking()
+                .Where(p =>
+                    p.SupplierId == partnerId &&
+                    p.Status == InvoiceStatus.Completed &&
+                    p.TotalAmount > p.PaidAmount)
+                .OrderBy(p => p.InvoiceDate)
+                .ThenBy(p => p.CreatedAt)
+                .Select(p => new OpenDebtInvoiceDto(
+                    p.Id,
+                    p.Code,
+                    "PurchaseInvoice",
+                    p.InvoiceDate,
+                    p.TotalAmount,
+                    p.PaidAmount,
+                    AccountingMath.RoundMoney(p.TotalAmount - p.PaidAmount)))
+                .ToListAsync(cancellationToken);
+        }
+
+        return new PartnerOpenDebtResponse(
+            partner.Id,
+            partner.Code,
+            partner.Name,
+            debtType,
+            currentDebt,
+            openInvoices);
     }
 
     public async Task<CashVoucherDto> CreateAsync(
@@ -176,21 +331,31 @@ public sealed class CashVoucherService(
         await createValidator.ValidateAndThrowAsync(request, cancellationToken);
         ValidateVoucherCategory(request.VoucherType, request.Category);
 
-        if (request.Category is VoucherCategory.CustomerDebtCollection or VoucherCategory.SupplierDebtPayment &&
-            !request.PartnerId.HasValue)
+        bool isDebtSettlement = request.Category is VoucherCategory.CustomerDebtCollection or VoucherCategory.SupplierDebtPayment;
+        if (isDebtSettlement && !request.PartnerId.HasValue)
         {
             throw new BusinessRuleException("Phiếu thu/chi công nợ bắt buộc chọn Đối tác.");
         }
 
+        if (!isDebtSettlement &&
+            (request.AutoAllocateFifo || (request.InvoiceAllocations is { Count: > 0 })))
+        {
+            throw new BusinessRuleException("Chỉ hỗ trợ phân bổ vào hóa đơn cho danh mục Thu nợ khách hàng hoặc Trả nợ nhà cung cấp.");
+        }
+
         string prefix = request.VoucherType == VoucherType.Receipt ? "PT" : "PC";
-        string periodPrefix = $"{prefix}-{request.VoucherDate.ToString("yyyyMM", CultureInfo.InvariantCulture)}-";
+        DateTimeOffset voucherDateUtc = request.VoucherDate.ToUniversalTime();
+        string periodPrefix = $"{prefix}-{voucherDateUtc.ToString("yyyyMM", CultureInfo.InvariantCulture)}-";
 
         decimal amount = AccountingMath.RoundMoney(request.Amount);
         DateTimeOffset now = dateTimeProvider.UtcNow;
+        string actor = currentUserService.Username;
 
         await using IAsyncDisposable tx = await dbContext.BeginTransactionAsync(cancellationToken);
         try
         {
+            await dbContext.AcquireTransactionLockAsync($"cashvoucher:{periodPrefix}", cancellationToken);
+
             List<string> existingCodes = await dbContext.CashVouchers
                 .AsNoTracking()
                 .Where(v => EF.Functions.Like(v.Code, $"{periodPrefix}%"))
@@ -217,59 +382,86 @@ public sealed class CashVoucherService(
                 PartnerId = partner?.Id,
                 Amount = amount,
                 PaymentMethod = request.PaymentMethod,
-                VoucherDate = request.VoucherDate,
+                VoucherDate = voucherDateUtc,
                 Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
                 Status = InvoiceStatus.Completed,
                 CreatedAt = now,
-                CreatedBy = currentUserService.Username
+                CreatedBy = actor
             };
-
-            dbContext.CashVouchers.Add(voucher);
 
             if (partner is not null && request.Category == VoucherCategory.CustomerDebtCollection)
             {
+                await ApplySalesInvoiceAllocationsAsync(voucher, partner, amount, request, now, actor, cancellationToken);
+
                 decimal newReceivable = AccountingMath.RoundMoney(partner.CurrentReceivable - amount);
                 partner.CurrentReceivable = newReceivable;
                 partner.UpdatedAt = now;
-                partner.UpdatedBy = currentUserService.Username;
+                partner.UpdatedBy = actor;
 
                 dbContext.DebtTransactions.Add(new DebtTransaction
                 {
                     PartnerId = partner.Id,
                     DebtType = DebtType.Receivable,
-                    TransactionDate = request.VoucherDate,
+                    TransactionDate = voucherDateUtc,
                     RefType = DebtRefType.CashVoucher,
                     RefId = voucher.Id,
                     RefCode = voucher.Code,
                     AmountChange = -amount,
                     BalanceAfter = newReceivable,
-                    Notes = voucher.Description ?? "Thu nợ khách hàng",
+                    Notes = voucher.Description ?? (string.IsNullOrWhiteSpace(voucher.ReferenceInvoiceCode)
+                        ? "Thu nợ khách hàng"
+                        : $"Thu nợ KH ({voucher.ReferenceInvoiceCode})"),
                     CreatedAt = now,
-                    CreatedBy = currentUserService.Username
+                    CreatedBy = actor
                 });
             }
             else if (partner is not null && request.Category == VoucherCategory.SupplierDebtPayment)
             {
+                await ApplyPurchaseInvoiceAllocationsAsync(voucher, partner, amount, request, now, actor, cancellationToken);
+
                 decimal newPayable = AccountingMath.RoundMoney(partner.CurrentPayable - amount);
                 partner.CurrentPayable = newPayable;
                 partner.UpdatedAt = now;
-                partner.UpdatedBy = currentUserService.Username;
+                partner.UpdatedBy = actor;
 
                 dbContext.DebtTransactions.Add(new DebtTransaction
                 {
                     PartnerId = partner.Id,
                     DebtType = DebtType.Payable,
-                    TransactionDate = request.VoucherDate,
+                    TransactionDate = voucherDateUtc,
                     RefType = DebtRefType.CashVoucher,
                     RefId = voucher.Id,
                     RefCode = voucher.Code,
                     AmountChange = -amount,
                     BalanceAfter = newPayable,
-                    Notes = voucher.Description ?? "Trả nợ nhà cung cấp",
+                    Notes = voucher.Description ?? (string.IsNullOrWhiteSpace(voucher.ReferenceInvoiceCode)
+                        ? "Trả nợ nhà cung cấp"
+                        : $"Trả nợ NCC ({voucher.ReferenceInvoiceCode})"),
                     CreatedAt = now,
-                    CreatedBy = currentUserService.Username
+                    CreatedBy = actor
                 });
             }
+
+            dbContext.CashVouchers.Add(voucher);
+
+            dbContext.AuditLogs.Add(new AuditLog
+            {
+                UserId = currentUserService.UserId,
+                UserName = actor,
+                Timestamp = now,
+                MachineName = currentUserService.MachineName,
+                EntityName = nameof(CashVoucher),
+                EntityId = voucher.Id.ToString(),
+                Action = "Create",
+                AfterJson = JsonSerializer.Serialize(new
+                {
+                    voucher.Code,
+                    voucher.Category,
+                    voucher.Amount,
+                    voucher.PartnerId,
+                    AllocationCount = voucher.Allocations.Count
+                }, AuditJsonOptions)
+            });
 
             await dbContext.SaveChangesAsync(cancellationToken);
             await dbContext.CommitTransactionAsync(cancellationToken);
@@ -296,6 +488,7 @@ public sealed class CashVoucherService(
         {
             CashVoucher voucher = await dbContext.CashVouchers
                 .Include(v => v.Partner)
+                .Include(v => v.Allocations)
                 .FirstOrDefaultAsync(v => v.Id == id, cancellationToken)
                 ?? throw new NotFoundException($"Không tìm thấy phiếu thu/chi với ID '{id}'.");
 
@@ -305,12 +498,16 @@ public sealed class CashVoucherService(
             }
 
             DateTimeOffset now = dateTimeProvider.UtcNow;
+            string actor = currentUserService.Username;
+
             voucher.Status = InvoiceStatus.Cancelled;
             voucher.CancelReason = request.CancelReason.Trim();
             voucher.CancelledAt = now;
-            voucher.CancelledBy = currentUserService.Username;
+            voucher.CancelledBy = actor;
             voucher.UpdatedAt = now;
-            voucher.UpdatedBy = currentUserService.Username;
+            voucher.UpdatedBy = actor;
+
+            await RevertAllocatedInvoicePaidAmountsAsync(voucher, now, actor, cancellationToken);
 
             if (voucher.PartnerId.HasValue &&
                 voucher.Category is VoucherCategory.CustomerDebtCollection or VoucherCategory.SupplierDebtPayment)
@@ -337,7 +534,7 @@ public sealed class CashVoucherService(
                             BalanceAfter = restored,
                             Notes = $"Hủy phiếu thu {voucher.Code}: {voucher.CancelReason}",
                             CreatedAt = now,
-                            CreatedBy = currentUserService.Username
+                            CreatedBy = actor
                         });
                     }
                     else
@@ -356,14 +553,31 @@ public sealed class CashVoucherService(
                             BalanceAfter = restored,
                             Notes = $"Hủy phiếu chi {voucher.Code}: {voucher.CancelReason}",
                             CreatedAt = now,
-                            CreatedBy = currentUserService.Username
+                            CreatedBy = actor
                         });
                     }
 
                     partner.UpdatedAt = now;
-                    partner.UpdatedBy = currentUserService.Username;
+                    partner.UpdatedBy = actor;
                 }
             }
+
+            dbContext.AuditLogs.Add(new AuditLog
+            {
+                UserId = currentUserService.UserId,
+                UserName = actor,
+                Timestamp = now,
+                MachineName = currentUserService.MachineName,
+                EntityName = nameof(CashVoucher),
+                EntityId = voucher.Id.ToString(),
+                Action = "Cancel",
+                AfterJson = JsonSerializer.Serialize(new
+                {
+                    voucher.Code,
+                    voucher.CancelReason,
+                    RevertedAllocations = voucher.Allocations.Count
+                }, AuditJsonOptions)
+            });
 
             await dbContext.SaveChangesAsync(cancellationToken);
             await dbContext.CommitTransactionAsync(cancellationToken);
@@ -375,6 +589,334 @@ public sealed class CashVoucherService(
             await dbContext.RollbackTransactionAsync(cancellationToken);
             throw;
         }
+    }
+
+    private async Task ApplySalesInvoiceAllocationsAsync(
+        CashVoucher voucher,
+        Partner customer,
+        decimal totalVoucherAmount,
+        CreateCashVoucherRequest request,
+        DateTimeOffset now,
+        string actor,
+        CancellationToken cancellationToken)
+    {
+        List<CashVoucherInvoiceAllocationInput> requested = MergeAllocationInputs(request.InvoiceAllocations);
+
+        if (requested.Count > 0)
+        {
+            decimal totalAllocated = AccountingMath.RoundMoney(requested.Sum(x => x.AllocatedAmount));
+            if (totalAllocated > totalVoucherAmount)
+            {
+                throw new BusinessRuleException(
+                    $"Tổng số tiền phân bổ ({totalAllocated:N0} đ) không được vượt quá giá trị phiếu thu ({totalVoucherAmount:N0} đ).");
+            }
+
+            List<Guid> ids = requested.Select(x => x.InvoiceId).ToList();
+            List<SalesInvoice> invoices = await dbContext.SalesInvoices
+                .Where(s => ids.Contains(s.Id))
+                .ToListAsync(cancellationToken);
+
+            if (invoices.Count != ids.Count)
+            {
+                throw new NotFoundException("Một hoặc nhiều hóa đơn bán hàng được chọn không tồn tại.");
+            }
+
+            Dictionary<Guid, SalesInvoice> map = invoices.ToDictionary(x => x.Id);
+            foreach (CashVoucherInvoiceAllocationInput item in requested)
+            {
+                SalesInvoice inv = map[item.InvoiceId];
+                if (inv.CustomerId != customer.Id)
+                {
+                    throw new BusinessRuleException($"Hóa đơn {inv.Code} không thuộc khách hàng {customer.Name}.");
+                }
+                if (inv.Status != InvoiceStatus.Completed)
+                {
+                    throw new BusinessRuleException($"Chỉ được phân bổ thanh toán vào hóa đơn đã hoàn thành ({inv.Code}).");
+                }
+
+                decimal remaining = AccountingMath.RoundMoney(inv.TotalAmount - inv.PaidAmount);
+                decimal allocAmt = AccountingMath.RoundMoney(item.AllocatedAmount);
+                if (allocAmt > remaining)
+                {
+                    throw new BusinessRuleException(
+                        $"Số tiền thu cho hóa đơn {inv.Code} ({allocAmt:N0} đ) vượt quá số nợ còn lại của hóa đơn ({remaining:N0} đ).");
+                }
+
+                inv.PaidAmount = AccountingMath.RoundMoney(inv.PaidAmount + allocAmt);
+                inv.UpdatedAt = now;
+                inv.UpdatedBy = actor;
+
+                voucher.Allocations.Add(new CashVoucherAllocation
+                {
+                    CashVoucherId = voucher.Id,
+                    InvoiceId = inv.Id,
+                    InvoiceCode = inv.Code,
+                    InvoiceType = "SalesInvoice",
+                    AllocatedAmount = allocAmt
+                });
+            }
+        }
+        else if (request.AutoAllocateFifo)
+        {
+            List<SalesInvoice> openInvoices = await dbContext.SalesInvoices
+                .Where(s =>
+                    s.CustomerId == customer.Id &&
+                    s.Status == InvoiceStatus.Completed &&
+                    s.TotalAmount > s.PaidAmount)
+                .OrderBy(s => s.InvoiceDate)
+                .ThenBy(s => s.CreatedAt)
+                .ToListAsync(cancellationToken);
+
+            decimal left = totalVoucherAmount;
+            foreach (SalesInvoice inv in openInvoices)
+            {
+                if (left <= 0m) break;
+
+                decimal remaining = AccountingMath.RoundMoney(inv.TotalAmount - inv.PaidAmount);
+                decimal take = Math.Min(left, remaining);
+                if (take <= 0m) continue;
+
+                inv.PaidAmount = AccountingMath.RoundMoney(inv.PaidAmount + take);
+                inv.UpdatedAt = now;
+                inv.UpdatedBy = actor;
+
+                voucher.Allocations.Add(new CashVoucherAllocation
+                {
+                    CashVoucherId = voucher.Id,
+                    InvoiceId = inv.Id,
+                    InvoiceCode = inv.Code,
+                    InvoiceType = "SalesInvoice",
+                    AllocatedAmount = take
+                });
+
+                left = AccountingMath.RoundMoney(left - take);
+            }
+        }
+
+        voucher.ReferenceInvoiceCode = FormatAllocationSummaryCode(voucher.Allocations);
+    }
+
+    private async Task ApplyPurchaseInvoiceAllocationsAsync(
+        CashVoucher voucher,
+        Partner supplier,
+        decimal totalVoucherAmount,
+        CreateCashVoucherRequest request,
+        DateTimeOffset now,
+        string actor,
+        CancellationToken cancellationToken)
+    {
+        List<CashVoucherInvoiceAllocationInput> requested = MergeAllocationInputs(request.InvoiceAllocations);
+
+        if (requested.Count > 0)
+        {
+            decimal totalAllocated = AccountingMath.RoundMoney(requested.Sum(x => x.AllocatedAmount));
+            if (totalAllocated > totalVoucherAmount)
+            {
+                throw new BusinessRuleException(
+                    $"Tổng số tiền phân bổ ({totalAllocated:N0} đ) không được vượt quá giá trị phiếu chi ({totalVoucherAmount:N0} đ).");
+            }
+
+            List<Guid> ids = requested.Select(x => x.InvoiceId).ToList();
+            List<PurchaseInvoice> invoices = await dbContext.PurchaseInvoices
+                .Where(p => ids.Contains(p.Id))
+                .ToListAsync(cancellationToken);
+
+            if (invoices.Count != ids.Count)
+            {
+                throw new NotFoundException("Một hoặc nhiều phiếu nhập hàng được chọn không tồn tại.");
+            }
+
+            Dictionary<Guid, PurchaseInvoice> map = invoices.ToDictionary(x => x.Id);
+            foreach (CashVoucherInvoiceAllocationInput item in requested)
+            {
+                PurchaseInvoice inv = map[item.InvoiceId];
+                if (inv.SupplierId != supplier.Id)
+                {
+                    throw new BusinessRuleException($"Phiếu nhập {inv.Code} không thuộc nhà cung cấp {supplier.Name}.");
+                }
+                if (inv.Status != InvoiceStatus.Completed)
+                {
+                    throw new BusinessRuleException($"Chỉ được phân bổ trả nợ vào phiếu nhập đã hoàn thành ({inv.Code}).");
+                }
+
+                decimal remaining = AccountingMath.RoundMoney(inv.TotalAmount - inv.PaidAmount);
+                decimal allocAmt = AccountingMath.RoundMoney(item.AllocatedAmount);
+                if (allocAmt > remaining)
+                {
+                    throw new BusinessRuleException(
+                        $"Số tiền chi cho phiếu nhập {inv.Code} ({allocAmt:N0} đ) vượt quá số nợ còn lại ({remaining:N0} đ).");
+                }
+
+                inv.PaidAmount = AccountingMath.RoundMoney(inv.PaidAmount + allocAmt);
+                inv.UpdatedAt = now;
+                inv.UpdatedBy = actor;
+
+                voucher.Allocations.Add(new CashVoucherAllocation
+                {
+                    CashVoucherId = voucher.Id,
+                    InvoiceId = inv.Id,
+                    InvoiceCode = inv.Code,
+                    InvoiceType = "PurchaseInvoice",
+                    AllocatedAmount = allocAmt
+                });
+            }
+        }
+        else if (request.AutoAllocateFifo)
+        {
+            List<PurchaseInvoice> openInvoices = await dbContext.PurchaseInvoices
+                .Where(p =>
+                    p.SupplierId == supplier.Id &&
+                    p.Status == InvoiceStatus.Completed &&
+                    p.TotalAmount > p.PaidAmount)
+                .OrderBy(p => p.InvoiceDate)
+                .ThenBy(p => p.CreatedAt)
+                .ToListAsync(cancellationToken);
+
+            decimal left = totalVoucherAmount;
+            foreach (PurchaseInvoice inv in openInvoices)
+            {
+                if (left <= 0m) break;
+
+                decimal remaining = AccountingMath.RoundMoney(inv.TotalAmount - inv.PaidAmount);
+                decimal take = Math.Min(left, remaining);
+                if (take <= 0m) continue;
+
+                inv.PaidAmount = AccountingMath.RoundMoney(inv.PaidAmount + take);
+                inv.UpdatedAt = now;
+                inv.UpdatedBy = actor;
+
+                voucher.Allocations.Add(new CashVoucherAllocation
+                {
+                    CashVoucherId = voucher.Id,
+                    InvoiceId = inv.Id,
+                    InvoiceCode = inv.Code,
+                    InvoiceType = "PurchaseInvoice",
+                    AllocatedAmount = take
+                });
+
+                left = AccountingMath.RoundMoney(left - take);
+            }
+        }
+
+        voucher.ReferenceInvoiceCode = FormatAllocationSummaryCode(voucher.Allocations);
+    }
+
+    private async Task RevertAllocatedInvoicePaidAmountsAsync(
+        CashVoucher voucher,
+        DateTimeOffset now,
+        string actor,
+        CancellationToken cancellationToken)
+    {
+        if (voucher.Allocations.Count > 0)
+        {
+            List<Guid> salesIds = voucher.Allocations
+                .Where(a => a.InvoiceType == "SalesInvoice")
+                .Select(a => a.InvoiceId)
+                .Distinct()
+                .ToList();
+
+            if (salesIds.Count > 0)
+            {
+                Dictionary<Guid, SalesInvoice> salesMap = await dbContext.SalesInvoices
+                    .Where(s => salesIds.Contains(s.Id))
+                    .ToDictionaryAsync(s => s.Id, cancellationToken);
+
+                foreach (CashVoucherAllocation alloc in voucher.Allocations.Where(a => a.InvoiceType == "SalesInvoice"))
+                {
+                    if (salesMap.TryGetValue(alloc.InvoiceId, out SalesInvoice? inv) && inv.Status == InvoiceStatus.Completed)
+                    {
+                        inv.PaidAmount = Math.Max(0m, AccountingMath.RoundMoney(inv.PaidAmount - alloc.AllocatedAmount));
+                        inv.UpdatedAt = now;
+                        inv.UpdatedBy = actor;
+                    }
+                }
+            }
+
+            List<Guid> purchaseIds = voucher.Allocations
+                .Where(a => a.InvoiceType == "PurchaseInvoice")
+                .Select(a => a.InvoiceId)
+                .Distinct()
+                .ToList();
+
+            if (purchaseIds.Count > 0)
+            {
+                Dictionary<Guid, PurchaseInvoice> purchaseMap = await dbContext.PurchaseInvoices
+                    .Where(p => purchaseIds.Contains(p.Id))
+                    .ToDictionaryAsync(p => p.Id, cancellationToken);
+
+                foreach (CashVoucherAllocation alloc in voucher.Allocations.Where(a => a.InvoiceType == "PurchaseInvoice"))
+                {
+                    if (purchaseMap.TryGetValue(alloc.InvoiceId, out PurchaseInvoice? inv) && inv.Status == InvoiceStatus.Completed)
+                    {
+                        inv.PaidAmount = Math.Max(0m, AccountingMath.RoundMoney(inv.PaidAmount - alloc.AllocatedAmount));
+                        inv.UpdatedAt = now;
+                        inv.UpdatedBy = actor;
+                    }
+                }
+            }
+
+            return;
+        }
+
+        if (!voucher.ReferenceInvoiceId.HasValue)
+        {
+            return;
+        }
+
+        if (voucher.Category == VoucherCategory.CustomerDebtCollection)
+        {
+            SalesInvoice? inv = await dbContext.SalesInvoices
+                .FirstOrDefaultAsync(s => s.Id == voucher.ReferenceInvoiceId.Value && s.Status == InvoiceStatus.Completed, cancellationToken);
+            if (inv is not null)
+            {
+                inv.PaidAmount = Math.Max(0m, AccountingMath.RoundMoney(inv.PaidAmount - voucher.Amount));
+                inv.UpdatedAt = now;
+                inv.UpdatedBy = actor;
+            }
+        }
+        else if (voucher.Category == VoucherCategory.SupplierDebtPayment)
+        {
+            PurchaseInvoice? inv = await dbContext.PurchaseInvoices
+                .FirstOrDefaultAsync(p => p.Id == voucher.ReferenceInvoiceId.Value && p.Status == InvoiceStatus.Completed, cancellationToken);
+            if (inv is not null)
+            {
+                inv.PaidAmount = Math.Max(0m, AccountingMath.RoundMoney(inv.PaidAmount - voucher.Amount));
+                inv.UpdatedAt = now;
+                inv.UpdatedBy = actor;
+            }
+        }
+    }
+
+    private static List<CashVoucherInvoiceAllocationInput> MergeAllocationInputs(
+        IReadOnlyList<CashVoucherInvoiceAllocationInput>? rawInputs)
+    {
+        if (rawInputs is null || rawInputs.Count == 0)
+        {
+            return [];
+        }
+
+        return rawInputs
+            .GroupBy(x => x.InvoiceId)
+            .Select(g => new CashVoucherInvoiceAllocationInput(
+                g.Key,
+                AccountingMath.RoundMoney(g.Sum(x => x.AllocatedAmount))))
+            .Where(x => x.AllocatedAmount > 0m)
+            .ToList();
+    }
+
+    private static string? FormatAllocationSummaryCode(ICollection<CashVoucherAllocation> allocations)
+    {
+        if (allocations.Count == 0)
+        {
+            return null;
+        }
+        if (allocations.Count == 1)
+        {
+            return allocations.First().InvoiceCode;
+        }
+        string firstCode = allocations.First().InvoiceCode;
+        string summary = $"{firstCode} (+{allocations.Count - 1})";
+        return summary.Length <= 32 ? summary : firstCode;
     }
 
     private static void ValidateVoucherCategory(VoucherType voucherType, VoucherCategory category)
@@ -430,5 +972,13 @@ public sealed class CashVoucherService(
             v.CancelledAt,
             v.CancelledBy,
             v.CreatedAt,
-            v.CreatedBy);
+            v.CreatedBy,
+            v.Allocations
+                .Select(a => new CashVoucherAllocationDto(
+                    a.Id,
+                    a.InvoiceId,
+                    a.InvoiceCode,
+                    a.InvoiceType,
+                    a.AllocatedAmount))
+                .ToList());
 }

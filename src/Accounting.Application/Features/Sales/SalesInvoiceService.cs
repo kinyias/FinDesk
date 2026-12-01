@@ -620,6 +620,22 @@ public sealed class SalesInvoiceService(
                     "SALES_HAS_ACTIVE_RETURNS");
             }
 
+            List<string> activeAllocationVoucherCodes = await dbContext.CashVoucherAllocations
+                .AsNoTracking()
+                .Where(a => a.InvoiceId == invoice.Id &&
+                            a.InvoiceType == "SalesInvoice" &&
+                            a.CashVoucher != null &&
+                            a.CashVoucher.Status == InvoiceStatus.Completed)
+                .Select(a => a.CashVoucher!.Code)
+                .ToListAsync(cancellationToken);
+
+            if (activeAllocationVoucherCodes.Count > 0)
+            {
+                throw new BusinessRuleException(
+                    $"Hóa đơn {invoice.Code} đã được gắn phiếu thu công nợ ({string.Join(", ", activeAllocationVoucherCodes)}). Vui lòng hủy phiếu thu trên Sổ quỹ trước khi hủy hóa đơn.",
+                    "SALES_HAS_ALLOCATED_VOUCHERS");
+            }
+
             List<Guid> orderedProductIds = invoice.Items
                 .Select(i => i.ProductId)
                 .Distinct()
@@ -1313,7 +1329,8 @@ public sealed class SalesInvoiceService(
 
         List<SalesInvoicePaymentVoucherDto> paymentVouchers = await dbContext.CashVouchers
             .AsNoTracking()
-            .Where(v => v.ReferenceInvoiceId == id)
+            .Where(v => v.ReferenceInvoiceId == id ||
+                        v.Allocations.Any(a => a.InvoiceId == id && a.InvoiceType == "SalesInvoice"))
             .OrderByDescending(v => v.VoucherDate)
             .ThenByDescending(v => v.CreatedAt)
             .Select(v => new SalesInvoicePaymentVoucherDto(
@@ -1322,7 +1339,12 @@ public sealed class SalesInvoiceService(
                 v.VoucherType,
                 v.PaymentMethod,
                 v.PaymentMethod == PaymentMethod.Cash ? "Tiền mặt" : "Chuyển khoản",
-                v.Amount,
+                v.ReferenceInvoiceId == id
+                    ? v.Amount
+                    : v.Allocations
+                        .Where(a => a.InvoiceId == id && a.InvoiceType == "SalesInvoice")
+                        .Select(a => a.AllocatedAmount)
+                        .FirstOrDefault(),
                 v.VoucherDate,
                 v.Status,
                 v.Description))
