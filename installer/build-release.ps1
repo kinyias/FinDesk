@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Đóng gói self-contained FinDesk Server & Client (API + React wwwroot + DesktopShell)
     và biên dịch bộ cài đặt ServerSetup.exe / ClientSetup.exe bằng Inno Setup 6 (nếu có ISCC.exe).
@@ -7,6 +7,7 @@ param(
     [switch]$DownloadWebView2Bootstrapper,
     [switch]$SkipFrontend,
     [switch]$SkipInnoSetup,
+    [switch]$InstallInnoSetup,
     [string]$RuntimeIdentifier = "win-x64"
 )
 
@@ -23,6 +24,20 @@ $serverAppDir = Join-Path $stagingRoot "Server\App"
 $clientAppDir = Join-Path $stagingRoot "Client\App"
 $redistDir = Join-Path $PSScriptRoot "redist"
 $outputDir = Join-Path $PSScriptRoot "Output"
+
+function Find-IsccPath {
+    $isccCmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+    $candidates = @()
+    if ($isccCmd) { $candidates += $isccCmd.Source }
+
+    $candidates += @(
+        "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+        "C:\Program Files\Inno Setup 6\ISCC.exe",
+        (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe")
+    )
+
+    return ($candidates | Where-Object { -not [string]::IsNullOrWhiteSpace($_) -and (Test-Path $_) } | Select-Object -First 1)
+}
 
 Write-Host "=== FinDesk Release Builder ($RuntimeIdentifier) ===" -ForegroundColor Cyan
 
@@ -74,6 +89,8 @@ if ($LASTEXITCODE -ne 0) { throw "dotnet publish Accounting.DesktopShell thất 
 # Nhân bản sang Client staging rồi ghi cấu hình chuẩn Production (tắt Dev UiUrl localhost:5173)
 Copy-Item -Path (Join-Path $serverAppDir "*") -Destination $clientAppDir -Recurse -Force
 
+$utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+
 $serverShellConfig = [ordered]@{
     Mode = "Server"
     ServerUrl = "http://localhost:5000"
@@ -82,9 +99,11 @@ $serverShellConfig = [ordered]@{
     InvoicePrinterName = ""
     DeliveryPaperSize = "A5"
     InvoicePaperSize = "A4"
+    SilentPrint = $true
     IsConfigured = $true
 }
-$serverShellConfig | ConvertTo-Json -Depth 3 | Set-Content -Path (Join-Path $serverAppDir "appsettings.json") -Encoding UTF8
+$serverShellJson = $serverShellConfig | ConvertTo-Json -Depth 3
+[System.IO.File]::WriteAllText((Join-Path $serverAppDir "appsettings.json"), $serverShellJson, $utf8NoBom)
 
 $clientShellConfig = [ordered]@{
     Mode = "Client"
@@ -94,9 +113,11 @@ $clientShellConfig = [ordered]@{
     InvoicePrinterName = ""
     DeliveryPaperSize = "A5"
     InvoicePaperSize = "A4"
+    SilentPrint = $true
     IsConfigured = $false
 }
-$clientShellConfig | ConvertTo-Json -Depth 3 | Set-Content -Path (Join-Path $clientAppDir "appsettings.json") -Encoding UTF8
+$clientShellJson = $clientShellConfig | ConvertTo-Json -Depth 3
+[System.IO.File]::WriteAllText((Join-Path $clientAppDir "appsettings.json"), $clientShellJson, $utf8NoBom)
 
 # 4. Tùy chọn tải WebView2 Runtime Evergreen Bootstrapper
 if ($DownloadWebView2Bootstrapper) {
@@ -112,14 +133,22 @@ else {
 
 # 5. Biên dịch Inno Setup 6 (nếu có ISCC.exe)
 if (-not $SkipInnoSetup) {
-    $isccCandidates = @(
-        "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
-        "C:\Program Files\Inno Setup 6\ISCC.exe"
-    )
-    $isccCmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
-    if ($isccCmd) { $isccCandidates = @($isccCmd.Source) + $isccCandidates }
+    $isccPath = Find-IsccPath
 
-    $isccPath = $isccCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $isccPath -and $InstallInnoSetup) {
+        $wingetCmd = Get-Command winget.exe -ErrorAction SilentlyContinue
+        if (-not $wingetCmd) {
+            throw "Không tìm thấy winget.exe để tự động cài Inno Setup 6. Vui lòng cài thủ công từ https://jrsoftware.org/isdl.php"
+        }
+
+        Write-Host "[5/5] Đang cài đặt Inno Setup 6 qua winget (JRSoftware.InnoSetup)..." -ForegroundColor Yellow
+        & $wingetCmd.Source install --id JRSoftware.InnoSetup -e --accept-package-agreements --accept-source-agreements
+        if ($LASTEXITCODE -ne 0) {
+            throw "Cài đặt Inno Setup 6 qua winget thất bại (mã lỗi $LASTEXITCODE)."
+        }
+        $isccPath = Find-IsccPath
+    }
+
     if ($isccPath) {
         Write-Host "[5/5] Compiling ServerSetup.iss & ClientSetup.iss via '$isccPath'..." -ForegroundColor Yellow
         & $isccPath (Join-Path $PSScriptRoot "ServerSetup.iss")
@@ -132,7 +161,11 @@ if (-not $SkipInnoSetup) {
         Get-ChildItem $outputDir -Filter "*.exe" | ForEach-Object { Write-Host "  - $($_.FullName)" }
     }
     else {
-        Write-Warning "[5/5] Không tìm thấy Inno Setup 6 (ISCC.exe). Thư mục staging Server & Client đã sẵn sàng tại '$stagingRoot'. Hãy cài Inno Setup 6 rồi chạy lại script này để xuất ServerSetup.exe & ClientSetup.exe."
+        Write-Warning "[5/5] Không tìm thấy Inno Setup 6 (ISCC.exe). Thư mục staging Server & Client đã sẵn sàng tại '$stagingRoot'."
+        Write-Host "    Để cài Inno Setup 6 và xuất file .exe tự động, chạy:" -ForegroundColor Cyan
+        Write-Host "      winget install --id JRSoftware.InnoSetup -e" -ForegroundColor Gray
+        Write-Host "    Hoặc chạy trực tiếp:" -ForegroundColor Cyan
+        Write-Host "      .\installer\build-release.ps1 -InstallInnoSetup -DownloadWebView2Bootstrapper" -ForegroundColor Gray
     }
 }
 

@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Dò danh sách địa chỉ IPv4 mạng LAN hoạt động trên máy chủ FinDesk.
 #>
@@ -47,7 +47,8 @@ if (-not [string]::IsNullOrWhiteSpace($OutFile)) {
     if (-not [string]::IsNullOrWhiteSpace($parentDir) -and -not (Test-Path $parentDir)) {
         New-Item -ItemType Directory -Path $parentDir -Force | Out-Null
     }
-    Set-Content -Path $OutFile -Value $outputText -Encoding UTF8
+    $utf8WithBom = [System.Text.UTF8Encoding]::new($true)
+    [System.IO.File]::WriteAllText($OutFile, $outputText, $utf8WithBom)
 }
 
 Write-Output $outputText

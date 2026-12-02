@@ -1,4 +1,4 @@
-; FinDesk (LanAccountingSuite) — Server All-in-One Installer (Inno Setup 6)
+﻿; FinDesk (LanAccountingSuite) — Server All-in-One Installer (Inno Setup 6)
 ; Bao gồm: Accounting.Api (Windows Service LanAccountingServer) + accounting-web (wwwroot)
 ;          Accounting.DesktopShell (Mode=Server) + PostgreSQL 16 Silent Setup + WebView2 Runtime
 
@@ -27,6 +27,10 @@ WizardStyle=modern
 SetupLogging=yes
 CloseApplications=yes
 RestartIfNeededByRun=no
+#ifexist "..\src\Accounting.DesktopShell\Assets\app.ico"
+SetupIconFile=..\src\Accounting.DesktopShell\Assets\app.ico
+#endif
+UninstallDisplayIcon={app}\App\{#MyAppExeName}
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -67,8 +71,7 @@ Name: "{autodesktop}\FinDesk (Máy chủ)"; Filename: "{app}\App\{#MyAppExeName}
 #ifexist "redist\MicrosoftEdgeWebview2Setup.exe"
 Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; Check: NeedsWebView2Runtime; StatusMsg: "Đang cài đặt Microsoft Edge WebView2 Runtime..."
 #endif
-Filename: "powershell.exe"; Parameters: "{code:GetSetupServerArgs}"; Flags: runhidden waituntilterminated; StatusMsg: "Đang cấu hình PostgreSQL, khởi tạo dữ liệu, Windows Service và Firewall LAN (TCP 5000)..."
-Filename: "{app}\App\{#MyAppExeName}"; WorkingDir: "{app}\App"; Description: "Mở ứng dụng FinDesk ngay sau khi hoàn tất"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\App\{#MyAppExeName}"; WorkingDir: "{app}\App"; Description: "Mở ứng dụng FinDesk ngay sau khi hoàn tất"; Check: ShouldLaunchServerApp; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\uninstall-server.ps1"" -ApiPort 5000"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveFinDeskServerService"
@@ -76,9 +79,14 @@ Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Fil
 [Code]
 var
   DbConfigPage: TInputQueryWizardPage;
+  ServerSetupFailed: Boolean;
+  ServerSetupExitCode: Integer;
 
 procedure InitializeWizard;
 begin
+  ServerSetupFailed := False;
+  ServerSetupExitCode := 0;
+
   DbConfigPage := CreateInputQueryPage(
     wpSelectDir,
     'Cấu hình Cơ sở dữ liệu PostgreSQL',
@@ -90,6 +98,50 @@ begin
   DbConfigPage.Add('Mật khẩu tài khoản dữ liệu FinDesk (findesk):', True);
   DbConfigPage.Values[0] := 'postgres_admin_change_me';
   DbConfigPage.Values[1] := 'FinDesk_Lan_2026!';
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if CurPageID = DbConfigPage.ID then
+  begin
+    if Trim(DbConfigPage.Values[0]) = '' then
+    begin
+      MsgBox('Vui lòng nhập mật khẩu quản trị PostgreSQL (user postgres).', mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+
+    if Trim(DbConfigPage.Values[1]) = '' then
+    begin
+      MsgBox('Vui lòng nhập mật khẩu tài khoản dữ liệu FinDesk (findesk).', mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+
+    if Length(DbConfigPage.Values[1]) < 8 then
+    begin
+      MsgBox('Mật khẩu tài khoản dữ liệu FinDesk (findesk) phải có ít nhất 8 ký tự.', mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  { Dừng Windows Service LanAccountingServer nếu đang chạy để tránh khóa tệp khi nâng cấp }
+  Exec(
+    'powershell.exe',
+    '-NoProfile -ExecutionPolicy Bypass -Command "$svc = Get-Service -Name ''LanAccountingServer'' -ErrorAction SilentlyContinue; if ($svc -and $svc.Status -ne ''Stopped'') { Stop-Service -Name ''LanAccountingServer'' -Force -ErrorAction SilentlyContinue; $svc.WaitForStatus(''Stopped'', [TimeSpan]::FromSeconds(25)) }"',
+    '',
+    SW_HIDE,
+    ewWaitUntilTerminated,
+    ResultCode
+  );
+  Result := '';
 end;
 
 function NeedsWebView2Runtime: Boolean;
@@ -114,45 +166,102 @@ begin
   Result := True;
 end;
 
-function EscapePsSingleQuote(const Value: String): String;
+function ShouldLaunchServerApp: Boolean;
 begin
-  Result := Value;
-  StringChangeEx(Result, '''', '''''', True);
+  Result := not ServerSetupFailed;
 end;
 
-function GetSetupServerArgs(Param: String): String;
+procedure CurStepChanged(CurStep: TSetupStep);
 var
-  InstallDir, RedistDir, PgPass, AppPass: String;
+  InstallDir, RedistDir, SecretsFile, Params: String;
+  SecretLines: TArrayOfString;
+  ExecOk: Boolean;
+  ResultCode: Integer;
 begin
-  InstallDir := ExpandConstant('{app}');
-  RedistDir := ExpandConstant('{app}\redist');
-  PgPass := EscapePsSingleQuote(DbConfigPage.Values[0]);
-  AppPass := EscapePsSingleQuote(DbConfigPage.Values[1]);
+  if CurStep = ssPostInstall then
+  begin
+    InstallDir := ExpandConstant('{app}');
+    RedistDir := ExpandConstant('{app}\redist');
+    SecretsFile := ExpandConstant('{tmp}\findesk-setup-secrets.tmp');
 
-  Result := '-NoProfile -ExecutionPolicy Bypass -Command "& ''' +
-    InstallDir + '\scripts\setup-server.ps1'' -InstallDir ''' + InstallDir +
-    ''' -PgSuperPassword ''' + PgPass +
-    ''' -AppDbPassword ''' + AppPass +
-    ''' -RedistDir ''' + RedistDir + '''"';
+    SetArrayLength(SecretLines, 2);
+    SecretLines[0] := DbConfigPage.Values[0];
+    SecretLines[1] := DbConfigPage.Values[1];
+    SaveStringsToUTF8File(SecretsFile, SecretLines, False);
+
+    WizardForm.StatusLabel.Caption :=
+      'Đang cấu hình PostgreSQL, khởi tạo dữ liệu, Windows Service và Firewall LAN (TCP 5000)...';
+
+    Params :=
+      '-NoProfile -ExecutionPolicy Bypass -File "' + InstallDir + '\scripts\setup-server.ps1" ' +
+      '-InstallDir "' + InstallDir + '" ' +
+      '-SecretsFile "' + SecretsFile + '" ' +
+      '-RedistDir "' + RedistDir + '"';
+
+    ExecOk := Exec('powershell.exe', Params, InstallDir, SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+    if FileExists(SecretsFile) then
+    begin
+      DeleteFile(SecretsFile);
+    end;
+
+    if (not ExecOk) or (ResultCode <> 0) then
+    begin
+      ServerSetupFailed := True;
+      ServerSetupExitCode := ResultCode;
+      MsgBox(
+        'Quá trình cấu hình máy chủ FinDesk gặp lỗi (mã lỗi: ' + IntToStr(ResultCode) + ').' + #13#10 + #13#10 +
+        'Vui lòng kiểm tra chi tiết tại:' + #13#10 +
+        'C:\ProgramData\FinDesk\logs\setup-server.log',
+        mbError,
+        MB_OK
+      );
+    end;
+  end;
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
 var
   LanInfoFile: String;
-  LanUrls: AnsiString;
+  LanLines: TArrayOfString;
   DisplayUrls: String;
+  I: Integer;
 begin
   if CurPageID = wpFinished then
   begin
-    LanInfoFile := ExpandConstant('{commonappdata}\FinDesk\server-lan-info.txt');
-    if FileExists(LanInfoFile) and LoadStringFromFile(LanInfoFile, LanUrls) then
+    if ServerSetupFailed then
     begin
-      DisplayUrls := Trim(String(LanUrls));
+      WizardForm.FinishedHeadingLabel.Caption := 'Cài đặt FinDesk Server chưa hoàn tất cấu hình';
       WizardForm.FinishedLabel.Caption :=
-        'FinDesk Server đã cài đặt thành công và Windows Service "LanAccountingServer" đang hoạt động.' + #13#10 + #13#10 +
-        'Địa chỉ IP LAN của máy chủ (nhập địa chỉ này trên các máy trạm ClientSetup):' + #13#10 +
-        DisplayUrls + #13#10 + #13#10 +
-        'Tài khoản quản trị mặc định: admin / Admin@123 (khuyến nghị đổi mật khẩu sau khi đăng nhập).';
+        'Các tệp chương trình đã được sao chép vào máy, nhưng bước cấu hình cơ sở dữ liệu / Windows Service gặp lỗi (mã lỗi: ' +
+        IntToStr(ServerSetupExitCode) + ').' + #13#10 + #13#10 +
+        'Vui lòng mở tệp nhật ký để xem nguyên nhân cụ thể và khắc phục:' + #13#10 +
+        'C:\ProgramData\FinDesk\logs\setup-server.log';
+      Exit;
+    end;
+
+    LanInfoFile := ExpandConstant('{commonappdata}\FinDesk\server-lan-info.txt');
+    if FileExists(LanInfoFile) and LoadStringsFromFile(LanInfoFile, LanLines) then
+    begin
+      DisplayUrls := '';
+      for I := 0 to GetArrayLength(LanLines) - 1 do
+      begin
+        if Trim(LanLines[I]) <> '' then
+        begin
+          if DisplayUrls <> '' then
+            DisplayUrls := DisplayUrls + #13#10;
+          DisplayUrls := DisplayUrls + Trim(LanLines[I]);
+        end;
+      end;
+
+      if DisplayUrls <> '' then
+      begin
+        WizardForm.FinishedLabel.Caption :=
+          'FinDesk Server đã cài đặt thành công và Windows Service "LanAccountingServer" đang hoạt động.' + #13#10 + #13#10 +
+          'Địa chỉ IP LAN của máy chủ (nhập địa chỉ này trên các máy trạm ClientSetup):' + #13#10 +
+          DisplayUrls + #13#10 + #13#10 +
+          'Tài khoản quản trị mặc định: admin / Admin@123 (khuyến nghị đổi mật khẩu sau khi đăng nhập).';
+      end;
     end;
   end;
 end;

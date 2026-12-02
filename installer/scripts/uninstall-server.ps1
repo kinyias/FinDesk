@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Gỡ bỏ Windows Service LanAccountingServer và rule Firewall khi gỡ cài đặt FinDesk Server.
     Giữ nguyên dữ liệu PostgreSQL và thư mục sao lưu C:\ProgramData\FinDesk\Backups để tránh mất dữ liệu kế toán.

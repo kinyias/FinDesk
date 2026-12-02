@@ -1,4 +1,4 @@
-; FinDesk (LanAccountingSuite) — Client Workstation Installer (Inno Setup 6)
+﻿; FinDesk (LanAccountingSuite) — Client Workstation Installer (Inno Setup 6)
 ; Gói nhẹ cho máy trạm LAN: chỉ cài Accounting.DesktopShell + WebView2 Runtime Bootstrapper
 ; KHÔNG cài PostgreSQL, KHÔNG cài Windows Service. Lần mở đầu tiên tự hiện hộp thoại nhập IP Server LAN.
 
@@ -27,6 +27,10 @@ WizardStyle=modern
 SetupLogging=yes
 CloseApplications=yes
 RestartIfNeededByRun=no
+#ifexist "..\src\Accounting.DesktopShell\Assets\app.ico"
+SetupIconFile=..\src\Accounting.DesktopShell\Assets\app.ico
+#endif
+UninstallDisplayIcon={app}\App\{#MyAppExeName}
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
