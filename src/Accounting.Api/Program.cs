@@ -94,6 +94,7 @@ try
     if (!cliCommandOnly)
     {
         builder.Services.AddHostedService<PgBackupBackgroundService>();
+        builder.Services.AddHostedService<DatabaseMaintenanceBackgroundService>();
     }
     builder.Services.AddSingleton<IConfigureOptions<JsonOptions>, CostSensitiveJsonOptionsSetup>();
 

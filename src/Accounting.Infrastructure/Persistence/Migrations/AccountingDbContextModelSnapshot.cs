@@ -1049,6 +1049,141 @@ namespace Accounting.Infrastructure.Persistence.Migrations
                     b.ToTable("InventoryTransactions", (string)null);
                 });
 
+            modelBuilder.Entity("Accounting.Domain.Entities.Ledgers.PeriodCashSnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("ClosingBalance")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("PaymentMethod")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("PeriodSnapshotId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PeriodSnapshotId", "PaymentMethod")
+                        .IsUnique();
+
+                    b.ToTable("PeriodCashSnapshots", (string)null);
+                });
+
+            modelBuilder.Entity("Accounting.Domain.Entities.Ledgers.PeriodDebtSnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("ClosingDebt")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("DebtType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("PartnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PeriodSnapshotId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PartnerId");
+
+                    b.HasIndex("PeriodSnapshotId", "DebtType", "PartnerId")
+                        .IsUnique();
+
+                    b.ToTable("PeriodDebtSnapshots", (string)null);
+                });
+
+            modelBuilder.Entity("Accounting.Domain.Entities.Ledgers.PeriodInventorySnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("ClosingAvgCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("ClosingQty")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal>("ClosingValue")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid>("PeriodSnapshotId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("PeriodSnapshotId", "ProductId")
+                        .IsUnique();
+
+                    b.ToTable("PeriodInventorySnapshots", (string)null);
+                });
+
+            modelBuilder.Entity("Accounting.Domain.Entities.Ledgers.PeriodSnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("CashRowCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CutoffUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DebtRowCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("GeneratedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("GeneratedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("InventoryRowCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("LockDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid?>("PeriodLockId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CutoffUtc");
+
+                    b.HasIndex("LockDate")
+                        .IsUnique();
+
+                    b.HasIndex("PeriodLockId");
+
+                    b.ToTable("PeriodSnapshots", (string)null);
+                });
+
             modelBuilder.Entity("Accounting.Domain.Entities.Partners.Partner", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1191,6 +1326,10 @@ namespace Accounting.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("EntityName", "EntityId");
 
+                    b.HasIndex(new[] { "EntityName", "Timestamp" }, "IX_AuditLogs_EntityName_Timestamp");
+
+                    b.HasIndex(new[] { "Timestamp", "MachineName" }, "IX_AuditLogs_Timestamp_MachineName");
+
                     b.ToTable("AuditLogs", (string)null);
                 });
 
@@ -1287,6 +1426,8 @@ namespace Accounting.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt");
 
                     b.HasIndex("TokenHash")
                         .IsUnique();
@@ -1669,6 +1810,65 @@ namespace Accounting.Infrastructure.Persistence.Migrations
                     b.Navigation("Product");
                 });
 
+            modelBuilder.Entity("Accounting.Domain.Entities.Ledgers.PeriodCashSnapshot", b =>
+                {
+                    b.HasOne("Accounting.Domain.Entities.Ledgers.PeriodSnapshot", "PeriodSnapshot")
+                        .WithMany("CashItems")
+                        .HasForeignKey("PeriodSnapshotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("PeriodSnapshot");
+                });
+
+            modelBuilder.Entity("Accounting.Domain.Entities.Ledgers.PeriodDebtSnapshot", b =>
+                {
+                    b.HasOne("Accounting.Domain.Entities.Partners.Partner", "Partner")
+                        .WithMany()
+                        .HasForeignKey("PartnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Accounting.Domain.Entities.Ledgers.PeriodSnapshot", "PeriodSnapshot")
+                        .WithMany("DebtItems")
+                        .HasForeignKey("PeriodSnapshotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Partner");
+
+                    b.Navigation("PeriodSnapshot");
+                });
+
+            modelBuilder.Entity("Accounting.Domain.Entities.Ledgers.PeriodInventorySnapshot", b =>
+                {
+                    b.HasOne("Accounting.Domain.Entities.Ledgers.PeriodSnapshot", "PeriodSnapshot")
+                        .WithMany("InventoryItems")
+                        .HasForeignKey("PeriodSnapshotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Accounting.Domain.Entities.Catalog.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("PeriodSnapshot");
+
+                    b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("Accounting.Domain.Entities.Ledgers.PeriodSnapshot", b =>
+                {
+                    b.HasOne("Accounting.Domain.Entities.System.PeriodLock", "PeriodLock")
+                        .WithMany()
+                        .HasForeignKey("PeriodLockId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("PeriodLock");
+                });
+
             modelBuilder.Entity("Accounting.Domain.Entities.System.RefreshToken", b =>
                 {
                     b.HasOne("Accounting.Domain.Entities.System.User", "User")
@@ -1726,6 +1926,15 @@ namespace Accounting.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Accounting.Domain.Entities.Documents.SalesReturn", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("Accounting.Domain.Entities.Ledgers.PeriodSnapshot", b =>
+                {
+                    b.Navigation("CashItems");
+
+                    b.Navigation("DebtItems");
+
+                    b.Navigation("InventoryItems");
                 });
 
             modelBuilder.Entity("Accounting.Domain.Entities.System.Role", b =>

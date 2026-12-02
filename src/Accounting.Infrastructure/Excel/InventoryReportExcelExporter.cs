@@ -12,6 +12,7 @@ public sealed class InventoryReportExcelExporter(IInventoryReportService invento
         CancellationToken cancellationToken = default)
     {
         InventorySummaryReportResponse data = await inventoryReportService.GetInventorySummaryAsync(filter, cancellationToken);
+        ExcelExportGuard.EnsureRowLimit(data.Items.Count, "Xuất - Nhập - Tồn kho");
         int maxCol = includeCost ? 14 : 9;
 
         using XLWorkbook workbook = new();
@@ -131,7 +132,7 @@ public sealed class InventoryReportExcelExporter(IInventoryReportService invento
         ws.Range(row, 1, row, maxCol).Style.Fill.BackgroundColor = XLColor.FromHtml("#F1F5F9");
         ws.Range(groupRow, 1, row, maxCol).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
         ws.Range(groupRow, 1, row, maxCol).Style.Border.InsideBorder = XLBorderStyleValues.Hair;
-        ws.Columns(1, maxCol).AdjustToContents(8.0, 42.0);
+        ExcelExportGuard.AutoAdjustColumnsIfSafe(ws, data.Items.Count, maxCol, 8.0, 42.0);
 
         using MemoryStream ms = new();
         workbook.SaveAs(ms);
@@ -147,6 +148,7 @@ public sealed class InventoryReportExcelExporter(IInventoryReportService invento
     {
         ProductStockCardResponse card = await inventoryReportService.GetStockCardAsync(
             productId, fromDate, toDate, cancellationToken);
+        ExcelExportGuard.EnsureRowLimit(card.Entries.Count, $"Thẻ kho {card.Sku}");
         int maxCol = includeCost ? 10 : 7;
 
         using XLWorkbook workbook = new();
@@ -238,7 +240,7 @@ public sealed class InventoryReportExcelExporter(IInventoryReportService invento
 
         ws.Range(headerRow, 1, row, maxCol).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
         ws.Range(headerRow, 1, row, maxCol).Style.Border.InsideBorder = XLBorderStyleValues.Hair;
-        ws.Columns(1, maxCol).AdjustToContents(8.0, 44.0);
+        ExcelExportGuard.AutoAdjustColumnsIfSafe(ws, card.Entries.Count, maxCol, 8.0, 44.0);
 
         using MemoryStream ms = new();
         workbook.SaveAs(ms);

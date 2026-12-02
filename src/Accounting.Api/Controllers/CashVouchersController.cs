@@ -24,6 +24,8 @@ public sealed class CashVouchersController(
         [FromQuery] PaymentMethod? paymentMethod = null,
         [FromQuery] InvoiceStatus? status = null,
         [FromQuery] string? search = null,
+        [FromQuery] int? page = null,
+        [FromQuery] int? pageSize = null,
         CancellationToken cancellationToken = default)
     {
         CashVoucherFilterRequest filter = new(
@@ -33,7 +35,9 @@ public sealed class CashVouchersController(
             category,
             paymentMethod,
             status,
-            search);
+            search,
+            page,
+            pageSize);
 
         return Ok(await cashVoucherService.GetListAsync(filter, cancellationToken));
     }

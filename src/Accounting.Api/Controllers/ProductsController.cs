@@ -31,6 +31,20 @@ public sealed class ProductsController(
         return Ok(await productService.SearchListAsync(filter, cancellationToken));
     }
 
+    [HttpGet("paged")]
+    public async Task<ActionResult<PagedProductListResponse>> GetPaged(
+        [FromQuery] string? search = null,
+        [FromQuery] Guid? categoryId = null,
+        [FromQuery] string? stockStatus = null,
+        [FromQuery] bool? isActive = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 50,
+        CancellationToken cancellationToken = default)
+    {
+        ProductFilterRequest filter = new(search, categoryId, stockStatus, isActive);
+        return Ok(await productService.SearchPagedAsync(filter, page, pageSize, cancellationToken));
+    }
+
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<ProductSummaryDto>> GetById(Guid id, CancellationToken cancellationToken)
     {

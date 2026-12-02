@@ -38,6 +38,11 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
     public DbSet<InventoryTransaction> InventoryTransactions => Set<InventoryTransaction>();
     public DbSet<DebtTransaction> DebtTransactions => Set<DebtTransaction>();
 
+    public DbSet<PeriodSnapshot> PeriodSnapshots => Set<PeriodSnapshot>();
+    public DbSet<PeriodInventorySnapshot> PeriodInventorySnapshots => Set<PeriodInventorySnapshot>();
+    public DbSet<PeriodDebtSnapshot> PeriodDebtSnapshots => Set<PeriodDebtSnapshot>();
+    public DbSet<PeriodCashSnapshot> PeriodCashSnapshots => Set<PeriodCashSnapshot>();
+
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<User> Users => Set<User>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();

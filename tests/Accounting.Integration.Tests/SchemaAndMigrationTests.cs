@@ -39,7 +39,11 @@ public sealed class SchemaAndMigrationTests(FinDeskWebApplicationFactory factory
             "RefreshTokens",
             "SystemSettings",
             "AuditLogs",
-            "PeriodLocks"
+            "PeriodLocks",
+            "PeriodSnapshots",
+            "PeriodInventorySnapshots",
+            "PeriodDebtSnapshots",
+            "PeriodCashSnapshots"
         ];
 
         List<string> actualTables = [];
@@ -107,7 +111,8 @@ public sealed class SchemaAndMigrationTests(FinDeskWebApplicationFactory factory
             ("InventoryTransactions", "QtyChange"),
             ("InventoryTransactions", "UnitCost"),
             ("InventoryTransactions", "BalanceQtyAfter"),
-            ("InventoryTransactions", "AvgCostAfter")
+            ("InventoryTransactions", "AvgCostAfter"),
+            ("PeriodInventorySnapshots", "ClosingQty")
         ];
 
         foreach (var col in numericColumns)

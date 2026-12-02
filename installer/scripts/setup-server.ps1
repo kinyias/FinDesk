@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Cài đặt & cấu hình máy chủ FinDesk LAN: PostgreSQL 16, DB/User, EF Core Migration,
     Windows Service (LanAccountingServer) và Windows Firewall (Private/Domain TCP 5000).
@@ -86,6 +86,71 @@ if ($pgService -and $pgService.Status -ne 'Running') {
     Write-Log "Khởi động service $($pgService.Name)..."
     Start-Service -Name $pgService.Name
     $pgService.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+}
+
+# 1b. Tự động tinh chỉnh PostgreSQL theo RAM máy chủ (conf.d/findesk-tuning.conf)
+try {
+    $env:PGPASSWORD = $PgSuperPassword
+    $pgDataDir = (& $psqlPath -h localhost -p $PgPort -U postgres -tAc "SHOW data_directory;" 2>$null | Out-String).Trim()
+    if (-not [string]::IsNullOrWhiteSpace($pgDataDir) -and (Test-Path $pgDataDir)) {
+        $totalRamBytes = (Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction SilentlyContinue).TotalPhysicalMemory
+        $ramMb = if ($totalRamBytes -gt 0) { [int][math]::Floor($totalRamBytes / 1MB) } else { 4096 }
+
+        $sharedBuffersMb = [int][math]::Min(4096, [math]::Max(128, [math]::Floor($ramMb * 0.25)))
+        $effectiveCacheMb = [int][math]::Min(8192, [math]::Max(512, [math]::Floor($ramMb * 0.50)))
+        $maintenanceWorkMb = [int][math]::Min(512, [math]::Max(64, [math]::Floor($ramMb * 0.08)))
+        $workMemMb = if ($ramMb -ge 8192) { 16 } else { 8 }
+
+        $confDDir = Join-Path $pgDataDir "conf.d"
+        if (-not (Test-Path $confDDir)) {
+            New-Item -ItemType Directory -Path $confDDir -Force | Out-Null
+        }
+
+        $tuningPath = Join-Path $confDDir "findesk-tuning.conf"
+        $tuningContent = @"
+# FinDesk LAN Server PostgreSQL Auto-Tuning (RAM: ${ramMb}MB)
+shared_buffers = '${sharedBuffersMb}MB'
+effective_cache_size = '${effectiveCacheMb}MB'
+work_mem = '${workMemMb}MB'
+maintenance_work_mem = '${maintenanceWorkMb}MB'
+random_page_cost = 1.1
+effective_io_concurrency = 200
+checkpoint_completion_target = 0.9
+autovacuum_naptime = 30s
+autovacuum_vacuum_scale_factor = 0.05
+autovacuum_analyze_scale_factor = 0.02
+"@
+        $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+        $needsRestart = $false
+
+        $existingTuning = if (Test-Path $tuningPath) { [System.IO.File]::ReadAllText($tuningPath) } else { "" }
+        if ($existingTuning -ne $tuningContent) {
+            [System.IO.File]::WriteAllText($tuningPath, $tuningContent, $utf8NoBom)
+            $needsRestart = $true
+        }
+
+        $pgConfPath = Join-Path $pgDataDir "postgresql.conf"
+        if (Test-Path $pgConfPath) {
+            $pgConfText = [System.IO.File]::ReadAllText($pgConfPath)
+            if ($pgConfText -notmatch "(?m)^\s*include_dir\s*=\s*'conf\.d'") {
+                $pgConfText = $pgConfText.TrimEnd() + "`r`ninclude_dir = 'conf.d'`r`n"
+                [System.IO.File]::WriteAllText($pgConfPath, $pgConfText, $utf8NoBom)
+                $needsRestart = $true
+            }
+        }
+
+        if ($needsRestart -and $pgService) {
+            Write-Log "Áp dụng tinh chỉnh PostgreSQL (RAM=${ramMb}MB, shared_buffers=${sharedBuffersMb}MB, effective_cache_size=${effectiveCacheMb}MB) và khởi động lại $($pgService.Name)..."
+            Restart-Service -Name $pgService.Name -Force
+            $pgService.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+        }
+    }
+}
+catch {
+    Write-Log "Cảnh báo: Không thể tự động tinh chỉnh PostgreSQL ($($_.Exception.Message)). Tiếp tục với cấu hình hiện tại."
+}
+finally {
+    $env:PGPASSWORD = ""
 }
 
 # 2. Khởi tạo role và database findesk_prod

@@ -32,6 +32,10 @@ public interface IAccountingDbContext
 
     DbSet<InventoryTransaction> InventoryTransactions { get; }
     DbSet<DebtTransaction> DebtTransactions { get; }
+    DbSet<PeriodSnapshot> PeriodSnapshots { get; }
+    DbSet<PeriodInventorySnapshot> PeriodInventorySnapshots { get; }
+    DbSet<PeriodDebtSnapshot> PeriodDebtSnapshots { get; }
+    DbSet<PeriodCashSnapshot> PeriodCashSnapshots { get; }
 
     DbSet<Role> Roles { get; }
     DbSet<User> Users { get; }

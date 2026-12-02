@@ -30,6 +30,33 @@ public sealed class PartnersController(
             cancellationToken));
     }
 
+    [HttpGet("paged")]
+    public async Task<ActionResult<PagedPartnerListResponse>> GetPaged(
+        [FromQuery] PartnerType? partnerType = null,
+        [FromQuery] string? search = null,
+        [FromQuery] bool? hasDebt = null,
+        [FromQuery] bool? isActive = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 50,
+        CancellationToken cancellationToken = default)
+    {
+        return Ok(await partnerService.SearchPagedAsync(
+            new PartnerFilterRequest(partnerType, search, hasDebt, isActive),
+            page,
+            pageSize,
+            cancellationToken));
+    }
+
+    [HttpGet("quick-search")]
+    public async Task<ActionResult<IReadOnlyList<PartnerQuickSearchDto>>> QuickSearch(
+        [FromQuery] string? q = null,
+        [FromQuery] PartnerType? partnerType = null,
+        [FromQuery] int limit = 20,
+        CancellationToken cancellationToken = default)
+    {
+        return Ok(await partnerService.QuickSearchAsync(q, partnerType, limit, cancellationToken));
+    }
+
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<PartnerDto>> GetById(Guid id, CancellationToken cancellationToken)
     {

@@ -129,6 +129,7 @@ public sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refresh
 
         builder.HasIndex(x => x.TokenHash).IsUnique();
         builder.HasIndex(x => new { x.UserId, x.ExpiresAt });
+        builder.HasIndex(x => x.ExpiresAt);
     }
 }
 
@@ -166,6 +167,8 @@ public sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
 
         builder.HasIndex(x => x.Timestamp);
         builder.HasIndex(x => new { x.EntityName, x.EntityId });
+        builder.HasIndex(x => new { x.EntityName, x.Timestamp }, "IX_AuditLogs_EntityName_Timestamp");
+        builder.HasIndex(x => new { x.Timestamp, x.MachineName }, "IX_AuditLogs_Timestamp_MachineName");
     }
 }
 
@@ -194,5 +197,92 @@ public sealed class DocumentSequenceConfiguration : IEntityTypeConfiguration<Doc
         builder.Property(x => x.PrefixKey).HasMaxLength(64).IsRequired();
         builder.Property(x => x.LastNumber).IsRequired();
         builder.Property(x => x.UpdatedAt).IsRequired();
+    }
+}
+
+public sealed class PeriodSnapshotConfiguration : IEntityTypeConfiguration<PeriodSnapshot>
+{
+    public void Configure(EntityTypeBuilder<PeriodSnapshot> builder)
+    {
+        builder.ToTable("PeriodSnapshots");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.GeneratedBy).HasMaxLength(100).IsRequired();
+
+        builder.HasOne(x => x.PeriodLock)
+            .WithMany()
+            .HasForeignKey(x => x.PeriodLockId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasIndex(x => x.LockDate).IsUnique();
+        builder.HasIndex(x => x.CutoffUtc);
+    }
+}
+
+public sealed class PeriodInventorySnapshotConfiguration : IEntityTypeConfiguration<PeriodInventorySnapshot>
+{
+    public void Configure(EntityTypeBuilder<PeriodInventorySnapshot> builder)
+    {
+        builder.ToTable("PeriodInventorySnapshots");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.ClosingQty).HasPrecision(18, 4);
+        builder.Property(x => x.ClosingValue).HasPrecision(18, 2);
+        builder.Property(x => x.ClosingAvgCost).HasPrecision(18, 2);
+
+        builder.HasOne(x => x.PeriodSnapshot)
+            .WithMany(x => x.InventoryItems)
+            .HasForeignKey(x => x.PeriodSnapshotId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne(x => x.Product)
+            .WithMany()
+            .HasForeignKey(x => x.ProductId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasIndex(x => new { x.PeriodSnapshotId, x.ProductId }).IsUnique();
+    }
+}
+
+public sealed class PeriodDebtSnapshotConfiguration : IEntityTypeConfiguration<PeriodDebtSnapshot>
+{
+    public void Configure(EntityTypeBuilder<PeriodDebtSnapshot> builder)
+    {
+        builder.ToTable("PeriodDebtSnapshots");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.DebtType).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(x => x.ClosingDebt).HasPrecision(18, 2);
+
+        builder.HasOne(x => x.PeriodSnapshot)
+            .WithMany(x => x.DebtItems)
+            .HasForeignKey(x => x.PeriodSnapshotId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne(x => x.Partner)
+            .WithMany()
+            .HasForeignKey(x => x.PartnerId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasIndex(x => new { x.PeriodSnapshotId, x.DebtType, x.PartnerId }).IsUnique();
+    }
+}
+
+public sealed class PeriodCashSnapshotConfiguration : IEntityTypeConfiguration<PeriodCashSnapshot>
+{
+    public void Configure(EntityTypeBuilder<PeriodCashSnapshot> builder)
+    {
+        builder.ToTable("PeriodCashSnapshots");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.PaymentMethod).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(x => x.ClosingBalance).HasPrecision(18, 2);
+
+        builder.HasOne(x => x.PeriodSnapshot)
+            .WithMany(x => x.CashItems)
+            .HasForeignKey(x => x.PeriodSnapshotId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasIndex(x => new { x.PeriodSnapshotId, x.PaymentMethod }).IsUnique();
     }
 }

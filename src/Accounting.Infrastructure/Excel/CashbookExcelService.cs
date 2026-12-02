@@ -12,6 +12,7 @@ public sealed class CashbookExcelService(ICashVoucherService cashVoucherService)
         CancellationToken cancellationToken = default)
     {
         CashVoucherListResponse data = await cashVoucherService.GetListAsync(filter, cancellationToken);
+        ExcelExportGuard.EnsureRowLimit(data.Items.Count, "Sổ quỹ tiền mặt & ngân hàng");
 
         using XLWorkbook workbook = new();
         IXLWorksheet ws = workbook.Worksheets.Add("SoQuy");
@@ -114,7 +115,7 @@ public sealed class CashbookExcelService(ICashVoucherService cashVoucherService)
             ws.Range(headerRow, 1, row - 1, 10).Style.Border.InsideBorder = XLBorderStyleValues.Hair;
         }
 
-        ws.Columns(1, 10).AdjustToContents(8.0, 48.0);
+        ExcelExportGuard.AutoAdjustColumnsIfSafe(ws, data.Items.Count, 10, 8.0, 48.0);
 
         using MemoryStream ms = new();
         workbook.SaveAs(ms);

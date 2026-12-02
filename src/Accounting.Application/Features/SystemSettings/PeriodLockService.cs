@@ -23,7 +23,8 @@ public sealed record PeriodLockDto(
 public sealed record PeriodLockStatusDto(
     DateOnly? CurrentLockDate,
     PeriodLockDto? ActiveLock,
-    IReadOnlyList<PeriodLockDto> History);
+    IReadOnlyList<PeriodLockDto> History,
+    PeriodSnapshotInfoDto? LatestSnapshot = null);
 
 public sealed record CreatePeriodLockRequest(
     DateOnly LockDate,
@@ -77,6 +78,7 @@ public sealed class PeriodLockService(
     IAccountingDbContext dbContext,
     ICurrentUserService currentUserService,
     IDateTimeProvider dateTimeProvider,
+    IPeriodSnapshotService periodSnapshotService,
     IValidator<CreatePeriodLockRequest> lockValidator,
     IValidator<UnlockPeriodRequest> unlockValidator) : IPeriodLockService
 {
@@ -104,7 +106,8 @@ public sealed class PeriodLockService(
             .ToListAsync(cancellationToken);
 
         PeriodLockDto? active = history.FirstOrDefault(p => p.IsActive);
-        return new PeriodLockStatusDto(active?.LockDate, active, history);
+        PeriodSnapshotInfoDto? latestSnapshot = await periodSnapshotService.GetLatestActiveSnapshotAsync(cancellationToken);
+        return new PeriodLockStatusDto(active?.LockDate, active, history, latestSnapshot);
     }
 
     public async Task<PeriodLockDto> LockPeriodAsync(
@@ -184,6 +187,11 @@ public sealed class PeriodLockService(
             });
 
             await dbContext.SaveChangesAsync(cancellationToken);
+            await periodSnapshotService.BuildOrRefreshForLockAsync(
+                newLock.LockDate,
+                newLock.Id,
+                actorName,
+                cancellationToken);
             await dbContext.CommitTransactionAsync(cancellationToken);
 
             return new PeriodLockDto(
@@ -265,6 +273,7 @@ public sealed class PeriodLockService(
             });
 
             await dbContext.SaveChangesAsync(cancellationToken);
+            await periodSnapshotService.InvalidateAllAsync(cancellationToken);
             await dbContext.CommitTransactionAsync(cancellationToken);
 
             return new PeriodLockDto(

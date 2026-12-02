@@ -24,6 +24,11 @@ public sealed class InventoryReportRepository(
         string? searchContains = rawSearch is null ? null : $"%{rawSearch}%";
         string? normalizedContains = rawSearch is null ? null : $"%{VietnameseTextNormalizer.Normalize(rawSearch)}%";
 
+        await using DbConnection conn = await connectionFactory.CreateOpenConnectionAsync(cancellationToken);
+        ActivePeriodSnapshotRow? snapshot = await FindActiveSnapshotAsync(conn, fromUtc, cancellationToken);
+        Guid snapId = snapshot?.Id ?? Guid.Empty;
+        DateTimeOffset deltaFromUtc = snapshot?.CutoffUtc ?? new DateTimeOffset(1000, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
         const string sql = """
             WITH product_scope AS (
                 SELECT p."Id" AS "ProductId",
@@ -44,16 +49,23 @@ public sealed class InventoryReportRepository(
                       OR p."NormalizedName" ILIKE @NormalizedContains
                   )
             ),
-            agg AS (
+            snap_agg AS (
+                SELECT s."ProductId", s."ClosingQty", s."ClosingValue"
+                FROM "PeriodInventorySnapshots" s
+                WHERE s."PeriodSnapshotId" = @SnapId
+                  AND (CAST(@ProductId AS uuid) IS NULL OR s."ProductId" = CAST(@ProductId AS uuid))
+            ),
+            delta_agg AS (
                 SELECT t."ProductId",
-                       COALESCE(SUM(CASE WHEN t."TransactionDate" < @FromUtc THEN t."QtyChange" ELSE 0 END), 0) AS "OpeningQty",
-                       COALESCE(SUM(CASE WHEN t."TransactionDate" < @FromUtc THEN t."TotalCostChange" ELSE 0 END), 0) AS "OpeningValue",
+                       COALESCE(SUM(CASE WHEN t."TransactionDate" < @FromUtc THEN t."QtyChange" ELSE 0 END), 0) AS "DeltaOpenQty",
+                       COALESCE(SUM(CASE WHEN t."TransactionDate" < @FromUtc THEN t."TotalCostChange" ELSE 0 END), 0) AS "DeltaOpenValue",
                        COALESCE(SUM(CASE WHEN t."TransactionDate" >= @FromUtc AND t."TransactionDate" <= @ToUtc AND t."QtyChange" > 0 THEN t."QtyChange" ELSE 0 END), 0) AS "InQty",
                        COALESCE(SUM(CASE WHEN t."TransactionDate" >= @FromUtc AND t."TransactionDate" <= @ToUtc AND t."QtyChange" > 0 THEN t."TotalCostChange" ELSE 0 END), 0) AS "InValue",
                        COALESCE(SUM(CASE WHEN t."TransactionDate" >= @FromUtc AND t."TransactionDate" <= @ToUtc AND t."QtyChange" < 0 THEN -t."QtyChange" ELSE 0 END), 0) AS "OutQty",
                        COALESCE(SUM(CASE WHEN t."TransactionDate" >= @FromUtc AND t."TransactionDate" <= @ToUtc AND t."QtyChange" < 0 THEN -t."TotalCostChange" ELSE 0 END), 0) AS "OutValue"
                 FROM "InventoryTransactions" t
                 WHERE t."IsVoided" = false
+                  AND t."TransactionDate" >= @DeltaFromUtc
                   AND t."TransactionDate" <= @ToUtc
                   AND (CAST(@ProductId AS uuid) IS NULL OR t."ProductId" = CAST(@ProductId AS uuid))
                 GROUP BY t."ProductId"
@@ -64,18 +76,18 @@ public sealed class InventoryReportRepository(
                    ps."CategoryName",
                    ps."UnitName",
                    ps."CurrentAvgCost",
-                   COALESCE(a."OpeningQty", 0) AS "OpeningQty",
-                   COALESCE(a."OpeningValue", 0) AS "OpeningValue",
-                   COALESCE(a."InQty", 0) AS "InQty",
-                   COALESCE(a."InValue", 0) AS "InValue",
-                   COALESCE(a."OutQty", 0) AS "OutQty",
-                   COALESCE(a."OutValue", 0) AS "OutValue"
+                   COALESCE(sn."ClosingQty", 0) + COALESCE(da."DeltaOpenQty", 0) AS "OpeningQty",
+                   COALESCE(sn."ClosingValue", 0) + COALESCE(da."DeltaOpenValue", 0) AS "OpeningValue",
+                   COALESCE(da."InQty", 0) AS "InQty",
+                   COALESCE(da."InValue", 0) AS "InValue",
+                   COALESCE(da."OutQty", 0) AS "OutQty",
+                   COALESCE(da."OutValue", 0) AS "OutValue"
             FROM product_scope ps
-            LEFT JOIN agg a ON a."ProductId" = ps."ProductId"
+            LEFT JOIN snap_agg sn ON sn."ProductId" = ps."ProductId"
+            LEFT JOIN delta_agg da ON da."ProductId" = ps."ProductId"
             ORDER BY ps."Sku";
             """;
 
-        await using DbConnection conn = await connectionFactory.CreateOpenConnectionAsync(cancellationToken);
         IEnumerable<InventorySummaryRawRow> rows = await conn.QueryAsync<InventorySummaryRawRow>(
             new CommandDefinition(
                 sql,
@@ -83,6 +95,8 @@ public sealed class InventoryReportRepository(
                 {
                     filter.CategoryId,
                     filter.ProductId,
+                    SnapId = snapId,
+                    DeltaFromUtc = deltaFromUtc,
                     FromUtc = fromUtc,
                     ToUtc = toUtc,
                     SearchContains = searchContains,
@@ -187,17 +201,40 @@ public sealed class InventoryReportRepository(
                 cancellationToken: cancellationToken))
             ?? throw new NotFoundException($"Không tìm thấy sản phẩm với ID '{productId}'.");
 
+        ActivePeriodSnapshotRow? snapshot = await FindActiveSnapshotAsync(conn, fromUtc, cancellationToken);
+        Guid snapId = snapshot?.Id ?? Guid.Empty;
+        DateTimeOffset deltaFromUtc = snapshot?.CutoffUtc ?? new DateTimeOffset(1000, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
         OpeningTotalsRow openingRow = await conn.QueryFirstAsync<OpeningTotalsRow>(
             new CommandDefinition(
                 """
-                SELECT COALESCE(SUM("QtyChange"), 0) AS "OpeningQty",
-                       COALESCE(SUM("TotalCostChange"), 0) AS "OpeningValue"
+                SELECT COALESCE((
+                           SELECT s."ClosingQty"
+                           FROM "PeriodInventorySnapshots" s
+                           WHERE s."PeriodSnapshotId" = @SnapId
+                             AND s."ProductId" = @ProductId
+                       ), 0)
+                     + COALESCE(SUM("QtyChange"), 0) AS "OpeningQty",
+                       COALESCE((
+                           SELECT s."ClosingValue"
+                           FROM "PeriodInventorySnapshots" s
+                           WHERE s."PeriodSnapshotId" = @SnapId
+                             AND s."ProductId" = @ProductId
+                       ), 0)
+                     + COALESCE(SUM("TotalCostChange"), 0) AS "OpeningValue"
                 FROM "InventoryTransactions"
                 WHERE "ProductId" = @ProductId
                   AND "IsVoided" = false
+                  AND "TransactionDate" >= @DeltaFromUtc
                   AND "TransactionDate" < @FromUtc;
                 """,
-                new { ProductId = productId, FromUtc = fromUtc },
+                new
+                {
+                    ProductId = productId,
+                    SnapId = snapId,
+                    DeltaFromUtc = deltaFromUtc,
+                    FromUtc = fromUtc
+                },
                 cancellationToken: cancellationToken));
 
         decimal openingQty = AccountingMath.RoundQuantity(openingRow.OpeningQty);
@@ -329,6 +366,33 @@ public sealed class InventoryReportRepository(
         InventoryRefType.Adjustment => "Tồn đầu / Điều chỉnh",
         _ => refType.ToString()
     };
+
+    private static async Task<ActivePeriodSnapshotRow?> FindActiveSnapshotAsync(
+        DbConnection conn,
+        DateTimeOffset fromUtc,
+        CancellationToken cancellationToken)
+    {
+        return await conn.QueryFirstOrDefaultAsync<ActivePeriodSnapshotRow>(
+            new CommandDefinition(
+                """
+                SELECT ps."Id", ps."CutoffUtc"
+                FROM "PeriodSnapshots" ps
+                WHERE ps."CutoffUtc" <= @FromUtc
+                  AND ps."LockDate" <= (
+                      SELECT MAX(pl."LockDate") FROM "PeriodLocks" pl WHERE pl."IsActive" = true
+                  )
+                ORDER BY ps."CutoffUtc" DESC
+                LIMIT 1;
+                """,
+                new { FromUtc = fromUtc },
+                cancellationToken: cancellationToken));
+    }
+
+    private sealed class ActivePeriodSnapshotRow
+    {
+        public Guid Id { get; init; }
+        public DateTimeOffset CutoffUtc { get; init; }
+    }
 
     private sealed class InventorySummaryRawRow
     {

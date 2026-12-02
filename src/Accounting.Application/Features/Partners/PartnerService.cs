@@ -64,6 +64,21 @@ public sealed record SetOpeningDebtRequest(
 
 public sealed record DeletePartnerResult(bool SoftDeleted, string Message);
 
+public sealed record PagedPartnerListResponse(
+    int TotalCount,
+    int Page,
+    int PageSize,
+    IReadOnlyList<PartnerDto> Items);
+
+public sealed record PartnerQuickSearchDto(
+    Guid Id,
+    string Code,
+    string Name,
+    PartnerType PartnerType,
+    string? Phone,
+    decimal CurrentReceivable,
+    decimal CurrentPayable);
+
 public sealed class CreatePartnerRequestValidator : AbstractValidator<CreatePartnerRequest>
 {
     public CreatePartnerRequestValidator()
@@ -119,6 +134,8 @@ public sealed class SetOpeningDebtRequestValidator : AbstractValidator<SetOpenin
 public interface IPartnerService
 {
     Task<IReadOnlyList<PartnerDto>> GetListAsync(PartnerFilterRequest filter, CancellationToken cancellationToken = default);
+    Task<PagedPartnerListResponse> SearchPagedAsync(PartnerFilterRequest filter, int page = 1, int pageSize = 50, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<PartnerQuickSearchDto>> QuickSearchAsync(string? query, PartnerType? partnerType = null, int limit = 20, CancellationToken cancellationToken = default);
     Task<PartnerDto> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<PartnerDto> CreateAsync(CreatePartnerRequest request, CancellationToken cancellationToken = default);
     Task<PartnerDto> UpdateAsync(Guid id, UpdatePartnerRequest request, CancellationToken cancellationToken = default);
@@ -138,6 +155,65 @@ public sealed class PartnerService(
     public async Task<IReadOnlyList<PartnerDto>> GetListAsync(
         PartnerFilterRequest filter,
         CancellationToken cancellationToken = default)
+    {
+        List<Partner> items = await BuildFilteredQuery(filter)
+            .ToListAsync(cancellationToken);
+        return items.Select(MapDto).ToList();
+    }
+
+    public async Task<PagedPartnerListResponse> SearchPagedAsync(
+        PartnerFilterRequest filter,
+        int page = 1,
+        int pageSize = 50,
+        CancellationToken cancellationToken = default)
+    {
+        int resolvedPage = Math.Max(1, page);
+        int resolvedPageSize = Math.Clamp(pageSize, 1, 200);
+
+        IQueryable<Partner> query = BuildFilteredQuery(filter);
+        int totalCount = await query.CountAsync(cancellationToken);
+
+        List<Partner> items = await query
+            .Skip((resolvedPage - 1) * resolvedPageSize)
+            .Take(resolvedPageSize)
+            .ToListAsync(cancellationToken);
+
+        return new PagedPartnerListResponse(
+            totalCount,
+            resolvedPage,
+            resolvedPageSize,
+            items.Select(MapDto).ToList());
+    }
+
+    public async Task<IReadOnlyList<PartnerQuickSearchDto>> QuickSearchAsync(
+        string? query,
+        PartnerType? partnerType = null,
+        int limit = 20,
+        CancellationToken cancellationToken = default)
+    {
+        int resolvedLimit = Math.Clamp(limit, 1, 50);
+
+        IQueryable<Partner> dbQuery = BuildFilteredQuery(
+            new PartnerFilterRequest(
+                PartnerType: partnerType,
+                Search: query,
+                HasDebt: null,
+                IsActive: true));
+
+        return await dbQuery
+            .Take(resolvedLimit)
+            .Select(p => new PartnerQuickSearchDto(
+                p.Id,
+                p.Code,
+                p.Name,
+                p.PartnerType,
+                p.Phone,
+                p.CurrentReceivable,
+                p.CurrentPayable))
+            .ToListAsync(cancellationToken);
+    }
+
+    private IQueryable<Partner> BuildFilteredQuery(PartnerFilterRequest filter)
     {
         IQueryable<Partner> query = dbContext.Partners.AsNoTracking();
 
@@ -172,8 +248,7 @@ public sealed class PartnerService(
                 EF.Functions.Like(p.NormalizedName, $"%{normalized}%"));
         }
 
-        List<Partner> items = await query.OrderBy(p => p.Code).ToListAsync(cancellationToken);
-        return items.Select(MapDto).ToList();
+        return query.OrderBy(p => p.Code);
     }
 
     public async Task<PartnerDto> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)

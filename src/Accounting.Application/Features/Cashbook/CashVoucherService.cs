@@ -55,7 +55,10 @@ public sealed record CashVoucherListResponse(
     decimal ClosingBalance,
     int ReceiptCount,
     int PaymentCount,
-    IReadOnlyList<CashVoucherDto> Items);
+    IReadOnlyList<CashVoucherDto> Items,
+    int TotalCount = 0,
+    int Page = 1,
+    int PageSize = 0);
 
 public sealed record CashVoucherFilterRequest(
     DateTimeOffset? FromDate = null,
@@ -64,7 +67,9 @@ public sealed record CashVoucherFilterRequest(
     VoucherCategory? Category = null,
     PaymentMethod? PaymentMethod = null,
     InvoiceStatus? Status = null,
-    string? Search = null);
+    string? Search = null,
+    int? Page = null,
+    int? PageSize = null);
 
 public sealed record OpenDebtInvoiceDto(
     Guid InvoiceId,
@@ -156,30 +161,62 @@ public sealed class CashVoucherService(
         if (filter.FromDate.HasValue)
         {
             DateTimeOffset fromUtc = filter.FromDate.Value.ToUniversalTime();
+
+            DateOnly? maxActiveLockDate = await dbContext.PeriodLocks
+                .AsNoTracking()
+                .Where(pl => pl.IsActive)
+                .MaxAsync(pl => (DateOnly?)pl.LockDate, cancellationToken);
+
+            var snapshot = maxActiveLockDate.HasValue
+                ? await dbContext.PeriodSnapshots
+                    .AsNoTracking()
+                    .Where(ps => ps.CutoffUtc <= fromUtc && ps.LockDate <= maxActiveLockDate.Value)
+                    .OrderByDescending(ps => ps.CutoffUtc)
+                    .Select(ps => new { ps.Id, ps.CutoffUtc })
+                    .FirstOrDefaultAsync(cancellationToken)
+                : null;
+
+            decimal snapshotOpening = 0m;
+            if (snapshot is not null)
+            {
+                IQueryable<PeriodCashSnapshot> cashSnapQuery = dbContext.PeriodCashSnapshots
+                    .AsNoTracking()
+                    .Where(cs => cs.PeriodSnapshotId == snapshot.Id);
+
+                if (filter.PaymentMethod.HasValue)
+                {
+                    cashSnapQuery = cashSnapQuery.Where(cs => cs.PaymentMethod == filter.PaymentMethod.Value);
+                }
+
+                snapshotOpening = await cashSnapQuery.SumAsync(cs => (decimal?)cs.ClosingBalance, cancellationToken) ?? 0m;
+            }
+
             IQueryable<CashVoucher> prePeriodQuery = dbContext.CashVouchers
                 .AsNoTracking()
                 .Where(v => v.Status == InvoiceStatus.Completed && v.VoucherDate < fromUtc);
+
+            if (snapshot is not null)
+            {
+                prePeriodQuery = prePeriodQuery.Where(v => v.VoucherDate >= snapshot.CutoffUtc);
+            }
 
             if (filter.PaymentMethod.HasValue)
             {
                 prePeriodQuery = prePeriodQuery.Where(v => v.PaymentMethod == filter.PaymentMethod.Value);
             }
 
-            decimal preReceipt = await prePeriodQuery
-                .Where(v => v.VoucherType == VoucherType.Receipt)
-                .SumAsync(v => (decimal?)v.Amount, cancellationToken) ?? 0m;
+            var preTotals = await prePeriodQuery
+                .GroupBy(v => v.VoucherType)
+                .Select(g => new { VoucherType = g.Key, Total = g.Sum(x => x.Amount) })
+                .ToListAsync(cancellationToken);
 
-            decimal prePayment = await prePeriodQuery
-                .Where(v => v.VoucherType == VoucherType.Payment)
-                .SumAsync(v => (decimal?)v.Amount, cancellationToken) ?? 0m;
+            decimal preReceipt = preTotals.FirstOrDefault(x => x.VoucherType == VoucherType.Receipt)?.Total ?? 0m;
+            decimal prePayment = preTotals.FirstOrDefault(x => x.VoucherType == VoucherType.Payment)?.Total ?? 0m;
 
-            openingBalance = AccountingMath.RoundMoney(preReceipt - prePayment);
+            openingBalance = AccountingMath.RoundMoney(snapshotOpening + preReceipt - prePayment);
         }
 
-        IQueryable<CashVoucher> query = dbContext.CashVouchers
-            .AsNoTracking()
-            .Include(v => v.Partner)
-            .Include(v => v.Allocations);
+        IQueryable<CashVoucher> query = dbContext.CashVouchers.AsNoTracking();
 
         if (filter.FromDate.HasValue)
         {
@@ -225,18 +262,46 @@ public sealed class CashVoucherService(
                 (v.Partner != null && EF.Functions.Like(v.Partner.NormalizedName, $"%{normalized}%")));
         }
 
-        List<CashVoucher> vouchers = await query
-            .OrderByDescending(v => v.VoucherDate)
-            .ThenByDescending(v => v.CreatedAt)
+        var kpis = await query
+            .Where(v => v.Status == InvoiceStatus.Completed)
+            .GroupBy(v => v.VoucherType)
+            .Select(g => new
+            {
+                VoucherType = g.Key,
+                Total = g.Sum(x => x.Amount),
+                Count = g.Count()
+            })
             .ToListAsync(cancellationToken);
 
-        List<CashVoucher> active = vouchers.Where(v => v.Status == InvoiceStatus.Completed).ToList();
         decimal totalReceipt = AccountingMath.RoundMoney(
-            active.Where(v => v.VoucherType == VoucherType.Receipt).Sum(v => v.Amount));
+            kpis.FirstOrDefault(x => x.VoucherType == VoucherType.Receipt)?.Total ?? 0m);
         decimal totalPayment = AccountingMath.RoundMoney(
-            active.Where(v => v.VoucherType == VoucherType.Payment).Sum(v => v.Amount));
+            kpis.FirstOrDefault(x => x.VoucherType == VoucherType.Payment)?.Total ?? 0m);
+        int receiptCount = kpis.FirstOrDefault(x => x.VoucherType == VoucherType.Receipt)?.Count ?? 0;
+        int paymentCount = kpis.FirstOrDefault(x => x.VoucherType == VoucherType.Payment)?.Count ?? 0;
         decimal netCashFlow = AccountingMath.RoundMoney(totalReceipt - totalPayment);
         decimal closingBalance = AccountingMath.RoundMoney(openingBalance + netCashFlow);
+
+        int totalCount = await query.CountAsync(cancellationToken);
+
+        IQueryable<CashVoucher> orderedQuery = query
+            .Include(v => v.Partner)
+            .Include(v => v.Allocations)
+            .OrderByDescending(v => v.VoucherDate)
+            .ThenByDescending(v => v.CreatedAt);
+
+        int resolvedPage = 1;
+        int resolvedPageSize = totalCount;
+        if (filter.Page.HasValue || filter.PageSize.HasValue)
+        {
+            resolvedPage = Math.Max(1, filter.Page ?? 1);
+            resolvedPageSize = Math.Clamp(filter.PageSize ?? 50, 1, 200);
+            orderedQuery = orderedQuery
+                .Skip((resolvedPage - 1) * resolvedPageSize)
+                .Take(resolvedPageSize);
+        }
+
+        List<CashVoucher> vouchers = await orderedQuery.ToListAsync(cancellationToken);
 
         return new CashVoucherListResponse(
             openingBalance,
@@ -244,9 +309,12 @@ public sealed class CashVoucherService(
             totalPayment,
             netCashFlow,
             closingBalance,
-            active.Count(v => v.VoucherType == VoucherType.Receipt),
-            active.Count(v => v.VoucherType == VoucherType.Payment),
-            vouchers.Select(MapDto).ToList());
+            receiptCount,
+            paymentCount,
+            vouchers.Select(MapDto).ToList(),
+            totalCount,
+            resolvedPage,
+            resolvedPageSize);
     }
 
     public async Task<CashVoucherDto> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)

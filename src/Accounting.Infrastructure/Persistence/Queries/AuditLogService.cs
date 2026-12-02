@@ -7,6 +7,23 @@ namespace Accounting.Infrastructure.Persistence.Queries;
 
 public sealed class AuditLogService(IAccountingDbContext dbContext) : IAuditLogService
 {
+    private static readonly IReadOnlyList<string> KnownEntities =
+    [
+        "CashVoucher",
+        "Category",
+        "DatabaseBackup",
+        "Partner",
+        "PeriodLock",
+        "Product",
+        "PurchaseInvoice",
+        "PurchaseReturn",
+        "SalesInvoice",
+        "SalesReturn",
+        "SystemSetting",
+        "Unit",
+        "User"
+    ];
+
     public async Task<AuditLogListResponse> GetLogsAsync(
         AuditLogFilterRequest filter,
         CancellationToken cancellationToken = default)
@@ -73,28 +90,24 @@ public sealed class AuditLogService(IAccountingDbContext dbContext) : IAuditLogS
             .Take(pageSize)
             .ToListAsync(cancellationToken);
 
-        List<string> availableUsers = await dbContext.AuditLogs
+        List<string> availableUsers = await dbContext.Users
             .AsNoTracking()
-            .Select(x => x.UserName)
-            .Distinct()
-            .OrderBy(x => x)
-            .Take(100)
+            .OrderBy(x => x.Username)
+            .Select(x => x.Username)
+            .Take(200)
             .ToListAsync(cancellationToken);
 
+        DateTimeOffset machineCutoff = DateTimeOffset.UtcNow.AddDays(-90);
         List<string> availableMachines = await dbContext.AuditLogs
             .AsNoTracking()
+            .Where(x => x.Timestamp >= machineCutoff)
             .Select(x => x.MachineName)
             .Distinct()
             .OrderBy(x => x)
             .Take(100)
             .ToListAsync(cancellationToken);
 
-        List<string> availableEntities = await dbContext.AuditLogs
-            .AsNoTracking()
-            .Select(x => x.EntityName)
-            .Distinct()
-            .OrderBy(x => x)
-            .ToListAsync(cancellationToken);
+        IReadOnlyList<string> availableEntities = KnownEntities;
 
         List<AuditLogDto> items = rows.Select(x => new AuditLogDto(
             x.Id,

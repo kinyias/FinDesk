@@ -425,6 +425,7 @@ public sealed class ProductExcelService(
         CancellationToken cancellationToken = default)
     {
         IReadOnlyList<ProductSummaryDto> items = await productService.SearchListAsync(filter, cancellationToken);
+        ExcelExportGuard.EnsureRowLimit(items.Count, "Danh mục hàng hóa");
 
         using XLWorkbook workbook = new();
         IXLWorksheet sheet = workbook.Worksheets.Add("DanhMucHangHoa");
@@ -489,7 +490,7 @@ public sealed class ProductExcelService(
             sheet.Cell(row, col).Value = item.IsActive ? "Đang kinh doanh" : "Ngừng bán";
         }
 
-        sheet.Columns().AdjustToContents();
+        ExcelExportGuard.AutoAdjustColumnsIfSafe(sheet, items.Count, headers.Count, 8.0, 42.0);
         using MemoryStream ms = new();
         workbook.SaveAs(ms);
         return ms.ToArray();
@@ -500,6 +501,7 @@ public sealed class ProductExcelService(
         CancellationToken cancellationToken = default)
     {
         IReadOnlyList<PartnerDto> items = await partnerService.GetListAsync(filter, cancellationToken);
+        ExcelExportGuard.EnsureRowLimit(items.Count, "Danh mục đối tác");
 
         using XLWorkbook workbook = new();
         IXLWorksheet sheet = workbook.Worksheets.Add("DanhMucDoiTac");
@@ -550,7 +552,7 @@ public sealed class ProductExcelService(
             sheet.Cell(row, 9).Value = p.IsActive ? "Hoạt động" : "Ngừng hoạt động";
         }
 
-        sheet.Columns().AdjustToContents();
+        ExcelExportGuard.AutoAdjustColumnsIfSafe(sheet, items.Count, headers.Length, 8.0, 42.0);
         using MemoryStream ms = new();
         workbook.SaveAs(ms);
         return ms.ToArray();

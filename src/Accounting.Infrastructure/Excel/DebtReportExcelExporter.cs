@@ -12,6 +12,7 @@ public sealed class DebtReportExcelExporter(IDebtReportService debtReportService
         CancellationToken cancellationToken = default)
     {
         DebtSummaryReportResponse data = await debtReportService.GetDebtSummaryAsync(filter, cancellationToken);
+        ExcelExportGuard.EnsureRowLimit(data.Items.Count, "Tổng hợp công nợ");
         string title = filter.DebtType == DebtType.Receivable
             ? "BÁO CÁO TỔNG HỢP CÔNG NỢ PHẢI THU KHÁCH HÀNG"
             : "BÁO CÁO TỔNG HỢP CÔNG NỢ PHẢI TRẢ NHÀ CUNG CẤP";
@@ -82,7 +83,7 @@ public sealed class DebtReportExcelExporter(IDebtReportService debtReportService
 
         ws.Range(headerRow, 1, row, 9).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
         ws.Range(headerRow, 1, row, 9).Style.Border.InsideBorder = XLBorderStyleValues.Hair;
-        ws.Columns(1, 9).AdjustToContents(8.0, 44.0);
+        ExcelExportGuard.AutoAdjustColumnsIfSafe(ws, data.Items.Count, 9, 8.0, 44.0);
 
         using MemoryStream ms = new();
         workbook.SaveAs(ms);
@@ -98,6 +99,7 @@ public sealed class DebtReportExcelExporter(IDebtReportService debtReportService
     {
         PartnerDebtLedgerResponse ledger = await debtReportService.GetPartnerLedgerAsync(
             partnerId, debtType, fromDate, toDate, cancellationToken);
+        ExcelExportGuard.EnsureRowLimit(ledger.Entries.Count, "Sổ chi tiết công nợ đối tác");
 
         using XLWorkbook workbook = new();
         IXLWorksheet ws = workbook.Worksheets.Add("DoiChieuCongNo");
@@ -190,7 +192,7 @@ public sealed class DebtReportExcelExporter(IDebtReportService debtReportService
         ws.Cell(sigRow, 5).Style.Font.Bold = true;
         ws.Cell(sigRow, 5).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
 
-        ws.Columns(1, 7).AdjustToContents(10.0, 48.0);
+        ExcelExportGuard.AutoAdjustColumnsIfSafe(ws, ledger.Entries.Count, 7, 10.0, 48.0);
 
         using MemoryStream ms = new();
         workbook.SaveAs(ms);

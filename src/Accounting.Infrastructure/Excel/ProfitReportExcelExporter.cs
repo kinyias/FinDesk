@@ -23,6 +23,11 @@ public sealed class ProfitReportExcelExporter(IProfitReportService profitReportS
             filter with { Dimension = ProfitReportDimension.Customer },
             cancellationToken);
 
+        int maxRows = Math.Max(
+            Math.Max(timeData.Items.Count, invoiceData.Items.Count),
+            Math.Max(productData.Items.Count, customerData.Items.Count));
+        ExcelExportGuard.EnsureRowLimit(maxRows, "Báo cáo lợi nhuận đa chiều");
+
         using XLWorkbook workbook = new();
 
         WriteProfitSheet(
@@ -164,7 +169,7 @@ public sealed class ProfitReportExcelExporter(IProfitReportService profitReportS
 
         ws.Range(headerRow, 1, row, maxCol).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
         ws.Range(headerRow, 1, row, maxCol).Style.Border.InsideBorder = XLBorderStyleValues.Hair;
-        ws.Columns(1, maxCol).AdjustToContents(8.0, 44.0);
+        ExcelExportGuard.AutoAdjustColumnsIfSafe(ws, data.Items.Count, maxCol, 8.0, 44.0);
     }
 
     private static void WriteQtyCell(IXLCell cell, decimal value, bool bold = false)

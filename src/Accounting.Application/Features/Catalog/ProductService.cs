@@ -62,6 +62,12 @@ public sealed record SetOpeningStockRequest(
 
 public sealed record DeleteProductResult(bool SoftDeleted, string Message);
 
+public sealed record PagedProductListResponse(
+    int TotalCount,
+    int Page,
+    int PageSize,
+    IReadOnlyList<ProductSummaryDto> Items);
+
 public sealed class CreateProductRequestValidator : AbstractValidator<CreateProductRequest>
 {
     public CreateProductRequestValidator()
@@ -122,6 +128,7 @@ public interface IProductQuickSearchQuery
 public interface IProductService
 {
     Task<IReadOnlyList<ProductSummaryDto>> SearchListAsync(ProductFilterRequest filter, CancellationToken cancellationToken = default);
+    Task<PagedProductListResponse> SearchPagedAsync(ProductFilterRequest filter, int page = 1, int pageSize = 50, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ProductQuickSearchDto>> QuickSearchAsync(string query, int limit = 20, CancellationToken cancellationToken = default);
     Task<ProductSummaryDto> CreateAsync(CreateProductRequest request, CancellationToken cancellationToken = default);
     Task<ProductSummaryDto> UpdateAsync(Guid id, UpdateProductRequest request, CancellationToken cancellationToken = default);
@@ -144,6 +151,37 @@ public sealed class ProductService(
         CancellationToken cancellationToken = default)
     {
         bool canViewCost = currentUserService.CanViewCostAndProfit;
+        IQueryable<Product> query = await BuildFilteredQueryAsync(filter, cancellationToken);
+
+        return await ProjectSummary(query, canViewCost)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<PagedProductListResponse> SearchPagedAsync(
+        ProductFilterRequest filter,
+        int page = 1,
+        int pageSize = 50,
+        CancellationToken cancellationToken = default)
+    {
+        int resolvedPage = Math.Max(1, page);
+        int resolvedPageSize = Math.Clamp(pageSize, 1, 200);
+        bool canViewCost = currentUserService.CanViewCostAndProfit;
+
+        IQueryable<Product> query = await BuildFilteredQueryAsync(filter, cancellationToken);
+        int totalCount = await query.CountAsync(cancellationToken);
+
+        List<ProductSummaryDto> items = await ProjectSummary(query, canViewCost)
+            .Skip((resolvedPage - 1) * resolvedPageSize)
+            .Take(resolvedPageSize)
+            .ToListAsync(cancellationToken);
+
+        return new PagedProductListResponse(totalCount, resolvedPage, resolvedPageSize, items);
+    }
+
+    private async Task<IQueryable<Product>> BuildFilteredQueryAsync(
+        ProductFilterRequest filter,
+        CancellationToken cancellationToken)
+    {
         IQueryable<Product> query = dbContext.Products.AsNoTracking();
 
         if (filter.IsActive.HasValue)
@@ -179,25 +217,25 @@ public sealed class ProductService(
                 EF.Functions.Like(p.NormalizedName, $"%{normalized}%"));
         }
 
-        return await query
-            .OrderBy(p => p.Sku)
-            .Select(p => new ProductSummaryDto(
-                p.Id,
-                p.Sku,
-                p.Barcode,
-                p.Name,
-                p.CategoryId,
-                p.Category != null ? p.Category.Name : null,
-                p.UnitId,
-                p.Unit != null ? p.Unit.Name : string.Empty,
-                p.DefaultSalePrice,
-                canViewCost ? p.CurrentAvgCost : null,
-                p.CurrentStock,
-                p.MinStock,
-                p.Specification,
-                p.IsActive))
-            .ToListAsync(cancellationToken);
+        return query.OrderBy(p => p.Sku);
     }
+
+    private static IQueryable<ProductSummaryDto> ProjectSummary(IQueryable<Product> query, bool canViewCost) =>
+        query.Select(p => new ProductSummaryDto(
+            p.Id,
+            p.Sku,
+            p.Barcode,
+            p.Name,
+            p.CategoryId,
+            p.Category != null ? p.Category.Name : null,
+            p.UnitId,
+            p.Unit != null ? p.Unit.Name : string.Empty,
+            p.DefaultSalePrice,
+            canViewCost ? p.CurrentAvgCost : null,
+            p.CurrentStock,
+            p.MinStock,
+            p.Specification,
+            p.IsActive));
 
     public async Task<IReadOnlyList<ProductQuickSearchDto>> QuickSearchAsync(
         string query,

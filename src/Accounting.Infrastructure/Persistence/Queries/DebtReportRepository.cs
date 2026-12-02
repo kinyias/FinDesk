@@ -24,6 +24,11 @@ public sealed class DebtReportRepository(
         string? searchContains = rawSearch is null ? null : $"%{rawSearch}%";
         string? normalizedContains = rawSearch is null ? null : $"%{VietnameseTextNormalizer.Normalize(rawSearch)}%";
 
+        await using DbConnection conn = await connectionFactory.CreateOpenConnectionAsync(cancellationToken);
+        ActivePeriodSnapshotRow? snapshot = await FindActiveSnapshotAsync(conn, fromUtc, cancellationToken);
+        Guid snapId = snapshot?.Id ?? Guid.Empty;
+        DateTimeOffset deltaFromUtc = snapshot?.CutoffUtc ?? new DateTimeOffset(1000, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
         const string sql = """
             WITH partner_scope AS (
                 SELECT p."Id", p."Code", p."Name", p."PartnerType", p."Phone"
@@ -42,13 +47,20 @@ public sealed class DebtReportRepository(
                     OR COALESCE(p."Phone", '') ILIKE @SearchContains
                 )
             ),
-            agg AS (
+            snap_agg AS (
+                SELECT s."PartnerId", s."ClosingDebt"
+                FROM "PeriodDebtSnapshots" s
+                WHERE s."PeriodSnapshotId" = @SnapId
+                  AND s."DebtType" = @DebtType
+            ),
+            delta_agg AS (
                 SELECT d."PartnerId",
-                       COALESCE(SUM(CASE WHEN d."TransactionDate" < @FromUtc THEN d."AmountChange" ELSE 0 END), 0) AS "OpeningDebt",
+                       COALESCE(SUM(CASE WHEN d."TransactionDate" < @FromUtc THEN d."AmountChange" ELSE 0 END), 0) AS "DeltaOpenDebt",
                        COALESCE(SUM(CASE WHEN d."TransactionDate" >= @FromUtc AND d."TransactionDate" <= @ToUtc AND d."AmountChange" > 0 THEN d."AmountChange" ELSE 0 END), 0) AS "PeriodIncrease",
                        COALESCE(SUM(CASE WHEN d."TransactionDate" >= @FromUtc AND d."TransactionDate" <= @ToUtc AND d."AmountChange" < 0 THEN -d."AmountChange" ELSE 0 END), 0) AS "PeriodDecrease"
                 FROM "DebtTransactions" d
                 WHERE d."DebtType" = @DebtType
+                  AND d."TransactionDate" >= @DeltaFromUtc
                   AND d."TransactionDate" <= @ToUtc
                 GROUP BY d."PartnerId"
             )
@@ -57,15 +69,15 @@ public sealed class DebtReportRepository(
                    ps."Name" AS "PartnerName",
                    ps."PartnerType" AS "PartnerType",
                    ps."Phone",
-                   COALESCE(a."OpeningDebt", 0) AS "OpeningDebt",
-                   COALESCE(a."PeriodIncrease", 0) AS "PeriodIncrease",
-                   COALESCE(a."PeriodDecrease", 0) AS "PeriodDecrease"
+                   COALESCE(sn."ClosingDebt", 0) + COALESCE(da."DeltaOpenDebt", 0) AS "OpeningDebt",
+                   COALESCE(da."PeriodIncrease", 0) AS "PeriodIncrease",
+                   COALESCE(da."PeriodDecrease", 0) AS "PeriodDecrease"
             FROM partner_scope ps
-            LEFT JOIN agg a ON a."PartnerId" = ps."Id"
+            LEFT JOIN snap_agg sn ON sn."PartnerId" = ps."Id"
+            LEFT JOIN delta_agg da ON da."PartnerId" = ps."Id"
             ORDER BY ps."Code";
             """;
 
-        await using DbConnection conn = await connectionFactory.CreateOpenConnectionAsync(cancellationToken);
         IEnumerable<DebtSummaryRawRow> rows = await conn.QueryAsync<DebtSummaryRawRow>(
             new CommandDefinition(
                 sql,
@@ -73,6 +85,8 @@ public sealed class DebtReportRepository(
                 {
                     DebtType = debtTypeStr,
                     PartnerTypeScope = partnerTypeScope,
+                    SnapId = snapId,
+                    DeltaFromUtc = deltaFromUtc,
                     FromUtc = fromUtc,
                     ToUtc = toUtc,
                     SearchContains = searchContains,
@@ -161,16 +175,35 @@ public sealed class DebtReportRepository(
                 cancellationToken: cancellationToken))
             ?? throw new NotFoundException($"Không tìm thấy đối tác với ID '{partnerId}'.");
 
+        ActivePeriodSnapshotRow? snapshot = await FindActiveSnapshotAsync(conn, fromUtc, cancellationToken);
+        Guid snapId = snapshot?.Id ?? Guid.Empty;
+        DateTimeOffset deltaFromUtc = snapshot?.CutoffUtc ?? new DateTimeOffset(1000, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
         decimal openingDebt = AccountingMath.RoundMoney(await conn.ExecuteScalarAsync<decimal>(
             new CommandDefinition(
                 """
-                SELECT COALESCE(SUM("AmountChange"), 0)
+                SELECT COALESCE((
+                           SELECT s."ClosingDebt"
+                           FROM "PeriodDebtSnapshots" s
+                           WHERE s."PeriodSnapshotId" = @SnapId
+                             AND s."PartnerId" = @PartnerId
+                             AND s."DebtType" = @DebtType
+                       ), 0)
+                     + COALESCE(SUM("AmountChange"), 0)
                 FROM "DebtTransactions"
                 WHERE "PartnerId" = @PartnerId
                   AND "DebtType" = @DebtType
+                  AND "TransactionDate" >= @DeltaFromUtc
                   AND "TransactionDate" < @FromUtc;
                 """,
-                new { PartnerId = partnerId, DebtType = debtTypeStr, FromUtc = fromUtc },
+                new
+                {
+                    PartnerId = partnerId,
+                    DebtType = debtTypeStr,
+                    SnapId = snapId,
+                    DeltaFromUtc = deltaFromUtc,
+                    FromUtc = fromUtc
+                },
                 cancellationToken: cancellationToken)));
 
         const string ledgerSql = """
@@ -282,6 +315,33 @@ public sealed class DebtReportRepository(
         DebtRefType.Adjustment => "Điều chỉnh / Hủy thu chi",
         _ => refType.ToString()
     };
+
+    private static async Task<ActivePeriodSnapshotRow?> FindActiveSnapshotAsync(
+        DbConnection conn,
+        DateTimeOffset fromUtc,
+        CancellationToken cancellationToken)
+    {
+        return await conn.QueryFirstOrDefaultAsync<ActivePeriodSnapshotRow>(
+            new CommandDefinition(
+                """
+                SELECT ps."Id", ps."CutoffUtc"
+                FROM "PeriodSnapshots" ps
+                WHERE ps."CutoffUtc" <= @FromUtc
+                  AND ps."LockDate" <= (
+                      SELECT MAX(pl."LockDate") FROM "PeriodLocks" pl WHERE pl."IsActive" = true
+                  )
+                ORDER BY ps."CutoffUtc" DESC
+                LIMIT 1;
+                """,
+                new { FromUtc = fromUtc },
+                cancellationToken: cancellationToken));
+    }
+
+    private sealed class ActivePeriodSnapshotRow
+    {
+        public Guid Id { get; init; }
+        public DateTimeOffset CutoffUtc { get; init; }
+    }
 
     private sealed class DebtSummaryRawRow
     {
