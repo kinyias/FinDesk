@@ -106,6 +106,55 @@ function Wait-PostgresReady([int]$Port, [int]$TimeoutSeconds = 20) {
     return $false
 }
 
+function Get-PostgresDataDirFromService([string]$ServiceName, [string]$PsqlPath) {
+    try {
+        $escapedSvc = $ServiceName.Replace("'", "''")
+        $svcInfo = Get-CimInstance -ClassName Win32_Service -Filter "Name='$escapedSvc'" -ErrorAction SilentlyContinue
+        if ($svcInfo -and -not [string]::IsNullOrWhiteSpace($svcInfo.PathName)) {
+            if ($svcInfo.PathName -match '(?i)-D\s+"([^"]+)"') {
+                return $Matches[1].Trim()
+            }
+            if ($svcInfo.PathName -match '(?i)-D\s+(\S+)') {
+                return $Matches[1].Trim()
+            }
+        }
+    }
+    catch {
+        # Fallback xuống thư mục data cạnh bin\
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($PsqlPath)) {
+        $binDir = Split-Path -Path $PsqlPath -Parent
+        $pgRoot = Split-Path -Path $binDir -Parent
+        $candidate = Join-Path $pgRoot "data"
+        if (Test-Path $candidate) { return $candidate }
+    }
+
+    return $null
+}
+
+function Write-PostgresRecentLog([string]$DataDir) {
+    if ([string]::IsNullOrWhiteSpace($DataDir)) { return }
+    $pgLogDir = Join-Path $DataDir "log"
+    if (-not (Test-Path $pgLogDir)) { return }
+
+    try {
+        $latestLog = Get-ChildItem -Path $pgLogDir -File -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+        if ($latestLog) {
+            Write-Log "Trích xuất log PostgreSQL ($($latestLog.Name)):"
+            $tailLines = Get-Content -Path $latestLog.FullName -Tail 15 -ErrorAction SilentlyContinue
+            foreach ($l in $tailLines) {
+                Write-Log "[PG-LOG] $l"
+            }
+        }
+    }
+    catch {
+        # Không chặn luồng lỗi chính
+    }
+}
+
 try {
     if (-not [string]::IsNullOrWhiteSpace($SecretsFile) -and (Test-Path $SecretsFile)) {
         $secretLines = [System.IO.File]::ReadAllLines($SecretsFile, [System.Text.Encoding]::UTF8)
@@ -128,6 +177,7 @@ try {
         $AppDbPassword = "FinDesk_" + (New-RandomHex -ByteCount 12)
     }
 
+    Write-Log "================ FinDesk Server Setup (Windows PG-Safe v2) ================"
     Write-Log "Bắt đầu thiết lập FinDesk Server tại '$InstallDir'..."
 
     $apiDir = Join-Path $InstallDir "Api"
@@ -167,10 +217,41 @@ try {
 
     # Đảm bảo dịch vụ PostgreSQL đang chạy nếu có service cục bộ
     $pgService = Find-PostgresService -PsqlPath $psqlPath
+    $preDataDir = if ($pgService) { Get-PostgresDataDirFromService -ServiceName $pgService.Name -PsqlPath $psqlPath } else { $null }
+    $preTuningPath = if (-not [string]::IsNullOrWhiteSpace($preDataDir)) { Join-Path (Join-Path $preDataDir "conf.d") "findesk-tuning.conf" } else { $null }
+
+    if ($preTuningPath -and (Test-Path $preTuningPath)) {
+        $existingPreTuning = [System.IO.File]::ReadAllText($preTuningPath)
+        if ($existingPreTuning -match 'effective_io_concurrency') {
+            Write-Log "Phát hiện cấu hình tinh chỉnh cũ không tương thích Windows tại '$preTuningPath'. Đang xóa trước khi khởi động PostgreSQL..."
+            Remove-Item -Path $preTuningPath -Force -ErrorAction SilentlyContinue
+        }
+    }
+
     if ($pgService -and $pgService.Status -ne 'Running') {
         Write-Log "Khởi động service $($pgService.Name)..."
-        Start-Service -Name $pgService.Name
-        $pgService.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+        try {
+            Start-Service -Name $pgService.Name
+            $pgService.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+        }
+        catch {
+            if ($preTuningPath -and (Test-Path $preTuningPath)) {
+                Write-Log "Cảnh báo: Không thể khởi động $($pgService.Name) ($($_.Exception.Message)). Thử xóa '$preTuningPath' và khởi động lại..."
+                Remove-Item -Path $preTuningPath -Force -ErrorAction SilentlyContinue
+                try {
+                    Start-Service -Name $pgService.Name
+                    $pgService.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+                }
+                catch {
+                    Write-PostgresRecentLog -DataDir $preDataDir
+                    throw
+                }
+            }
+            else {
+                Write-PostgresRecentLog -DataDir $preDataDir
+                throw
+            }
+        }
     }
 
     if (-not (Wait-PostgresReady -Port $PgPort -TimeoutSeconds 20)) {
@@ -242,6 +323,7 @@ autovacuum_analyze_scale_factor = 0.02
     }
     catch {
         Write-Log "Cảnh báo: Không thể tự động tinh chỉnh PostgreSQL ($($_.Exception.Message)). Khôi phục cấu hình trước đó và tiếp tục..."
+        Write-PostgresRecentLog -DataDir $pgDataDir
         try {
             if (-not [string]::IsNullOrWhiteSpace($tuningPath)) {
                 if ($hadExistingTuning) {
