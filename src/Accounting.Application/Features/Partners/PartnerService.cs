@@ -193,25 +193,16 @@ public sealed class PartnerService(
         await createValidator.ValidateAndThrowAsync(request, cancellationToken);
 
         string prefix = request.PartnerType == PartnerType.Supplier ? "NCC-" : "KH-";
-        string code;
-        if (string.IsNullOrWhiteSpace(request.Code))
+        string? manualCode = string.IsNullOrWhiteSpace(request.Code)
+            ? null
+            : request.Code.Trim().ToUpperInvariant();
+        if (manualCode is not null)
         {
-            List<string> existingCodes = await dbContext.Partners
-                .AsNoTracking()
-                .Where(p => EF.Functions.Like(p.Code, $"{prefix}%"))
-                .Select(p => p.Code)
-                .ToListAsync(cancellationToken);
-            int nextNum = CodeSequenceHelper.ExtractMaxNumericSuffix(existingCodes, prefix) + 1;
-            code = CodeSequenceHelper.FormatSequenceCode(prefix, nextNum, 4);
-        }
-        else
-        {
-            code = request.Code.Trim().ToUpperInvariant();
             bool codeExists = await dbContext.Partners
-                .AnyAsync(p => p.Code == code, cancellationToken);
+                .AnyAsync(p => p.Code == manualCode, cancellationToken);
             if (codeExists)
             {
-                throw new ConflictException($"Mã đối tác '{code}' đã tồn tại.", "PARTNER_CODE_DUPLICATE");
+                throw new ConflictException($"Mã đối tác '{manualCode}' đã tồn tại.", "PARTNER_CODE_DUPLICATE");
             }
         }
 
@@ -242,27 +233,47 @@ public sealed class PartnerService(
         DateTimeOffset now = dateTimeProvider.UtcNow;
         string name = request.Name.Trim();
 
-        Partner partner = new()
-        {
-            Code = code,
-            Name = name,
-            NormalizedName = VietnameseTextNormalizer.Normalize(name),
-            PartnerType = request.PartnerType,
-            Phone = phone,
-            Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim(),
-            TaxCode = string.IsNullOrWhiteSpace(request.TaxCode) ? null : request.TaxCode.Trim(),
-            Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim(),
-            Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
-            CurrentReceivable = openingReceivable,
-            CurrentPayable = openingPayable,
-            IsActive = true,
-            CreatedAt = now,
-            CreatedBy = currentUserService.Username
-        };
-
+        Partner? partner = null;
         await using IAsyncDisposable tx = await dbContext.BeginTransactionAsync(cancellationToken);
         try
         {
+            string code;
+            if (manualCode is null)
+            {
+                int nextNum = await dbContext.GetNextDocumentSequenceAsync(prefix, 1, cancellationToken);
+                code = CodeSequenceHelper.FormatSequenceCode(prefix, nextNum, 4);
+            }
+            else
+            {
+                code = manualCode;
+                if (CodeSequenceHelper.TryExtractNumericSuffix(code, "KH-", out int khNum))
+                {
+                    await dbContext.SyncDocumentSequenceFloorAsync("KH-", khNum, cancellationToken);
+                }
+                else if (CodeSequenceHelper.TryExtractNumericSuffix(code, "NCC-", out int nccNum))
+                {
+                    await dbContext.SyncDocumentSequenceFloorAsync("NCC-", nccNum, cancellationToken);
+                }
+            }
+
+            partner = new Partner
+            {
+                Code = code,
+                Name = name,
+                NormalizedName = VietnameseTextNormalizer.Normalize(name),
+                PartnerType = request.PartnerType,
+                Phone = phone,
+                Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim(),
+                TaxCode = string.IsNullOrWhiteSpace(request.TaxCode) ? null : request.TaxCode.Trim(),
+                Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim(),
+                Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
+                CurrentReceivable = openingReceivable,
+                CurrentPayable = openingPayable,
+                IsActive = true,
+                CreatedAt = now,
+                CreatedBy = currentUserService.Username
+            };
+
             dbContext.Partners.Add(partner);
 
             if (openingReceivable > 0m)

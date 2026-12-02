@@ -655,12 +655,8 @@ public sealed class SalesInvoiceService(
                 .Where(p => orderedProductIds.Contains(p.Id))
                 .ToDictionaryAsync(p => p.Id, cancellationToken);
 
-            Dictionary<Guid, DateTimeOffset> latestDateByProduct = await dbContext.InventoryTransactions
-                .AsNoTracking()
-                .Where(t => orderedProductIds.Contains(t.ProductId) && !t.IsVoided)
-                .GroupBy(t => t.ProductId)
-                .Select(g => new { ProductId = g.Key, MaxDate = g.Max(t => t.TransactionDate) })
-                .ToDictionaryAsync(x => x.ProductId, x => x.MaxDate, cancellationToken);
+            Dictionary<Guid, DateTimeOffset> latestDateByProduct = await dbContext
+                .GetLatestInventoryTransactionDatesAsync(orderedProductIds, cancellationToken);
 
             DateTimeOffset invoiceDateUtc = invoice.InvoiceDate.ToUniversalTime();
             List<Guid> backdatedProductIds = orderedProductIds
@@ -860,12 +856,8 @@ public sealed class SalesInvoiceService(
         bool allowNegativeStock = string.Equals(allowNegRaw, "true", StringComparison.OrdinalIgnoreCase);
 
         DateTimeOffset invoiceDateUtc = invoice.InvoiceDate.ToUniversalTime();
-        Dictionary<Guid, DateTimeOffset> latestDateByProduct = await dbContext.InventoryTransactions
-            .AsNoTracking()
-            .Where(t => orderedProductIds.Contains(t.ProductId) && !t.IsVoided)
-            .GroupBy(t => t.ProductId)
-            .Select(g => new { ProductId = g.Key, MaxDate = g.Max(t => t.TransactionDate) })
-            .ToDictionaryAsync(x => x.ProductId, x => x.MaxDate, cancellationToken);
+        Dictionary<Guid, DateTimeOffset> latestDateByProduct = await dbContext
+            .GetLatestInventoryTransactionDatesAsync(orderedProductIds, cancellationToken);
 
         List<Guid> backdatedProductIds = orderedProductIds
             .Where(pid => latestDateByProduct.TryGetValue(pid, out DateTimeOffset maxDate) && invoiceDateUtc < maxDate)
@@ -1331,10 +1323,44 @@ public sealed class SalesInvoiceService(
             newDebt = AccountingMath.RoundMoney(Math.Max(0m, invoice.TotalAmount - invoice.PaidAmount));
         }
 
-        List<SalesInvoicePaymentVoucherDto> paymentVouchers = await dbContext.CashVouchers
+        var directVouchers = await dbContext.CashVouchers
             .AsNoTracking()
-            .Where(v => v.ReferenceInvoiceId == id ||
-                        v.Allocations.Any(a => a.InvoiceId == id && a.InvoiceType == "SalesInvoice"))
+            .Where(v => v.ReferenceInvoiceId == id)
+            .Select(v => new
+            {
+                v.Id,
+                v.Code,
+                v.VoucherType,
+                v.PaymentMethod,
+                Amount = v.Amount,
+                v.VoucherDate,
+                v.CreatedAt,
+                v.Status,
+                v.Description
+            })
+            .ToListAsync(cancellationToken);
+
+        var allocatedVouchers = await dbContext.CashVoucherAllocations
+            .AsNoTracking()
+            .Where(a => a.InvoiceId == id && a.InvoiceType == "SalesInvoice" && a.CashVoucher != null)
+            .Select(a => new
+            {
+                a.CashVoucher!.Id,
+                a.CashVoucher.Code,
+                a.CashVoucher.VoucherType,
+                a.CashVoucher.PaymentMethod,
+                Amount = a.AllocatedAmount,
+                a.CashVoucher.VoucherDate,
+                a.CashVoucher.CreatedAt,
+                a.CashVoucher.Status,
+                a.CashVoucher.Description
+            })
+            .ToListAsync(cancellationToken);
+
+        List<SalesInvoicePaymentVoucherDto> paymentVouchers = directVouchers
+            .Concat(allocatedVouchers)
+            .GroupBy(v => v.Id)
+            .Select(g => g.First())
             .OrderByDescending(v => v.VoucherDate)
             .ThenByDescending(v => v.CreatedAt)
             .Select(v => new SalesInvoicePaymentVoucherDto(
@@ -1343,16 +1369,11 @@ public sealed class SalesInvoiceService(
                 v.VoucherType,
                 v.PaymentMethod,
                 v.PaymentMethod == PaymentMethod.Cash ? "Tiền mặt" : "Chuyển khoản",
-                v.ReferenceInvoiceId == id
-                    ? v.Amount
-                    : v.Allocations
-                        .Where(a => a.InvoiceId == id && a.InvoiceType == "SalesInvoice")
-                        .Select(a => a.AllocatedAmount)
-                        .FirstOrDefault(),
+                v.Amount,
                 v.VoucherDate,
                 v.Status,
                 v.Description))
-            .ToListAsync(cancellationToken);
+            .ToList();
 
         List<SalesInvoiceItemDetailDto> items = invoice.Items.Select(i =>
         {
@@ -1414,15 +1435,7 @@ public sealed class SalesInvoiceService(
     {
         DateTimeOffset vnDate = invoiceDate.ToOffset(TimeSpan.FromHours(7));
         string periodPrefix = $"HD-{vnDate.ToString("yyyyMM", CultureInfo.InvariantCulture)}-";
-        await dbContext.AcquireTransactionLockAsync($"seq:{periodPrefix}", cancellationToken);
-
-        List<string> existing = await dbContext.SalesInvoices
-            .AsNoTracking()
-            .Where(x => EF.Functions.Like(x.Code, $"{periodPrefix}%"))
-            .Select(x => x.Code)
-            .ToListAsync(cancellationToken);
-
-        int next = CodeSequenceHelper.ExtractMaxNumericSuffix(existing, periodPrefix) + 1;
+        int next = await dbContext.GetNextDocumentSequenceAsync(periodPrefix, 1, cancellationToken);
         return CodeSequenceHelper.FormatSequenceCode(periodPrefix, next, 4);
     }
 
@@ -1430,15 +1443,7 @@ public sealed class SalesInvoiceService(
     {
         DateTimeOffset vnDate = voucherDate.ToOffset(TimeSpan.FromHours(7));
         string periodPrefix = $"PT-{vnDate.ToString("yyyyMM", CultureInfo.InvariantCulture)}-";
-        await dbContext.AcquireTransactionLockAsync($"seq:{periodPrefix}", cancellationToken);
-
-        List<string> existing = await dbContext.CashVouchers
-            .AsNoTracking()
-            .Where(v => EF.Functions.Like(v.Code, $"{periodPrefix}%"))
-            .Select(v => v.Code)
-            .ToListAsync(cancellationToken);
-
-        int next = CodeSequenceHelper.ExtractMaxNumericSuffix(existing, periodPrefix) + 1;
+        int next = await dbContext.GetNextDocumentSequenceAsync(periodPrefix, 1, cancellationToken);
         return CodeSequenceHelper.FormatSequenceCode(periodPrefix, next, 4);
     }
 

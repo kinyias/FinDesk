@@ -24,4 +24,20 @@ public static class CodeSequenceHelper
 
         return max;
     }
+
+    public static bool TryExtractNumericSuffix(string code, string prefix, out int number)
+    {
+        if (code.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            string suffix = code[prefix.Length..];
+            if (int.TryParse(suffix, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed) && parsed > 0)
+            {
+                number = parsed;
+                return true;
+            }
+        }
+
+        number = 0;
+        return false;
+    }
 }

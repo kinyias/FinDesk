@@ -1,4 +1,5 @@
 using System.Data;
+using System.Globalization;
 using System.Reflection;
 using Accounting.Application.Abstractions;
 using Accounting.Domain.Entities.Catalog;
@@ -8,6 +9,8 @@ using Accounting.Domain.Entities.Partners;
 using Accounting.Domain.Entities.System;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
+using NpgsqlTypes;
 
 namespace Accounting.Infrastructure.Persistence;
 
@@ -41,6 +44,7 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<PeriodLock> PeriodLocks => Set<PeriodLock>();
+    public DbSet<DocumentSequence> DocumentSequences => Set<DocumentSequence>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -140,6 +144,172 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             "SELECT pg_advisory_xact_lock(hashtext(@p0)::bigint)",
             [lockKey],
             cancellationToken);
+    }
+
+    public async Task<Dictionary<Guid, InventoryOpeningSnapshot>> GetOpeningInventorySnapshotsBeforeAsync(
+        IEnumerable<Guid> productIds,
+        DateTimeOffset beforeTransactionDateUtc,
+        CancellationToken cancellationToken = default)
+    {
+        Guid[] ids = productIds.Distinct().ToArray();
+        Dictionary<Guid, InventoryOpeningSnapshot> result = new(ids.Length);
+        if (ids.Length == 0)
+        {
+            return result;
+        }
+
+        DateTimeOffset beforeUtc = beforeTransactionDateUtc.ToUniversalTime();
+        NpgsqlConnection conn = (NpgsqlConnection)Database.GetDbConnection();
+        if (conn.State != ConnectionState.Open)
+        {
+            await conn.OpenAsync(cancellationToken);
+        }
+
+        await using NpgsqlCommand cmd = new(
+            """
+            SELECT p."ProductId", latest."BalanceQtyAfter", latest."AvgCostAfter"
+            FROM unnest(@p_ids) AS p("ProductId")
+            CROSS JOIN LATERAL (
+                SELECT t."BalanceQtyAfter", t."AvgCostAfter"
+                FROM "InventoryTransactions" t
+                WHERE t."ProductId" = p."ProductId"
+                  AND t."IsVoided" = false
+                  AND t."TransactionDate" < @p_before
+                ORDER BY t."TransactionDate" DESC, t."CreatedAt" DESC, t."Id" DESC
+                LIMIT 1
+            ) latest;
+            """,
+            conn,
+            Database.CurrentTransaction?.GetDbTransaction() as NpgsqlTransaction);
+
+        cmd.Parameters.Add("p_ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid).Value = ids;
+        cmd.Parameters.Add("p_before", NpgsqlDbType.TimestampTz).Value = beforeUtc;
+
+        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            Guid productId = reader.GetGuid(0);
+            result[productId] = new InventoryOpeningSnapshot(
+                productId,
+                reader.GetDecimal(1),
+                reader.GetDecimal(2));
+        }
+
+        return result;
+    }
+
+    public async Task<Dictionary<Guid, DateTimeOffset>> GetLatestInventoryTransactionDatesAsync(
+        IEnumerable<Guid> productIds,
+        CancellationToken cancellationToken = default)
+    {
+        Guid[] ids = productIds.Distinct().ToArray();
+        Dictionary<Guid, DateTimeOffset> result = new(ids.Length);
+        if (ids.Length == 0)
+        {
+            return result;
+        }
+
+        NpgsqlConnection conn = (NpgsqlConnection)Database.GetDbConnection();
+        if (conn.State != ConnectionState.Open)
+        {
+            await conn.OpenAsync(cancellationToken);
+        }
+
+        await using NpgsqlCommand cmd = new(
+            """
+            SELECT p."ProductId", latest."TransactionDate"
+            FROM unnest(@p_ids) AS p("ProductId")
+            CROSS JOIN LATERAL (
+                SELECT t."TransactionDate"
+                FROM "InventoryTransactions" t
+                WHERE t."ProductId" = p."ProductId"
+                  AND t."IsVoided" = false
+                ORDER BY t."TransactionDate" DESC, t."CreatedAt" DESC, t."Id" DESC
+                LIMIT 1
+            ) latest;
+            """,
+            conn,
+            Database.CurrentTransaction?.GetDbTransaction() as NpgsqlTransaction);
+
+        cmd.Parameters.Add("p_ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid).Value = ids;
+
+        await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            Guid productId = reader.GetGuid(0);
+            result[productId] = reader.GetFieldValue<DateTimeOffset>(1).ToUniversalTime();
+        }
+
+        return result;
+    }
+
+    public async Task<int> GetNextDocumentSequenceAsync(
+        string prefixKey,
+        int count = 1,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(prefixKey);
+        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+
+        NpgsqlConnection conn = (NpgsqlConnection)Database.GetDbConnection();
+        if (conn.State != ConnectionState.Open)
+        {
+            await conn.OpenAsync(cancellationToken);
+        }
+
+        await using NpgsqlCommand cmd = new(
+            """
+            INSERT INTO "DocumentSequences" ("PrefixKey", "LastNumber", "UpdatedAt")
+            VALUES (@p_key, @p_count, NOW())
+            ON CONFLICT ("PrefixKey")
+            DO UPDATE SET
+                "LastNumber" = "DocumentSequences"."LastNumber" + @p_count,
+                "UpdatedAt" = NOW()
+            RETURNING "LastNumber";
+            """,
+            conn,
+            Database.CurrentTransaction?.GetDbTransaction() as NpgsqlTransaction);
+
+        cmd.Parameters.Add("p_key", NpgsqlDbType.Varchar).Value = prefixKey;
+        cmd.Parameters.Add("p_count", NpgsqlDbType.Integer).Value = count;
+
+        object? scalar = await cmd.ExecuteScalarAsync(cancellationToken);
+        int lastNumber = Convert.ToInt32(scalar, CultureInfo.InvariantCulture);
+        return lastNumber - count + 1;
+    }
+
+    public async Task SyncDocumentSequenceFloorAsync(
+        string prefixKey,
+        int usedNumber,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(prefixKey) || usedNumber <= 0)
+        {
+            return;
+        }
+
+        NpgsqlConnection conn = (NpgsqlConnection)Database.GetDbConnection();
+        if (conn.State != ConnectionState.Open)
+        {
+            await conn.OpenAsync(cancellationToken);
+        }
+
+        await using NpgsqlCommand cmd = new(
+            """
+            INSERT INTO "DocumentSequences" ("PrefixKey", "LastNumber", "UpdatedAt")
+            VALUES (@p_key, @p_num, NOW())
+            ON CONFLICT ("PrefixKey")
+            DO UPDATE SET
+                "LastNumber" = GREATEST("DocumentSequences"."LastNumber", EXCLUDED."LastNumber"),
+                "UpdatedAt" = NOW();
+            """,
+            conn,
+            Database.CurrentTransaction?.GetDbTransaction() as NpgsqlTransaction);
+
+        cmd.Parameters.Add("p_key", NpgsqlDbType.Varchar).Value = prefixKey;
+        cmd.Parameters.Add("p_num", NpgsqlDbType.Integer).Value = usedNumber;
+
+        await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)

@@ -114,7 +114,6 @@ public sealed class SalesInvoicesController(
         if (result.UpdatedStocks.Count > 0)
         {
             await hubContext.Clients.All.SendAsync("OnStockChanged", result.UpdatedStocks, cancellationToken);
-            await hubContext.Clients.All.SendAsync("StockUpdated", result.UpdatedStocks, cancellationToken);
         }
 
         if (result.CreatedEvent is not null)

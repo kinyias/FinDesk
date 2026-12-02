@@ -141,12 +141,17 @@ public sealed class ProductExcelService(
             .GroupBy(c => c.NormalizedName, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.Ordinal);
 
-        List<string> spCodes = await dbContext.Products
-            .AsNoTracking()
-            .Where(p => EF.Functions.ILike(p.Sku, "SP-%"))
-            .Select(p => p.Sku)
-            .ToListAsync(cancellationToken);
-        int nextSkuSequence = CodeSequenceHelper.ExtractMaxNumericSuffix(spCodes, "SP-");
+        int autoSkuCount = validated.Count(r => string.IsNullOrWhiteSpace(r.Sku));
+        int maxManualSp = 0;
+        foreach (ProductImportRowPreviewDto row in validated)
+        {
+            if (!string.IsNullOrWhiteSpace(row.Sku) &&
+                CodeSequenceHelper.TryExtractNumericSuffix(row.Sku.Trim().ToUpperInvariant(), "SP-", out int manualNum) &&
+                manualNum > maxManualSp)
+            {
+                maxManualSp = manualNum;
+            }
+        }
 
         List<Unit> newUnits = [];
         List<Category> newCategories = [];
@@ -187,43 +192,79 @@ public sealed class ProductExcelService(
             }
         }
 
-        List<PreparedProductRecord> prepared = new(validated.Count);
-        foreach (ProductImportRowPreviewDto row in validated)
-        {
-            string sku = string.IsNullOrWhiteSpace(row.Sku)
-                ? CodeSequenceHelper.FormatSequenceCode("SP-", ++nextSkuSequence, 5)
-                : row.Sku.Trim().ToUpperInvariant();
-
-            Guid unitId = unitMap[VietnameseTextNormalizer.Normalize(row.UnitName)];
-            Guid? categoryId = !string.IsNullOrWhiteSpace(row.CategoryName)
-                ? categoryMap[VietnameseTextNormalizer.Normalize(row.CategoryName)]
-                : null;
-
-            decimal openingStock = AccountingMath.RoundQuantity(row.OpeningStock);
-            decimal openingCost = AccountingMath.RoundUnitPrice(row.OpeningCost);
-
-            prepared.Add(new PreparedProductRecord(
-                Guid.CreateVersion7(),
-                sku,
-                string.IsNullOrWhiteSpace(row.Barcode) ? null : row.Barcode.Trim(),
-                row.Name.Trim(),
-                VietnameseTextNormalizer.Normalize(row.Name),
-                categoryId,
-                unitId,
-                AccountingMath.RoundUnitPrice(row.DefaultSalePrice),
-                openingStock > 0m || openingCost > 0m ? openingCost : 0m,
-                openingStock,
-                AccountingMath.RoundQuantity(row.MinStock),
-                string.IsNullOrWhiteSpace(row.Specification) ? null : row.Specification.Trim(),
-                string.IsNullOrWhiteSpace(row.Notes) ? null : row.Notes.Trim()));
-        }
-
         await using NpgsqlConnection conn = new(connectionString);
         await conn.OpenAsync(cancellationToken);
         await using NpgsqlTransaction tx = await conn.BeginTransactionAsync(cancellationToken);
 
         try
         {
+            if (maxManualSp > 0)
+            {
+                await using NpgsqlCommand syncCmd = new(
+                    """
+                    INSERT INTO "DocumentSequences" ("PrefixKey", "LastNumber", "UpdatedAt")
+                    VALUES ('SP-', @p_num, NOW())
+                    ON CONFLICT ("PrefixKey")
+                    DO UPDATE SET
+                        "LastNumber" = GREATEST("DocumentSequences"."LastNumber", EXCLUDED."LastNumber"),
+                        "UpdatedAt" = NOW();
+                    """,
+                    conn,
+                    tx);
+                syncCmd.Parameters.Add("p_num", NpgsqlDbType.Integer).Value = maxManualSp;
+                await syncCmd.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            int nextSkuSequence = 0;
+            if (autoSkuCount > 0)
+            {
+                await using NpgsqlCommand seqCmd = new(
+                    """
+                    INSERT INTO "DocumentSequences" ("PrefixKey", "LastNumber", "UpdatedAt")
+                    VALUES ('SP-', @p_count, NOW())
+                    ON CONFLICT ("PrefixKey")
+                    DO UPDATE SET
+                        "LastNumber" = "DocumentSequences"."LastNumber" + @p_count,
+                        "UpdatedAt" = NOW()
+                    RETURNING "LastNumber";
+                    """,
+                    conn,
+                    tx);
+                seqCmd.Parameters.Add("p_count", NpgsqlDbType.Integer).Value = autoSkuCount;
+                int lastNumber = Convert.ToInt32(await seqCmd.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
+                nextSkuSequence = lastNumber - autoSkuCount;
+            }
+
+            List<PreparedProductRecord> prepared = new(validated.Count);
+            foreach (ProductImportRowPreviewDto row in validated)
+            {
+                string sku = string.IsNullOrWhiteSpace(row.Sku)
+                    ? CodeSequenceHelper.FormatSequenceCode("SP-", ++nextSkuSequence, 5)
+                    : row.Sku.Trim().ToUpperInvariant();
+
+                Guid unitId = unitMap[VietnameseTextNormalizer.Normalize(row.UnitName)];
+                Guid? categoryId = !string.IsNullOrWhiteSpace(row.CategoryName)
+                    ? categoryMap[VietnameseTextNormalizer.Normalize(row.CategoryName)]
+                    : null;
+
+                decimal openingStock = AccountingMath.RoundQuantity(row.OpeningStock);
+                decimal openingCost = AccountingMath.RoundUnitPrice(row.OpeningCost);
+
+                prepared.Add(new PreparedProductRecord(
+                    Guid.CreateVersion7(),
+                    sku,
+                    string.IsNullOrWhiteSpace(row.Barcode) ? null : row.Barcode.Trim(),
+                    row.Name.Trim(),
+                    VietnameseTextNormalizer.Normalize(row.Name),
+                    categoryId,
+                    unitId,
+                    AccountingMath.RoundUnitPrice(row.DefaultSalePrice),
+                    openingStock > 0m || openingCost > 0m ? openingCost : 0m,
+                    openingStock,
+                    AccountingMath.RoundQuantity(row.MinStock),
+                    string.IsNullOrWhiteSpace(row.Specification) ? null : row.Specification.Trim(),
+                    string.IsNullOrWhiteSpace(row.Notes) ? null : row.Notes.Trim()));
+            }
             if (newUnits.Count > 0)
             {
                 await using NpgsqlBinaryImporter unitImporter = await conn.BeginBinaryImportAsync(

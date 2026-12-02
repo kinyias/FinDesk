@@ -844,12 +844,8 @@ public sealed class PurchaseInvoiceService(
         invoice.UpdatedBy = actor;
 
         // Kiểm tra xem có giao dịch kho nào tồn tại sau ngày nhập hay không (nhập lùi ngày / backdated)
-        Dictionary<Guid, DateTimeOffset> latestDateByProduct = await dbContext.InventoryTransactions
-            .AsNoTracking()
-            .Where(t => orderedProductIds.Contains(t.ProductId) && !t.IsVoided)
-            .GroupBy(t => t.ProductId)
-            .Select(g => new { ProductId = g.Key, MaxDate = g.Max(t => t.TransactionDate) })
-            .ToDictionaryAsync(x => x.ProductId, x => x.MaxDate, cancellationToken);
+        Dictionary<Guid, DateTimeOffset> latestDateByProduct = await dbContext
+            .GetLatestInventoryTransactionDatesAsync(orderedProductIds, cancellationToken);
 
         List<Guid> backdatedProductIds = orderedProductIds
             .Where(pid => latestDateByProduct.TryGetValue(pid, out DateTimeOffset maxDate) && invoice.InvoiceDate.ToUniversalTime() < maxDate)
@@ -1192,10 +1188,44 @@ public sealed class PurchaseInvoiceService(
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException($"Không tìm thấy phiếu nhập hàng với ID '{id}'.");
 
-        List<PurchaseInvoicePaymentVoucherDto> paymentVouchers = await dbContext.CashVouchers
+        var directVouchers = await dbContext.CashVouchers
             .AsNoTracking()
-            .Where(v => v.ReferenceInvoiceId == id ||
-                        v.Allocations.Any(a => a.InvoiceId == id && a.InvoiceType == "PurchaseInvoice"))
+            .Where(v => v.ReferenceInvoiceId == id)
+            .Select(v => new
+            {
+                v.Id,
+                v.Code,
+                v.VoucherType,
+                v.PaymentMethod,
+                Amount = v.Amount,
+                v.VoucherDate,
+                v.CreatedAt,
+                v.Status,
+                v.Description
+            })
+            .ToListAsync(cancellationToken);
+
+        var allocatedVouchers = await dbContext.CashVoucherAllocations
+            .AsNoTracking()
+            .Where(a => a.InvoiceId == id && a.InvoiceType == "PurchaseInvoice" && a.CashVoucher != null)
+            .Select(a => new
+            {
+                a.CashVoucher!.Id,
+                a.CashVoucher.Code,
+                a.CashVoucher.VoucherType,
+                a.CashVoucher.PaymentMethod,
+                Amount = a.AllocatedAmount,
+                a.CashVoucher.VoucherDate,
+                a.CashVoucher.CreatedAt,
+                a.CashVoucher.Status,
+                a.CashVoucher.Description
+            })
+            .ToListAsync(cancellationToken);
+
+        List<PurchaseInvoicePaymentVoucherDto> paymentVouchers = directVouchers
+            .Concat(allocatedVouchers)
+            .GroupBy(v => v.Id)
+            .Select(g => g.First())
             .OrderByDescending(v => v.VoucherDate)
             .ThenByDescending(v => v.CreatedAt)
             .Select(v => new PurchaseInvoicePaymentVoucherDto(
@@ -1204,18 +1234,11 @@ public sealed class PurchaseInvoiceService(
                 v.VoucherType,
                 v.PaymentMethod,
                 v.PaymentMethod == PaymentMethod.Cash ? "Tiền mặt" : "Chuyển khoản",
-                canViewCost
-                    ? (v.ReferenceInvoiceId == id
-                        ? v.Amount
-                        : v.Allocations
-                            .Where(a => a.InvoiceId == id && a.InvoiceType == "PurchaseInvoice")
-                            .Select(a => a.AllocatedAmount)
-                            .FirstOrDefault())
-                    : null,
+                canViewCost ? v.Amount : null,
                 v.VoucherDate,
                 v.Status,
                 v.Description))
-            .ToListAsync(cancellationToken);
+            .ToList();
 
         List<PurchaseInvoiceItemDto> items = invoice.Items
             .Select(i => new PurchaseInvoiceItemDto(
@@ -1260,26 +1283,14 @@ public sealed class PurchaseInvoiceService(
     private async Task<string> GenerateNextInvoiceCodeAsync(DateTimeOffset invoiceDate, CancellationToken cancellationToken)
     {
         string periodPrefix = $"PN-{invoiceDate.ToString("yyyyMM", CultureInfo.InvariantCulture)}-";
-        List<string> existing = await dbContext.PurchaseInvoices
-            .AsNoTracking()
-            .Where(x => EF.Functions.Like(x.Code, $"{periodPrefix}%"))
-            .Select(x => x.Code)
-            .ToListAsync(cancellationToken);
-
-        int next = CodeSequenceHelper.ExtractMaxNumericSuffix(existing, periodPrefix) + 1;
+        int next = await dbContext.GetNextDocumentSequenceAsync(periodPrefix, 1, cancellationToken);
         return CodeSequenceHelper.FormatSequenceCode(periodPrefix, next, 4);
     }
 
     private async Task<string> GenerateNextPaymentVoucherCodeAsync(DateTimeOffset voucherDate, CancellationToken cancellationToken)
     {
         string periodPrefix = $"PC-{voucherDate.ToString("yyyyMM", CultureInfo.InvariantCulture)}-";
-        List<string> existing = await dbContext.CashVouchers
-            .AsNoTracking()
-            .Where(v => EF.Functions.Like(v.Code, $"{periodPrefix}%"))
-            .Select(v => v.Code)
-            .ToListAsync(cancellationToken);
-
-        int next = CodeSequenceHelper.ExtractMaxNumericSuffix(existing, periodPrefix) + 1;
+        int next = await dbContext.GetNextDocumentSequenceAsync(periodPrefix, 1, cancellationToken);
         return CodeSequenceHelper.FormatSequenceCode(periodPrefix, next, 4);
     }
 

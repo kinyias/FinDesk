@@ -235,28 +235,6 @@ public sealed class ProductService(
                 ?? throw new NotFoundException($"Không tìm thấy nhóm hàng với ID '{request.CategoryId.Value}'.");
         }
 
-        string sku;
-        if (string.IsNullOrWhiteSpace(request.Sku))
-        {
-            List<string> spCodes = await dbContext.Products
-                .AsNoTracking()
-                .Where(p => EF.Functions.Like(p.Sku, "SP-%"))
-                .Select(p => p.Sku)
-                .ToListAsync(cancellationToken);
-            int nextNum = CodeSequenceHelper.ExtractMaxNumericSuffix(spCodes, "SP-") + 1;
-            sku = CodeSequenceHelper.FormatSequenceCode("SP-", nextNum, 5);
-        }
-        else
-        {
-            sku = request.Sku.Trim().ToUpperInvariant();
-            bool skuExists = await dbContext.Products
-                .AnyAsync(p => p.Sku == sku, cancellationToken);
-            if (skuExists)
-            {
-                throw new ConflictException($"Mã hàng (SKU) '{sku}' đã tồn tại.", "PRODUCT_SKU_DUPLICATE");
-            }
-        }
-
         string? barcode = string.IsNullOrWhiteSpace(request.Barcode) ? null : request.Barcode.Trim();
         if (barcode is not null)
         {
@@ -268,33 +246,62 @@ public sealed class ProductService(
             }
         }
 
+        string? manualSku = string.IsNullOrWhiteSpace(request.Sku)
+            ? null
+            : request.Sku.Trim().ToUpperInvariant();
+        if (manualSku is not null)
+        {
+            bool skuExists = await dbContext.Products
+                .AnyAsync(p => p.Sku == manualSku, cancellationToken);
+            if (skuExists)
+            {
+                throw new ConflictException($"Mã hàng (SKU) '{manualSku}' đã tồn tại.", "PRODUCT_SKU_DUPLICATE");
+            }
+        }
+
         DateTimeOffset now = dateTimeProvider.UtcNow;
         string name = request.Name.Trim();
         decimal openingQty = AccountingMath.RoundQuantity(request.OpeningStock);
         decimal openingCost = AccountingMath.RoundUnitPrice(request.OpeningCost);
 
-        Product product = new()
-        {
-            Sku = sku,
-            Barcode = barcode,
-            Name = name,
-            NormalizedName = VietnameseTextNormalizer.Normalize(name),
-            CategoryId = category?.Id,
-            UnitId = unit.Id,
-            DefaultSalePrice = AccountingMath.RoundUnitPrice(request.DefaultSalePrice),
-            CurrentAvgCost = openingQty > 0m || openingCost > 0m ? openingCost : 0m,
-            CurrentStock = openingQty,
-            MinStock = AccountingMath.RoundQuantity(request.MinStock),
-            Specification = string.IsNullOrWhiteSpace(request.Specification) ? null : request.Specification.Trim(),
-            Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
-            IsActive = true,
-            CreatedAt = now,
-            CreatedBy = currentUserService.Username
-        };
-
+        Product? product = null;
         await using IAsyncDisposable tx = await dbContext.BeginTransactionAsync(cancellationToken);
         try
         {
+            string sku;
+            if (manualSku is null)
+            {
+                int nextNum = await dbContext.GetNextDocumentSequenceAsync("SP-", 1, cancellationToken);
+                sku = CodeSequenceHelper.FormatSequenceCode("SP-", nextNum, 5);
+            }
+            else
+            {
+                sku = manualSku;
+                if (CodeSequenceHelper.TryExtractNumericSuffix(sku, "SP-", out int manualNum))
+                {
+                    await dbContext.SyncDocumentSequenceFloorAsync("SP-", manualNum, cancellationToken);
+                }
+            }
+
+            product = new Product
+            {
+                Sku = sku,
+                Barcode = barcode,
+                Name = name,
+                NormalizedName = VietnameseTextNormalizer.Normalize(name),
+                CategoryId = category?.Id,
+                UnitId = unit.Id,
+                DefaultSalePrice = AccountingMath.RoundUnitPrice(request.DefaultSalePrice),
+                CurrentAvgCost = openingQty > 0m || openingCost > 0m ? openingCost : 0m,
+                CurrentStock = openingQty,
+                MinStock = AccountingMath.RoundQuantity(request.MinStock),
+                Specification = string.IsNullOrWhiteSpace(request.Specification) ? null : request.Specification.Trim(),
+                Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
+                IsActive = true,
+                CreatedAt = now,
+                CreatedBy = currentUserService.Username
+            };
+
             dbContext.Products.Add(product);
 
             if (openingQty > 0m)

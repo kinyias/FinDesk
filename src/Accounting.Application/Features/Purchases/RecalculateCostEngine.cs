@@ -124,22 +124,12 @@ public sealed class RecalculateCostEngine(
             .ThenBy(t => t.Id)
             .ToListAsync(cancellationToken);
 
-        // Nạp giao dịch chốt số dư cuối cùng ngay trước fromTransactionDate cho từng ProductId
-        List<InventoryTransaction> priorTxs = await dbContext.InventoryTransactions
-            .AsNoTracking()
-            .Where(t => orderedProductIds.Contains(t.ProductId) &&
-                        !t.IsVoided &&
-                        t.TransactionDate < fromTransactionDate)
-            .ToListAsync(cancellationToken);
-
-        Dictionary<Guid, InventoryTransaction> openingSnapshotMap = priorTxs
-            .GroupBy(t => t.ProductId)
-            .ToDictionary(
-                g => g.Key,
-                g => g.OrderByDescending(t => t.TransactionDate)
-                      .ThenByDescending(t => t.CreatedAt)
-                      .ThenByDescending(t => t.Id)
-                      .First());
+        // Nạp giao dịch chốt số dư cuối cùng ngay trước fromTransactionDate cho từng ProductId (O(1) qua LATERAL + partial index)
+        Dictionary<Guid, InventoryOpeningSnapshot> openingSnapshotMap =
+            await dbContext.GetOpeningInventorySnapshotsBeforeAsync(
+                orderedProductIds,
+                fromTransactionDate,
+                cancellationToken);
 
         // Nạp sẵn các dòng chi tiết hóa đơn bán hàng cần đồng bộ UnitCostSnapshot
         List<Guid> saleInvoiceIds = replayTxs
@@ -173,7 +163,7 @@ public sealed class RecalculateCostEngine(
         foreach (Guid productId in orderedProductIds)
         {
             Product product = products[productId];
-            openingSnapshotMap.TryGetValue(productId, out InventoryTransaction? prior);
+            openingSnapshotMap.TryGetValue(productId, out InventoryOpeningSnapshot? prior);
 
             decimal startingQty = prior?.BalanceQtyAfter ?? 0m;
             decimal startingAvgCost = prior?.AvgCostAfter ?? 0m;

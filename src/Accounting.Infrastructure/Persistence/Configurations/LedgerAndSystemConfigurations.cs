@@ -31,6 +31,10 @@ public sealed class InventoryTransactionConfiguration : IEntityTypeConfiguration
         builder.HasIndex(x => new { x.ProductId, x.TransactionDate, x.Id });
         builder.HasIndex(x => new { x.IsVoided, x.TransactionDate, x.ProductId });
         builder.HasIndex(x => new { x.RefType, x.RefId });
+        builder.HasIndex(x => new { x.ProductId, x.TransactionDate, x.CreatedAt, x.Id }, "IX_InventoryTransactions_Active_Product_Date_Desc")
+            .IsDescending(false, true, true, true)
+            .IncludeProperties(x => new { x.QtyChange, x.TotalCostChange, x.BalanceQtyAfter, x.AvgCostAfter })
+            .HasFilter("\"IsVoided\" = false");
     }
 }
 
@@ -177,5 +181,18 @@ public sealed class PeriodLockConfiguration : IEntityTypeConfiguration<PeriodLoc
         builder.Property(x => x.UnlockReason).HasMaxLength(500);
 
         builder.HasIndex(x => new { x.IsActive, x.LockDate });
+    }
+}
+
+public sealed class DocumentSequenceConfiguration : IEntityTypeConfiguration<DocumentSequence>
+{
+    public void Configure(EntityTypeBuilder<DocumentSequence> builder)
+    {
+        builder.ToTable("DocumentSequences");
+        builder.HasKey(x => x.PrefixKey);
+
+        builder.Property(x => x.PrefixKey).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.LastNumber).IsRequired();
+        builder.Property(x => x.UpdatedAt).IsRequired();
     }
 }

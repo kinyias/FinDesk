@@ -533,7 +533,7 @@ export const apiEndpoints = {
       await httpClient.post<BackupExecutionResultDto>(
         '/api/backups/run',
         {},
-        { timeout: 120000 },
+        { timeout: 600000 },
       )
     ).data,
 
@@ -542,14 +542,14 @@ export const apiEndpoints = {
       await httpClient.post<RestoreExecutionResultDto>(
         '/api/backups/restore',
         { fileName },
-        { timeout: 180000 },
+        { timeout: 600000 },
       )
     ).data,
 
   downloadBackupZip: async (fileName: string) => {
     const res = await httpClient.get<Blob>(
       `/api/backups/${encodeURIComponent(fileName)}/download`,
-      { responseType: 'blob', timeout: 120000 },
+      { responseType: 'blob', timeout: 600000 },
     );
     saveBlobAsFile(res.data, fileName);
   },

@@ -21,6 +21,27 @@ class LanSignalRClient {
   private activeUrl: string | null = null;
   private startQueue: Promise<void> = Promise.resolve();
   private generation = 0;
+  private pendingQueryKeys = new Set<string>();
+  private flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private scheduleInvalidations(keys: readonly string[]) {
+    for (const key of keys) {
+      this.pendingQueryKeys.add(key);
+    }
+
+    if (this.flushTimer !== null) {
+      return;
+    }
+
+    this.flushTimer = setTimeout(() => {
+      this.flushTimer = null;
+      const keysToFlush = Array.from(this.pendingQueryKeys);
+      this.pendingQueryKeys.clear();
+      for (const key of keysToFlush) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
+      }
+    }, 250);
+  }
 
   start(): Promise<void> {
     const myGen = ++this.generation;
@@ -79,13 +100,15 @@ class LanSignalRClient {
       if (Array.isArray(stocks) && stocks.length > 0) {
         usePosStore.getState().syncStocks(stocks);
       }
-      void queryClient.invalidateQueries({ queryKey: ['products'] });
-      void queryClient.invalidateQueries({ queryKey: ['products-quick-search'] });
-      void queryClient.invalidateQueries({ queryKey: ['purchase-invoices'] });
-      void queryClient.invalidateQueries({ queryKey: ['purchase-returns'] });
-      void queryClient.invalidateQueries({ queryKey: ['sales-invoices'] });
-      void queryClient.invalidateQueries({ queryKey: ['sales-returns'] });
-      void queryClient.invalidateQueries({ queryKey: ['partners'] });
+      this.scheduleInvalidations([
+        'products',
+        'products-quick-search',
+        'purchase-invoices',
+        'purchase-returns',
+        'sales-invoices',
+        'sales-returns',
+        'partners',
+      ]);
     };
 
     conn.on('OnStockChanged', (stocks?: ProductStockDto[]) => {
@@ -103,9 +126,7 @@ class LanSignalRClient {
       if (evt) {
         usePosStore.getState().recordRemoteSale(evt);
       }
-      void queryClient.invalidateQueries({ queryKey: ['sales-invoices'] });
-      void queryClient.invalidateQueries({ queryKey: ['partners'] });
-      void queryClient.invalidateQueries({ queryKey: ['cash-vouchers'] });
+      this.scheduleInvalidations(['sales-invoices', 'partners', 'cash-vouchers']);
     });
 
     conn.onreconnecting((err) => {
@@ -169,6 +190,11 @@ class LanSignalRClient {
   }
 
   private async stopInternal(): Promise<void> {
+    if (this.flushTimer !== null) {
+      clearTimeout(this.flushTimer);
+      this.flushTimer = null;
+    }
+    this.pendingQueryKeys.clear();
     if (this.connection) {
       const conn = this.connection;
       this.connection = null;

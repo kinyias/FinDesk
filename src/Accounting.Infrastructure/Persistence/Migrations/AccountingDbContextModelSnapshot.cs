@@ -323,6 +323,14 @@ namespace Accounting.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("Status", "Category", "VoucherDate");
 
+                    b.HasIndex(new[] { "VoucherType", "VoucherDate" }, "IX_CashVouchers_Completed_Type_Date")
+                        .HasFilter("\"Status\" = 'Completed'");
+
+                    NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex(new[] { "VoucherType", "VoucherDate" }, "IX_CashVouchers_Completed_Type_Date"), new[] { "Amount", "PaymentMethod" });
+
+                    b.HasIndex(new[] { "ReferenceInvoiceId" }, "IX_CashVouchers_ReferenceInvoiceId")
+                        .HasFilter("\"ReferenceInvoiceId\" IS NOT NULL");
+
                     b.ToTable("CashVouchers", (string)null);
                 });
 
@@ -447,6 +455,9 @@ namespace Accounting.Infrastructure.Persistence.Migrations
                     b.HasIndex("InvoiceDate");
 
                     b.HasIndex("SupplierId", "InvoiceDate");
+
+                    b.HasIndex(new[] { "SupplierId", "InvoiceDate", "CreatedAt" }, "IX_PurchaseInvoices_OpenDebt_Supplier_Date")
+                        .HasFilter("\"Status\" = 'Completed' AND \"TotalAmount\" > \"PaidAmount\"");
 
                     b.ToTable("PurchaseInvoices", (string)null);
                 });
@@ -718,6 +729,9 @@ namespace Accounting.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("Status", "InvoiceDate");
 
+                    b.HasIndex(new[] { "CustomerId", "InvoiceDate", "CreatedAt" }, "IX_SalesInvoices_OpenDebt_Customer_Date")
+                        .HasFilter("\"Status\" = 'Completed' AND \"TotalAmount\" > \"PaidAmount\"");
+
                     b.ToTable("SalesInvoices", (string)null);
                 });
 
@@ -762,6 +776,8 @@ namespace Accounting.Infrastructure.Persistence.Migrations
                     b.HasIndex("ProductId");
 
                     b.HasIndex("SalesInvoiceId");
+
+                    NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex("SalesInvoiceId"), new[] { "ProductId", "Quantity", "UnitCostSnapshot", "TotalLineAmount" });
 
                     b.ToTable("SalesInvoiceItems", (string)null);
                 });
@@ -889,6 +905,8 @@ namespace Accounting.Infrastructure.Persistence.Migrations
                     b.HasIndex("ProductId");
 
                     b.HasIndex("SalesReturnId");
+
+                    NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex("SalesReturnId"), new[] { "ProductId", "Quantity", "UnitCostSnapshot", "TotalLineAmount" });
 
                     b.ToTable("SalesReturnItems", (string)null);
                 });
@@ -1021,6 +1039,12 @@ namespace Accounting.Infrastructure.Persistence.Migrations
                     b.HasIndex("IsVoided", "TransactionDate", "ProductId");
 
                     b.HasIndex("ProductId", "TransactionDate", "Id");
+
+                    b.HasIndex(new[] { "ProductId", "TransactionDate", "CreatedAt", "Id" }, "IX_InventoryTransactions_Active_Product_Date_Desc")
+                        .IsDescending(false, true, true, true)
+                        .HasFilter("\"IsVoided\" = false");
+
+                    NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex(new[] { "ProductId", "TransactionDate", "CreatedAt", "Id" }, "IX_InventoryTransactions_Active_Product_Date_Desc"), new[] { "QtyChange", "TotalCostChange", "BalanceQtyAfter", "AvgCostAfter" });
 
                     b.ToTable("InventoryTransactions", (string)null);
                 });
@@ -1168,6 +1192,23 @@ namespace Accounting.Infrastructure.Persistence.Migrations
                     b.HasIndex("EntityName", "EntityId");
 
                     b.ToTable("AuditLogs", (string)null);
+                });
+
+            modelBuilder.Entity("Accounting.Domain.Entities.System.DocumentSequence", b =>
+                {
+                    b.Property<string>("PrefixKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("LastNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("PrefixKey");
+
+                    b.ToTable("DocumentSequences", (string)null);
                 });
 
             modelBuilder.Entity("Accounting.Domain.Entities.System.PeriodLock", b =>

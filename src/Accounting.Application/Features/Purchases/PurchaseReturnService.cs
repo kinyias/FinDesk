@@ -431,12 +431,8 @@ public sealed class PurchaseReturnService(
             bool allowNegativeStock = string.Equals(allowNegRaw, "true", StringComparison.OrdinalIgnoreCase);
 
             // Kiểm tra giao dịch sau ReturnDate để kích hoạt RecalculateCostEngine nếu là trả hàng lùi ngày
-            Dictionary<Guid, DateTimeOffset> latestDateByProduct = await dbContext.InventoryTransactions
-                .AsNoTracking()
-                .Where(t => orderedProductIds.Contains(t.ProductId) && !t.IsVoided)
-                .GroupBy(t => t.ProductId)
-                .Select(g => new { ProductId = g.Key, MaxDate = g.Max(t => t.TransactionDate) })
-                .ToDictionaryAsync(x => x.ProductId, x => x.MaxDate, cancellationToken);
+            Dictionary<Guid, DateTimeOffset> latestDateByProduct = await dbContext
+                .GetLatestInventoryTransactionDatesAsync(orderedProductIds, cancellationToken);
 
             List<Guid> backdatedProductIds = orderedProductIds
                 .Where(pid => latestDateByProduct.TryGetValue(pid, out DateTimeOffset maxDate) && request.ReturnDate.ToUniversalTime() < maxDate)
@@ -769,26 +765,14 @@ public sealed class PurchaseReturnService(
     private async Task<string> GenerateNextReturnCodeAsync(DateTimeOffset returnDate, CancellationToken cancellationToken)
     {
         string periodPrefix = $"THN-{returnDate.ToString("yyyyMM", CultureInfo.InvariantCulture)}-";
-        List<string> existing = await dbContext.PurchaseReturns
-            .AsNoTracking()
-            .Where(x => EF.Functions.Like(x.Code, $"{periodPrefix}%"))
-            .Select(x => x.Code)
-            .ToListAsync(cancellationToken);
-
-        int next = CodeSequenceHelper.ExtractMaxNumericSuffix(existing, periodPrefix) + 1;
+        int next = await dbContext.GetNextDocumentSequenceAsync(periodPrefix, 1, cancellationToken);
         return CodeSequenceHelper.FormatSequenceCode(periodPrefix, next, 4);
     }
 
     private async Task<string> GenerateNextReceiptVoucherCodeAsync(DateTimeOffset voucherDate, CancellationToken cancellationToken)
     {
         string periodPrefix = $"PT-{voucherDate.ToString("yyyyMM", CultureInfo.InvariantCulture)}-";
-        List<string> existing = await dbContext.CashVouchers
-            .AsNoTracking()
-            .Where(v => EF.Functions.Like(v.Code, $"{periodPrefix}%"))
-            .Select(v => v.Code)
-            .ToListAsync(cancellationToken);
-
-        int next = CodeSequenceHelper.ExtractMaxNumericSuffix(existing, periodPrefix) + 1;
+        int next = await dbContext.GetNextDocumentSequenceAsync(periodPrefix, 1, cancellationToken);
         return CodeSequenceHelper.FormatSequenceCode(periodPrefix, next, 4);
     }
 

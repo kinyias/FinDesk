@@ -35,6 +35,8 @@ public sealed class PurchaseInvoiceConfiguration : IEntityTypeConfiguration<Purc
         builder.HasIndex(x => x.Code).IsUnique();
         builder.HasIndex(x => new { x.SupplierId, x.InvoiceDate });
         builder.HasIndex(x => x.InvoiceDate);
+        builder.HasIndex(x => new { x.SupplierId, x.InvoiceDate, x.CreatedAt }, "IX_PurchaseInvoices_OpenDebt_Supplier_Date")
+            .HasFilter("\"Status\" = 'Completed' AND \"TotalAmount\" > \"PaidAmount\"");
     }
 }
 
@@ -99,6 +101,8 @@ public sealed class SalesInvoiceConfiguration : IEntityTypeConfiguration<SalesIn
         builder.HasIndex(x => new { x.CustomerId, x.InvoiceDate });
         builder.HasIndex(x => x.InvoiceDate);
         builder.HasIndex(x => new { x.Status, x.InvoiceDate });
+        builder.HasIndex(x => new { x.CustomerId, x.InvoiceDate, x.CreatedAt }, "IX_SalesInvoices_OpenDebt_Customer_Date")
+            .HasFilter("\"Status\" = 'Completed' AND \"TotalAmount\" > \"PaidAmount\"");
     }
 }
 
@@ -125,6 +129,9 @@ public sealed class SalesInvoiceItemConfiguration : IEntityTypeConfiguration<Sal
             .WithMany()
             .HasForeignKey(x => x.ProductId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(x => x.SalesInvoiceId)
+            .IncludeProperties(x => new { x.ProductId, x.Quantity, x.UnitCostSnapshot, x.TotalLineAmount });
     }
 }
 
@@ -159,6 +166,11 @@ public sealed class CashVoucherConfiguration : IEntityTypeConfiguration<CashVouc
         builder.HasIndex(x => new { x.VoucherDate, x.VoucherType });
         builder.HasIndex(x => new { x.Status, x.Category, x.VoucherDate });
         builder.HasIndex(x => x.PartnerId);
+        builder.HasIndex(x => x.ReferenceInvoiceId, "IX_CashVouchers_ReferenceInvoiceId")
+            .HasFilter("\"ReferenceInvoiceId\" IS NOT NULL");
+        builder.HasIndex(x => new { x.VoucherType, x.VoucherDate }, "IX_CashVouchers_Completed_Type_Date")
+            .IncludeProperties(x => new { x.Amount, x.PaymentMethod })
+            .HasFilter("\"Status\" = 'Completed'");
     }
 }
 
@@ -300,5 +312,8 @@ public sealed class SalesReturnItemConfiguration : IEntityTypeConfiguration<Sale
             .WithMany()
             .HasForeignKey(x => x.ProductId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(x => x.SalesReturnId)
+            .IncludeProperties(x => new { x.ProductId, x.Quantity, x.UnitCostSnapshot, x.TotalLineAmount });
     }
 }

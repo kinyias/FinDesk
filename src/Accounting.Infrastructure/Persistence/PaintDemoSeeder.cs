@@ -1008,7 +1008,8 @@ public sealed class PaintDemoSeeder(
                 "DebtTransactions",
                 "Products",
                 "Categories",
-                "AuditLogs"
+                "AuditLogs",
+                "DocumentSequences"
             RESTART IDENTITY CASCADE;
             """,
             cancellationToken);

@@ -53,7 +53,6 @@ public sealed class SalesReturnsController(
         if (result.UpdatedStocks.Count > 0)
         {
             await hubContext.Clients.All.SendAsync("OnStockChanged", result.UpdatedStocks, cancellationToken);
-            await hubContext.Clients.All.SendAsync("StockUpdated", result.UpdatedStocks, cancellationToken);
         }
 
         return CreatedAtAction(nameof(GetById), new { id = result.ReturnDocument.Id }, result.ReturnDocument);

@@ -41,7 +41,7 @@ public sealed class BackupsController(IPgBackupService backupService) : Controll
     [HttpGet("{fileName}/download")]
     public async Task<IActionResult> Download(string fileName, CancellationToken cancellationToken)
     {
-        (byte[] content, string resolvedName) = await backupService.DownloadBackupAsync(fileName, cancellationToken);
-        return File(content, "application/zip", resolvedName);
+        (string fullPath, string resolvedName) = await backupService.GetBackupFileForDownloadAsync(fileName, cancellationToken);
+        return PhysicalFile(fullPath, "application/zip", resolvedName, enableRangeProcessing: true);
     }
 }

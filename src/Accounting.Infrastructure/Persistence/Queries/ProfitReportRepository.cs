@@ -330,32 +330,33 @@ public sealed class ProfitReportRepository(
                   AND (CAST(@CustomerId AS uuid) IS NULL OR si."CustomerId" = CAST(@CustomerId AS uuid))
                 GROUP BY si."Id", si."Code", si."CustomerId", si."InvoiceDate", si."SubTotal", si."Discount"
             ),
-            ret_scope AS (
-                SELECT sr."SalesInvoiceId" AS "InvoiceId",
-                       COALESCE(SUM(sri_agg."LineAmount"), sr."TotalAmount") AS "ReturnsAmount",
-                       COALESCE(SUM(sri_agg."RetCogs"), 0) AS "ReturnedCogs",
-                       MAX(sr."ReturnDate") AS "LastReturnDate"
+            filtered_returns AS (
+                SELECT sr."Id" AS "ReturnId",
+                       sr."SalesInvoiceId" AS "InvoiceId",
+                       sr."ReturnDate",
+                       sr."TotalAmount"
                 FROM "SalesReturns" sr
-                LEFT JOIN (
-                    SELECT sri."SalesReturnId",
-                           SUM(sri."TotalLineAmount") AS "LineAmount",
-                           SUM(sri."Quantity" * sri."UnitCostSnapshot") AS "RetCogs"
-                    FROM "SalesReturnItems" sri
-                    GROUP BY sri."SalesReturnId"
-                ) sri_agg ON sri_agg."SalesReturnId" = sr."Id"
                 WHERE sr."Status" = 'Completed'
                   AND sr."ReturnDate" >= @FromUtc
                   AND sr."ReturnDate" <= @ToUtc
                   AND (CAST(@CustomerId AS uuid) IS NULL OR sr."CustomerId" = CAST(@CustomerId AS uuid))
-                GROUP BY sr."SalesInvoiceId", sr."TotalAmount"
+            ),
+            ret_items_agg AS (
+                SELECT fr."ReturnId",
+                       SUM(sri."TotalLineAmount") AS "LineAmount",
+                       SUM(sri."Quantity" * sri."UnitCostSnapshot") AS "RetCogs"
+                FROM filtered_returns fr
+                INNER JOIN "SalesReturnItems" sri ON sri."SalesReturnId" = fr."ReturnId"
+                GROUP BY fr."ReturnId"
             ),
             ret_by_inv AS (
-                SELECT "InvoiceId",
-                       SUM("ReturnsAmount") AS "ReturnsAmount",
-                       SUM("ReturnedCogs") AS "ReturnedCogs",
-                       MAX("LastReturnDate") AS "LastReturnDate"
-                FROM ret_scope
-                GROUP BY "InvoiceId"
+                SELECT fr."InvoiceId",
+                       SUM(COALESCE(ria."LineAmount", fr."TotalAmount")) AS "ReturnsAmount",
+                       COALESCE(SUM(ria."RetCogs"), 0) AS "ReturnedCogs",
+                       MAX(fr."ReturnDate") AS "LastReturnDate"
+                FROM filtered_returns fr
+                LEFT JOIN ret_items_agg ria ON ria."ReturnId" = fr."ReturnId"
+                GROUP BY fr."InvoiceId"
             )
             SELECT COALESCE(i."InvoiceId", r."InvoiceId")::text AS "Key",
                    si_meta."Code" AS "Label",
@@ -564,71 +565,85 @@ public sealed class ProfitReportRepository(
         CancellationToken cancellationToken)
     {
         const string sql = """
-            WITH sales_by_cust AS (
-                SELECT si."CustomerId",
-                       COUNT(DISTINCT si."Id")::int AS "DocCount",
-                       COALESCE(SUM(sii_agg."QtySold"), 0) AS "QtySold",
-                       COALESCE(SUM(si."SubTotal"), 0) AS "GrossSales",
-                       COALESCE(SUM(si."Discount"), 0) AS "InvoiceDiscount",
-                       COALESCE(SUM(sii_agg."SalesCogs"), 0) AS "SalesCogs"
+            WITH filtered_sales AS (
+                SELECT si."Id",
+                       si."CustomerId",
+                       si."SubTotal",
+                       si."Discount"
                 FROM "SalesInvoices" si
-                LEFT JOIN (
-                    SELECT sii."SalesInvoiceId",
-                           SUM(sii."Quantity") AS "QtySold",
-                           SUM(sii."Quantity" * sii."UnitCostSnapshot") AS "SalesCogs"
-                    FROM "SalesInvoiceItems" sii
-                    GROUP BY sii."SalesInvoiceId"
-                ) sii_agg ON sii_agg."SalesInvoiceId" = si."Id"
                 WHERE si."Status" = 'Completed'
                   AND si."InvoiceDate" >= @FromUtc
                   AND si."InvoiceDate" <= @ToUtc
                   AND (CAST(@CustomerId AS uuid) IS NULL OR si."CustomerId" = CAST(@CustomerId AS uuid))
-                GROUP BY si."CustomerId"
             ),
-            ret_by_cust AS (
-                SELECT sr."CustomerId",
-                       COALESCE(SUM(sr."TotalAmount"), 0) AS "ReturnsAmount",
-                       COALESCE(SUM(sri_agg."RetCogs"), 0) AS "ReturnedCogs"
+            sales_header_by_cust AS (
+                SELECT fs."CustomerId",
+                       COUNT(*)::int AS "DocCount",
+                       COALESCE(SUM(fs."SubTotal"), 0) AS "GrossSales",
+                       COALESCE(SUM(fs."Discount"), 0) AS "InvoiceDiscount"
+                FROM filtered_sales fs
+                GROUP BY fs."CustomerId"
+            ),
+            sales_items_by_cust AS (
+                SELECT fs."CustomerId",
+                       COALESCE(SUM(sii."Quantity"), 0) AS "QtySold",
+                       COALESCE(SUM(sii."Quantity" * sii."UnitCostSnapshot"), 0) AS "SalesCogs"
+                FROM filtered_sales fs
+                INNER JOIN "SalesInvoiceItems" sii ON sii."SalesInvoiceId" = fs."Id"
+                GROUP BY fs."CustomerId"
+            ),
+            filtered_returns AS (
+                SELECT sr."Id",
+                       sr."CustomerId",
+                       sr."TotalAmount"
                 FROM "SalesReturns" sr
-                LEFT JOIN (
-                    SELECT sri."SalesReturnId",
-                           SUM(sri."Quantity" * sri."UnitCostSnapshot") AS "RetCogs"
-                    FROM "SalesReturnItems" sri
-                    GROUP BY sri."SalesReturnId"
-                ) sri_agg ON sri_agg."SalesReturnId" = sr."Id"
                 WHERE sr."Status" = 'Completed'
                   AND sr."ReturnDate" >= @FromUtc
                   AND sr."ReturnDate" <= @ToUtc
                   AND (CAST(@CustomerId AS uuid) IS NULL OR sr."CustomerId" = CAST(@CustomerId AS uuid))
-                GROUP BY sr."CustomerId"
+            ),
+            ret_header_by_cust AS (
+                SELECT fr."CustomerId",
+                       COALESCE(SUM(fr."TotalAmount"), 0) AS "ReturnsAmount"
+                FROM filtered_returns fr
+                GROUP BY fr."CustomerId"
+            ),
+            ret_items_by_cust AS (
+                SELECT fr."CustomerId",
+                       COALESCE(SUM(sri."Quantity" * sri."UnitCostSnapshot"), 0) AS "ReturnedCogs"
+                FROM filtered_returns fr
+                INNER JOIN "SalesReturnItems" sri ON sri."SalesReturnId" = fr."Id"
+                GROUP BY fr."CustomerId"
             ),
             cust_keys AS (
-                SELECT "CustomerId" FROM sales_by_cust
+                SELECT "CustomerId" FROM sales_header_by_cust
                 UNION
-                SELECT "CustomerId" FROM ret_by_cust
+                SELECT "CustomerId" FROM ret_header_by_cust
             )
             SELECT p."Id"::text AS "Key",
                    p."Name" AS "Label",
                    CONCAT(p."Code", CASE WHEN p."Phone" IS NOT NULL THEN CONCAT(' · ', p."Phone") ELSE '' END) AS "SubLabel",
-                   COALESCE(s."DocCount", 0) AS "DocumentCount",
-                   COALESCE(s."QtySold", 0) AS "QtySold",
-                   COALESCE(s."GrossSales", 0) AS "GrossSales",
-                   COALESCE(s."InvoiceDiscount", 0) AS "InvoiceDiscount",
-                   COALESCE(r."ReturnsAmount", 0) AS "ReturnsAmount",
-                   COALESCE(s."SalesCogs", 0) AS "SalesCogs",
-                   COALESCE(r."ReturnedCogs", 0) AS "ReturnedCogs",
+                   COALESCE(sh."DocCount", 0) AS "DocumentCount",
+                   COALESCE(si."QtySold", 0) AS "QtySold",
+                   COALESCE(sh."GrossSales", 0) AS "GrossSales",
+                   COALESCE(sh."InvoiceDiscount", 0) AS "InvoiceDiscount",
+                   COALESCE(rh."ReturnsAmount", 0) AS "ReturnsAmount",
+                   COALESCE(si."SalesCogs", 0) AS "SalesCogs",
+                   COALESCE(ri."ReturnedCogs", 0) AS "ReturnedCogs",
                    0::numeric AS "OperatingExpenses"
             FROM cust_keys ck
             INNER JOIN "Partners" p ON ck."CustomerId" = p."Id"
-            LEFT JOIN sales_by_cust s ON s."CustomerId" = p."Id"
-            LEFT JOIN ret_by_cust r ON r."CustomerId" = p."Id"
+            LEFT JOIN sales_header_by_cust sh ON sh."CustomerId" = p."Id"
+            LEFT JOIN sales_items_by_cust si ON si."CustomerId" = p."Id"
+            LEFT JOIN ret_header_by_cust rh ON rh."CustomerId" = p."Id"
+            LEFT JOIN ret_items_by_cust ri ON ri."CustomerId" = p."Id"
             WHERE (
                 CAST(@SearchContains AS text) IS NULL
                 OR p."Code" ILIKE @SearchContains
                 OR p."NormalizedName" ILIKE @NormalizedContains
                 OR COALESCE(p."Phone", '') ILIKE @SearchContains
             )
-            ORDER BY (COALESCE(s."GrossSales", 0) - COALESCE(s."InvoiceDiscount", 0) - COALESCE(r."ReturnsAmount", 0) - (COALESCE(s."SalesCogs", 0) - COALESCE(r."ReturnedCogs", 0))) DESC, p."Code";
+            ORDER BY (COALESCE(sh."GrossSales", 0) - COALESCE(sh."InvoiceDiscount", 0) - COALESCE(rh."ReturnsAmount", 0) - (COALESCE(si."SalesCogs", 0) - COALESCE(ri."ReturnedCogs", 0))) DESC, p."Code";
             """;
 
         IEnumerable<ProfitRawRow> rawRows = await conn.QueryAsync<ProfitRawRow>(

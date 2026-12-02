@@ -55,6 +55,12 @@ public sealed record RestoreExecutionResultDto(
     int VerifiedUsersCount,
     string Message);
 
+public sealed record BackupScheduleCheckDto(
+    bool AutoEnabled,
+    string ScheduleTime,
+    string PrimaryDir,
+    bool IsRestoreInProgress);
+
 public sealed partial class UpdateBackupSettingsRequestValidator : AbstractValidator<UpdateBackupSettingsRequest>
 {
     [GeneratedRegex(@"^([01]\d|2[0-3]):[0-5]\d$")]
@@ -104,7 +110,14 @@ public interface IPgBackupService
         string fileName,
         CancellationToken cancellationToken = default);
 
-    Task<(byte[] Content, string FileName)> DownloadBackupAsync(
+    Task<(string FullPath, string FileName)> GetBackupFileForDownloadAsync(
         string fileName,
+        CancellationToken cancellationToken = default);
+
+    Task<BackupScheduleCheckDto> GetScheduleCheckAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<bool> HasScheduledBackupForVnDateAsync(
+        DateOnly vnDate,
         CancellationToken cancellationToken = default);
 }

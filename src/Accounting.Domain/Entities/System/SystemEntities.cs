@@ -80,3 +80,10 @@ public sealed class PeriodLock : BaseEntity
     public DateTimeOffset? UnlockedAt { get; set; }
     public string? UnlockReason { get; set; }
 }
+
+public sealed class DocumentSequence
+{
+    public string PrefixKey { get; set; } = string.Empty;
+    public int LastNumber { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}

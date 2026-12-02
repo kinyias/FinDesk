@@ -394,12 +394,8 @@ public sealed class SalesReturnService(
                 .GroupBy(ri => ri.SalesInvoiceItemId!.Value)
                 .ToDictionary(g => g.Key, g => g.Sum(x => x.Quantity));
 
-            Dictionary<Guid, DateTimeOffset> latestDateByProduct = await dbContext.InventoryTransactions
-                .AsNoTracking()
-                .Where(t => orderedProductIds.Contains(t.ProductId) && !t.IsVoided)
-                .GroupBy(t => t.ProductId)
-                .Select(g => new { ProductId = g.Key, MaxDate = g.Max(t => t.TransactionDate) })
-                .ToDictionaryAsync(x => x.ProductId, x => x.MaxDate, cancellationToken);
+            Dictionary<Guid, DateTimeOffset> latestDateByProduct = await dbContext
+                .GetLatestInventoryTransactionDatesAsync(orderedProductIds, cancellationToken);
 
             List<Guid> backdatedProductIds = orderedProductIds
                 .Where(pid => latestDateByProduct.TryGetValue(pid, out DateTimeOffset maxDate) && returnDateUtc < maxDate)
@@ -724,15 +720,7 @@ public sealed class SalesReturnService(
     {
         DateTimeOffset vnDate = returnDate.ToOffset(TimeSpan.FromHours(7));
         string periodPrefix = $"THB-{vnDate.ToString("yyyyMM", CultureInfo.InvariantCulture)}-";
-        await dbContext.AcquireTransactionLockAsync($"seq:{periodPrefix}", cancellationToken);
-
-        List<string> existing = await dbContext.SalesReturns
-            .AsNoTracking()
-            .Where(x => EF.Functions.Like(x.Code, $"{periodPrefix}%"))
-            .Select(x => x.Code)
-            .ToListAsync(cancellationToken);
-
-        int next = CodeSequenceHelper.ExtractMaxNumericSuffix(existing, periodPrefix) + 1;
+        int next = await dbContext.GetNextDocumentSequenceAsync(periodPrefix, 1, cancellationToken);
         return CodeSequenceHelper.FormatSequenceCode(periodPrefix, next, 4);
     }
 
@@ -740,15 +728,7 @@ public sealed class SalesReturnService(
     {
         DateTimeOffset vnDate = voucherDate.ToOffset(TimeSpan.FromHours(7));
         string periodPrefix = $"PC-{vnDate.ToString("yyyyMM", CultureInfo.InvariantCulture)}-";
-        await dbContext.AcquireTransactionLockAsync($"seq:{periodPrefix}", cancellationToken);
-
-        List<string> existing = await dbContext.CashVouchers
-            .AsNoTracking()
-            .Where(v => EF.Functions.Like(v.Code, $"{periodPrefix}%"))
-            .Select(v => v.Code)
-            .ToListAsync(cancellationToken);
-
-        int next = CodeSequenceHelper.ExtractMaxNumericSuffix(existing, periodPrefix) + 1;
+        int next = await dbContext.GetNextDocumentSequenceAsync(periodPrefix, 1, cancellationToken);
         return CodeSequenceHelper.FormatSequenceCode(periodPrefix, next, 4);
     }
 

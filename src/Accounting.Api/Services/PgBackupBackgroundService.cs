@@ -41,14 +41,14 @@ public sealed class PgBackupBackgroundService(
         using IServiceScope scope = scopeFactory.CreateScope();
         IPgBackupService backupService = scope.ServiceProvider.GetRequiredService<IPgBackupService>();
 
-        BackupStatusResponse status = await backupService.GetStatusAsync(cancellationToken);
-        if (!status.Settings.AutoEnabled || status.IsRestoreInProgress)
+        BackupScheduleCheckDto check = await backupService.GetScheduleCheckAsync(cancellationToken);
+        if (!check.AutoEnabled || check.IsRestoreInProgress)
         {
             return;
         }
 
         if (!TimeOnly.TryParseExact(
-                status.Settings.ScheduleTime,
+                check.ScheduleTime,
                 "HH:mm",
                 CultureInfo.InvariantCulture,
                 DateTimeStyles.None,
@@ -66,10 +66,8 @@ public sealed class PgBackupBackgroundService(
             return;
         }
 
-        // Nếu hôm nay đã có bản Scheduled trên đĩa (VD sau khi restart service), bỏ qua chạy trùng
-        if (status.Backups.Any(b =>
-                string.Equals(b.TriggerType, "Scheduled", StringComparison.OrdinalIgnoreCase) &&
-                DateOnly.FromDateTime(b.CreatedAt.ToOffset(VietnamOffset).DateTime) == todayVn))
+        // Chỉ kiểm tra các file của ngày hôm nay khi đã đến giờ sao lưu (tránh đọc toàn bộ zip mỗi 45 giây)
+        if (await backupService.HasScheduledBackupForVnDateAsync(todayVn, cancellationToken))
         {
             _lastAutoBackupVnDate = todayVn;
             return;

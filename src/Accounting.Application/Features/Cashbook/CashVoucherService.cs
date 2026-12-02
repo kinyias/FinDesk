@@ -357,15 +357,7 @@ public sealed class CashVoucherService(
         await using IAsyncDisposable tx = await dbContext.BeginTransactionAsync(cancellationToken);
         try
         {
-            await dbContext.AcquireTransactionLockAsync($"cashvoucher:{periodPrefix}", cancellationToken);
-
-            List<string> existingCodes = await dbContext.CashVouchers
-                .AsNoTracking()
-                .Where(v => EF.Functions.Like(v.Code, $"{periodPrefix}%"))
-                .Select(v => v.Code)
-                .ToListAsync(cancellationToken);
-
-            int nextNum = CodeSequenceHelper.ExtractMaxNumericSuffix(existingCodes, periodPrefix) + 1;
+            int nextNum = await dbContext.GetNextDocumentSequenceAsync(periodPrefix, 1, cancellationToken);
             string code = CodeSequenceHelper.FormatSequenceCode(periodPrefix, nextNum, 4);
 
             Partner? partner = null;

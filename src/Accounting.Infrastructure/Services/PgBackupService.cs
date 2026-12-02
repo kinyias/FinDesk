@@ -148,7 +148,7 @@ public sealed class PgBackupService(
 
             using (ZipArchive zip = ZipFile.Open(primaryZipPath, ZipArchiveMode.Create))
             {
-                zip.CreateEntryFromFile(rawDumpPath, "database.dump", CompressionLevel.Optimal);
+                zip.CreateEntryFromFile(rawDumpPath, "database.dump", CompressionLevel.NoCompression);
                 zip.CreateEntryFromFile(metadataPath, "metadata.json", CompressionLevel.SmallestSize);
             }
 
@@ -278,6 +278,7 @@ public sealed class PgBackupService(
             await TerminateOtherDatabaseConnectionsAsync(connBuilder, dbName, cancellationToken);
             NpgsqlConnection.ClearAllPools();
 
+            int restoreJobs = Math.Clamp(Environment.ProcessorCount, 2, 4);
             (int exitCode, string _, string stderr) = await RunPgToolAsync(
                 settings.ResolvedPgRestorePath,
                 [
@@ -285,6 +286,7 @@ public sealed class PgBackupService(
                     "-p", connBuilder.Port.ToString(CultureInfo.InvariantCulture),
                     "-U", connBuilder.Username ?? "findesk",
                     "-d", dbName,
+                    "-j", restoreJobs.ToString(CultureInfo.InvariantCulture),
                     "--clean",
                     "--if-exists",
                     "--no-owner",
@@ -339,7 +341,7 @@ public sealed class PgBackupService(
         }
     }
 
-    public async Task<(byte[] Content, string FileName)> DownloadBackupAsync(
+    public async Task<(string FullPath, string FileName)> GetBackupFileForDownloadAsync(
         string fileName,
         CancellationToken cancellationToken = default)
     {
@@ -352,13 +354,91 @@ public sealed class PgBackupService(
 
         BackupSettingsDto settings = await LoadSettingsAsync(cancellationToken);
         string fullPath = Path.Combine(settings.PrimaryDir, fileName);
+        if (!File.Exists(fullPath) && !string.IsNullOrWhiteSpace(settings.SecondaryDir))
+        {
+            string secondaryPath = Path.Combine(settings.SecondaryDir, fileName);
+            if (File.Exists(secondaryPath))
+            {
+                fullPath = secondaryPath;
+            }
+        }
+
         if (!File.Exists(fullPath))
         {
             throw new NotFoundException($"Không tìm thấy file sao lưu '{fileName}'.");
         }
 
-        byte[] content = await File.ReadAllBytesAsync(fullPath, cancellationToken);
-        return (content, fileName);
+        return (fullPath, fileName);
+    }
+
+    public async Task<BackupScheduleCheckDto> GetScheduleCheckAsync(CancellationToken cancellationToken = default)
+    {
+        List<SystemSetting> list = await dbContext.SystemSettings
+            .AsNoTracking()
+            .Where(s => s.Key == KeyAutoEnabled || s.Key == KeyScheduleTime || s.Key == KeyPrimaryDir)
+            .ToListAsync(cancellationToken);
+
+        Dictionary<string, string> map = list.ToDictionary(s => s.Key, s => s.Value, StringComparer.OrdinalIgnoreCase);
+
+        bool autoEnabled = !map.TryGetValue(KeyAutoEnabled, out string? autoRaw) ||
+                           !string.Equals(autoRaw, "false", StringComparison.OrdinalIgnoreCase);
+
+        string scheduleTime = map.TryGetValue(KeyScheduleTime, out string? sched) && !string.IsNullOrWhiteSpace(sched)
+            ? sched.Trim()
+            : "22:00";
+
+        string primaryDir = map.TryGetValue(KeyPrimaryDir, out string? pDir) && !string.IsNullOrWhiteSpace(pDir)
+            ? pDir.Trim()
+            : DefaultPrimaryBackupDir;
+
+        return new BackupScheduleCheckDto(
+            autoEnabled,
+            scheduleTime,
+            primaryDir,
+            maintenanceCoordinator.IsMaintenanceActive);
+    }
+
+    public async Task<bool> HasScheduledBackupForVnDateAsync(
+        DateOnly vnDate,
+        CancellationToken cancellationToken = default)
+    {
+        string? primaryDirRaw = await dbContext.SystemSettings
+            .AsNoTracking()
+            .Where(s => s.Key == KeyPrimaryDir)
+            .Select(s => s.Value)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        string primaryDir = !string.IsNullOrWhiteSpace(primaryDirRaw)
+            ? primaryDirRaw.Trim()
+            : DefaultPrimaryBackupDir;
+
+        if (!Directory.Exists(primaryDir))
+        {
+            return false;
+        }
+
+        TimeSpan vnOffset = TimeSpan.FromHours(7);
+        string dateToken = $"_{vnDate.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}_";
+
+        foreach (string path in Directory.GetFiles(primaryDir, "FinDesk_Backup_*.zip"))
+        {
+            FileInfo info = new(path);
+            DateOnly fileVnDate = DateOnly.FromDateTime(new DateTimeOffset(info.LastWriteTimeUtc, TimeSpan.Zero).ToOffset(vnOffset).DateTime);
+            if (!info.Name.Contains(dateToken, StringComparison.Ordinal) && fileVnDate != vnDate)
+            {
+                continue;
+            }
+
+            BackupMetadata? meta = TryReadMetadataFromZip(path);
+            if (meta is not null &&
+                string.Equals(meta.TriggerType, "Scheduled", StringComparison.OrdinalIgnoreCase) &&
+                DateOnly.FromDateTime(meta.CreatedAtUtc.ToOffset(vnOffset).DateTime) == vnDate)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private async Task<BackupSettingsDto> LoadSettingsAsync(CancellationToken cancellationToken)
@@ -667,8 +747,8 @@ public sealed class PgBackupService(
             .Where(l => l.Contains("error:", StringComparison.OrdinalIgnoreCase))
             .ToArray();
 
-        return errorLines.Length == 1 &&
-               errorLines[0].Contains("transaction_timeout", StringComparison.OrdinalIgnoreCase);
+        return errorLines.Length > 0 &&
+               errorLines.All(l => l.Contains("transaction_timeout", StringComparison.OrdinalIgnoreCase));
     }
 
     private static async Task<(string? LatestMigration, int UserCount)> VerifyRestoredSchemaAsync(

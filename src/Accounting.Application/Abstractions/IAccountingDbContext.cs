@@ -7,6 +7,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Accounting.Application.Abstractions;
 
+public sealed record InventoryOpeningSnapshot(
+    Guid ProductId,
+    decimal BalanceQtyAfter,
+    decimal AvgCostAfter);
+
 public interface IAccountingDbContext
 {
     DbSet<Category> Categories { get; }
@@ -34,6 +39,7 @@ public interface IAccountingDbContext
     DbSet<SystemSetting> SystemSettings { get; }
     DbSet<AuditLog> AuditLogs { get; }
     DbSet<PeriodLock> PeriodLocks { get; }
+    DbSet<DocumentSequence> DocumentSequences { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     Task<IAsyncDisposable> BeginTransactionAsync(CancellationToken cancellationToken = default);
@@ -42,4 +48,23 @@ public interface IAccountingDbContext
     Task LockProductsForUpdateAsync(IEnumerable<Guid> productIds, CancellationToken cancellationToken = default);
     Task LockPartnersForUpdateAsync(IEnumerable<Guid> partnerIds, CancellationToken cancellationToken = default);
     Task AcquireTransactionLockAsync(string lockKey, CancellationToken cancellationToken = default);
+
+    Task<Dictionary<Guid, InventoryOpeningSnapshot>> GetOpeningInventorySnapshotsBeforeAsync(
+        IEnumerable<Guid> productIds,
+        DateTimeOffset beforeTransactionDateUtc,
+        CancellationToken cancellationToken = default);
+
+    Task<Dictionary<Guid, DateTimeOffset>> GetLatestInventoryTransactionDatesAsync(
+        IEnumerable<Guid> productIds,
+        CancellationToken cancellationToken = default);
+
+    Task<int> GetNextDocumentSequenceAsync(
+        string prefixKey,
+        int count = 1,
+        CancellationToken cancellationToken = default);
+
+    Task SyncDocumentSequenceFloorAsync(
+        string prefixKey,
+        int usedNumber,
+        CancellationToken cancellationToken = default);
 }
