@@ -133,6 +133,13 @@ export interface ProductQuickSearchDto {
   specification: string | null;
 }
 
+export interface PagedProductListResponse {
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  items: ProductSummaryDto[];
+}
+
 export interface CreateProductRequest {
   sku?: string | null;
   barcode?: string | null;
@@ -209,6 +216,23 @@ export interface PartnerDto {
   currentPayable: number;
   isActive: boolean;
   createdAt: string;
+}
+
+export interface PagedPartnerListResponse {
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  items: PartnerDto[];
+}
+
+export interface PartnerQuickSearchDto {
+  id: string;
+  code: string;
+  name: string;
+  partnerType: PartnerType;
+  phone: string | null;
+  currentReceivable: number;
+  currentPayable: number;
 }
 
 export interface CreatePartnerRequest {
@@ -291,6 +315,9 @@ export interface CashVoucherListResponse {
   receiptCount: number;
   paymentCount: number;
   items: CashVoucherDto[];
+  totalCount?: number;
+  page?: number;
+  pageSize?: number;
 }
 
 export interface OpenDebtInvoiceDto {
@@ -1055,10 +1082,21 @@ export interface PeriodLockDto {
   unlockReason: string | null;
 }
 
+export interface PeriodSnapshotInfoDto {
+  lockDate: string;
+  cutoffUtc: string;
+  generatedAt: string;
+  generatedBy: string;
+  inventoryRowCount: number;
+  debtRowCount: number;
+  cashRowCount: number;
+}
+
 export interface PeriodLockStatusDto {
   currentLockDate: string | null;
   activeLock: PeriodLockDto | null;
   history: PeriodLockDto[];
+  latestSnapshot?: PeriodSnapshotInfoDto | null;
 }
 
 export interface AuditLogDto {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Button,
@@ -60,6 +60,8 @@ export function ProductsPage() {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [stockFilter, setStockFilter] = useState<StockFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('active');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
 
   const [formModalOpen, setFormModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<ProductSummaryDto | null>(null);
@@ -92,19 +94,25 @@ export function ProductsPage() {
     'isActive',
   ]);
 
+  useEffect(() => {
+    setPage(1);
+  }, [search, selectedCategoryId, stockFilter, statusFilter]);
+
   const queryParams = useMemo(
     () => ({
       search: search.trim() || undefined,
       categoryId: selectedCategoryId || undefined,
       stockStatus: stockFilter === 'all' ? undefined : stockFilter,
       isActive: statusFilter === 'all' ? undefined : statusFilter === 'active',
+      page,
+      pageSize,
     }),
-    [search, selectedCategoryId, stockFilter, statusFilter],
+    [search, selectedCategoryId, stockFilter, statusFilter, page, pageSize],
   );
 
   const productsQuery = useQuery({
-    queryKey: ['products', queryParams],
-    queryFn: () => apiEndpoints.getProducts(queryParams),
+    queryKey: ['products', 'paged', queryParams],
+    queryFn: () => apiEndpoints.getProductsPaged(queryParams),
   });
 
   const categoriesQuery = useQuery({
@@ -354,7 +362,18 @@ export function ProductsPage() {
         loading={productsQuery.isLoading}
         columns={columns}
         visibleColumnKeys={visibleColumns}
-        dataSource={productsQuery.data ?? []}
+        dataSource={productsQuery.data?.items ?? []}
+        pagination={{
+          current: page,
+          pageSize,
+          total: productsQuery.data?.totalCount ?? 0,
+          showSizeChanger: true,
+          pageSizeOptions: ['20', '50', '100', '200'],
+          onChange: (nextPage, nextSize) => {
+            setPage(nextSize !== pageSize ? 1 : nextPage);
+            setPageSize(nextSize);
+          },
+        }}
         locale={{
           emptyText: 'Không tìm thấy hàng hóa phù hợp bộ lọc.',
         }}

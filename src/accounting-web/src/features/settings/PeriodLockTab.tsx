@@ -48,6 +48,11 @@ export function PeriodLockTab() {
       setNotes('');
       void queryClient.invalidateQueries({ queryKey: ['period-lock-status'] });
       void queryClient.invalidateQueries({ queryKey: ['audit-logs'] });
+      void queryClient.invalidateQueries({ queryKey: ['inventory-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['stock-card'] });
+      void queryClient.invalidateQueries({ queryKey: ['debt-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['partner-ledger'] });
+      void queryClient.invalidateQueries({ queryKey: ['cash-vouchers'] });
     },
     onError: (err) => {
       message.error(getApiErrorMessage(err, 'Không thể khóa sổ kế toán.'));
@@ -62,6 +67,11 @@ export function PeriodLockTab() {
       setUnlockReason('');
       void queryClient.invalidateQueries({ queryKey: ['period-lock-status'] });
       void queryClient.invalidateQueries({ queryKey: ['audit-logs'] });
+      void queryClient.invalidateQueries({ queryKey: ['inventory-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['stock-card'] });
+      void queryClient.invalidateQueries({ queryKey: ['debt-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['partner-ledger'] });
+      void queryClient.invalidateQueries({ queryKey: ['cash-vouchers'] });
     },
     onError: (err) => {
       message.error(getApiErrorMessage(err, 'Không thể mở khóa sổ kế toán.'));
@@ -101,6 +111,7 @@ export function PeriodLockTab() {
   };
 
   const activeLock = statusQuery.data?.activeLock;
+  const latestSnapshot = statusQuery.data?.latestSnapshot;
   const currentLockLabel = activeLock
     ? dayjs(activeLock.lockDate).format('DD/MM/YYYY')
     : null;
@@ -119,7 +130,27 @@ export function PeriodLockTab() {
                   Kỳ kế toán đang được KHÓA SỔ đến hết ngày {currentLockLabel}
                 </span>
               }
-              description={`Khóa bởi ${activeLock?.lockedByUserName ?? '—'} lúc ${formatDateTime(activeLock?.lockedAt)}. ${activeLock?.notes ? `Ghi chú: ${activeLock.notes}` : ''}`}
+              description={
+                <div className="space-y-1">
+                  <div>
+                    Khóa bởi {activeLock?.lockedByUserName ?? '—'} lúc {formatDateTime(activeLock?.lockedAt)}.{' '}
+                    {activeLock?.notes ? `Ghi chú: ${activeLock.notes}` : ''}
+                  </div>
+                  {latestSnapshot && (
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600 pt-0.5">
+                      <Tag color="blue" className="m-0">
+                        Snapshot số dư kỳ {dayjs(latestSnapshot.lockDate).format('DD/MM/YYYY')}
+                      </Tag>
+                      <span>
+                        Kho: <strong>{latestSnapshot.inventoryRowCount}</strong> mã · Công nợ:{' '}
+                        <strong>{latestSnapshot.debtRowCount}</strong> dòng · Sổ quỹ:{' '}
+                        <strong>{latestSnapshot.cashRowCount}</strong> tài khoản (tạo lúc{' '}
+                        {formatDateTime(latestSnapshot.generatedAt)})
+                      </span>
+                    </div>
+                  )}
+                </div>
+              }
               action={
                 canManageLock && (
                   <Button

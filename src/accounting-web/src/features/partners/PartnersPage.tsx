@@ -54,6 +54,8 @@ export function PartnersPage({ defaultMode }: PartnersPageProps) {
   const [search, setSearch] = useState('');
   const [hasDebtOnly, setHasDebtOnly] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'active' | 'inactive' | 'all'>('active');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingPartner, setEditingPartner] = useState<PartnerDto | null>(null);
@@ -70,19 +72,25 @@ export function PartnersPage({ defaultMode }: PartnersPageProps) {
     setPartnerTypeFilter(defaultMode);
   }, [defaultMode]);
 
+  useEffect(() => {
+    setPage(1);
+  }, [partnerTypeFilter, search, hasDebtOnly, statusFilter]);
+
   const queryParams = useMemo(
     () => ({
       partnerType: partnerTypeFilter === 'ALL' ? undefined : partnerTypeFilter,
       search: search.trim() || undefined,
       hasDebt: hasDebtOnly ? true : undefined,
       isActive: statusFilter === 'all' ? undefined : statusFilter === 'active',
+      page,
+      pageSize,
     }),
-    [partnerTypeFilter, search, hasDebtOnly, statusFilter],
+    [partnerTypeFilter, search, hasDebtOnly, statusFilter, page, pageSize],
   );
 
   const partnersQuery = useQuery({
-    queryKey: ['partners', queryParams],
-    queryFn: () => apiEndpoints.getPartners(queryParams),
+    queryKey: ['partners', 'paged', queryParams],
+    queryFn: () => apiEndpoints.getPartnersPaged(queryParams),
   });
 
   const createMutation = useMutation({
@@ -311,7 +319,18 @@ export function PartnersPage({ defaultMode }: PartnersPageProps) {
         loading={partnersQuery.isLoading}
         columns={columns}
         visibleColumnKeys={visibleColumns}
-        dataSource={partnersQuery.data ?? []}
+        dataSource={partnersQuery.data?.items ?? []}
+        pagination={{
+          current: page,
+          pageSize,
+          total: partnersQuery.data?.totalCount ?? 0,
+          showSizeChanger: true,
+          pageSizeOptions: ['20', '50', '100', '200'],
+          onChange: (nextPage, nextSize) => {
+            setPage(nextSize !== pageSize ? 1 : nextPage);
+            setPageSize(nextSize);
+          },
+        }}
         locale={{ emptyText: 'Chưa có đối tác nào phù hợp bộ lọc.' }}
         expandable={{
           expandedRowRender: (record) => (

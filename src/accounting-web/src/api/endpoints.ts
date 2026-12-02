@@ -26,9 +26,12 @@ import type {
   LanClientsResponse,
   LoginRequest,
   OverviewDashboardResponse,
+  PagedPartnerListResponse,
+  PagedProductListResponse,
   PartnerDebtLedgerResponse,
   PartnerDto,
   PartnerOpenDebtResponse,
+  PartnerQuickSearchDto,
   PartnerType,
   PaymentMethod,
   PeriodLockDto,
@@ -123,6 +126,15 @@ export const apiEndpoints = {
   getProducts: async (params?: { search?: string; categoryId?: string | null; stockStatus?: string; isActive?: boolean | null }) =>
     (await httpClient.get<ProductSummaryDto[]>('/api/products', { params })).data,
 
+  getProductsPaged: async (params?: {
+    search?: string;
+    categoryId?: string | null;
+    stockStatus?: string;
+    isActive?: boolean | null;
+    page?: number;
+    pageSize?: number;
+  }) => (await httpClient.get<PagedProductListResponse>('/api/products/paged', { params })).data,
+
   quickSearchProducts: async (q: string, limit = 20) =>
     (await httpClient.get<ProductQuickSearchDto[]>('/api/products/quick-search', { params: { q, limit } })).data,
 
@@ -170,6 +182,18 @@ export const apiEndpoints = {
   getPartners: async (params?: { partnerType?: PartnerType | null; search?: string; hasDebt?: boolean; isActive?: boolean | null }) =>
     (await httpClient.get<PartnerDto[]>('/api/partners', { params })).data,
 
+  getPartnersPaged: async (params?: {
+    partnerType?: PartnerType | null;
+    search?: string;
+    hasDebt?: boolean;
+    isActive?: boolean | null;
+    page?: number;
+    pageSize?: number;
+  }) => (await httpClient.get<PagedPartnerListResponse>('/api/partners/paged', { params })).data,
+
+  quickSearchPartners: async (params?: { q?: string; partnerType?: PartnerType | null; limit?: number }) =>
+    (await httpClient.get<PartnerQuickSearchDto[]>('/api/partners/quick-search', { params })).data,
+
   createPartner: async (payload: CreatePartnerRequest) =>
     (await httpClient.post<PartnerDto>('/api/partners', payload)).data,
 
@@ -196,6 +220,8 @@ export const apiEndpoints = {
     paymentMethod?: PaymentMethod;
     status?: InvoiceStatus;
     search?: string;
+    page?: number;
+    pageSize?: number;
   }) => (await httpClient.get<CashVoucherListResponse>('/api/cash-vouchers', { params })).data,
 
   getCashVoucherById: async (id: string) =>

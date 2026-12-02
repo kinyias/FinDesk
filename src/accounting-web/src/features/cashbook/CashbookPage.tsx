@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Button,
@@ -79,6 +79,8 @@ export function CashbookPage() {
   const [paymentMethod, setPaymentMethod] = useState<'ALL' | PaymentMethod>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | InvoiceStatus>('Completed');
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [createType, setCreateType] = useState<VoucherType>('Receipt');
@@ -92,6 +94,10 @@ export function CashbookPage() {
 
   const [form] = Form.useForm();
 
+  useEffect(() => {
+    setPage(1);
+  }, [dateRange, voucherType, categoryFilter, paymentMethod, statusFilter, search]);
+
   const queryParams = useMemo(
     () => ({
       fromDate: dateRange?.[0]?.startOf('day').toISOString(),
@@ -101,8 +107,10 @@ export function CashbookPage() {
       paymentMethod: paymentMethod === 'ALL' ? undefined : paymentMethod,
       status: statusFilter === 'ALL' ? undefined : statusFilter,
       search: search.trim() || undefined,
+      page,
+      pageSize,
     }),
-    [dateRange, voucherType, categoryFilter, paymentMethod, statusFilter, search],
+    [dateRange, voucherType, categoryFilter, paymentMethod, statusFilter, search, page, pageSize],
   );
 
   const cashQuery = useQuery({
@@ -422,6 +430,17 @@ export function CashbookPage() {
         loading={cashQuery.isLoading}
         columns={columns}
         dataSource={summary?.items ?? []}
+        pagination={{
+          current: page,
+          pageSize,
+          total: summary?.totalCount ?? summary?.items.length ?? 0,
+          showSizeChanger: true,
+          pageSizeOptions: ['20', '50', '100', '200'],
+          onChange: (nextPage, nextSize) => {
+            setPage(nextSize !== pageSize ? 1 : nextPage);
+            setPageSize(nextSize);
+          },
+        }}
         locale={{ emptyText: 'Chưa có chứng từ thu/chi nào phù hợp bộ lọc.' }}
         expandable={{
           expandedRowRender: (record) => (
