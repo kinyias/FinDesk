@@ -1124,6 +1124,58 @@ export interface AuditLogListResponse {
   items: AuditLogDto[];
 }
 
+export interface AuditArchiveSettingsDto {
+  autoEnabled: boolean;
+  retentionDays: number;
+  archiveDir: string;
+}
+
+export interface UpdateAuditArchiveSettingsRequest {
+  autoEnabled: boolean;
+  retentionDays: number;
+  archiveDir: string;
+}
+
+export interface AuditArchiveFileDto {
+  fileName: string;
+  sizeBytes: number;
+  createdAt: string;
+  recordCount: number;
+  minTimestamp: string | null;
+  maxTimestamp: string | null;
+  sha256: string;
+  hasSecondaryCopy: boolean;
+}
+
+export interface AuditLogArchiveStatusResponse {
+  settings: AuditArchiveSettingsDto;
+  totalAuditRows: number;
+  eligibleRowsToArchive: number;
+  oldestLogTimestamp: string | null;
+  auditTableSizeBytes: number;
+  databaseSizeBytes: number;
+  diskFreeBytes: number | null;
+  archives: AuditArchiveFileDto[];
+}
+
+export interface AuditArchiveExecutionResultDto {
+  archived: boolean;
+  archivedCount: number;
+  fileName: string | null;
+  sizeBytes: number;
+  sha256: string | null;
+  cutoffUtc: string;
+  copiedToSecondary: boolean;
+  message: string;
+}
+
+export interface AuditArchivePreviewResponse {
+  fileName: string;
+  totalMatchedInPreview: number;
+  truncated: boolean;
+  items: AuditLogDto[];
+}
+
 export interface BackupSettingsDto {
   autoEnabled: boolean;
   scheduleTime: string;

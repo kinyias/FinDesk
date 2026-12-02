@@ -1,5 +1,9 @@
 import { httpClient } from './httpClient';
 import type {
+  AuditArchiveExecutionResultDto,
+  AuditArchivePreviewResponse,
+  AuditArchiveSettingsDto,
+  AuditLogArchiveStatusResponse,
   AuditLogListResponse,
   AuthResponse,
   BackupExecutionResultDto,
@@ -60,6 +64,7 @@ import type {
   SalesReturnListResponse,
   SystemSettingDto,
   UnitDto,
+  UpdateAuditArchiveSettingsRequest,
   UpdateBackupSettingsRequest,
   UpdatePartnerRequest,
   UpdateProductRequest,
@@ -547,6 +552,36 @@ export const apiEndpoints = {
     page?: number;
     pageSize?: number;
   }) => (await httpClient.get<AuditLogListResponse>('/api/audit-logs', { params })).data,
+
+  getAuditArchiveStatus: async () =>
+    (await httpClient.get<AuditLogArchiveStatusResponse>('/api/audit-logs/archive/status')).data,
+
+  updateAuditArchiveSettings: async (payload: UpdateAuditArchiveSettingsRequest) =>
+    (await httpClient.put<AuditArchiveSettingsDto>('/api/audit-logs/archive/settings', payload)).data,
+
+  runAuditArchive: async (overrideRetentionDays?: number) =>
+    (
+      await httpClient.post<AuditArchiveExecutionResultDto>(
+        '/api/audit-logs/archive/run',
+        overrideRetentionDays ? { overrideRetentionDays } : {},
+      )
+    ).data,
+
+  previewAuditArchive: async (fileName: string, search?: string, limit = 200) =>
+    (
+      await httpClient.get<AuditArchivePreviewResponse>(
+        `/api/audit-logs/archive/${encodeURIComponent(fileName)}/preview`,
+        { params: { search: search || undefined, limit } },
+      )
+    ).data,
+
+  downloadAuditArchive: async (fileName: string) => {
+    const res = await httpClient.get<Blob>(
+      `/api/audit-logs/archive/${encodeURIComponent(fileName)}/download`,
+      { responseType: 'blob' },
+    );
+    saveBlobAsFile(res.data, fileName);
+  },
 
   getBackupStatus: async () =>
     (await httpClient.get<BackupStatusResponse>('/api/backups/status')).data,

@@ -1,13 +1,42 @@
-import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Button, Card, DatePicker, Input, Modal, Select, Table, Tag } from 'antd';
+import { useEffect, useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Alert,
+  App,
+  Button,
+  Card,
+  DatePicker,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Select,
+  Space,
+  Switch,
+  Table,
+  Tag,
+  Tooltip,
+} from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { EyeOutlined, HistoryOutlined, SearchOutlined } from '@ant-design/icons';
+import {
+  DatabaseOutlined,
+  DownloadOutlined,
+  EyeOutlined,
+  FileZipOutlined,
+  HistoryOutlined,
+  SafetyCertificateOutlined,
+  SearchOutlined,
+} from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import { apiEndpoints } from '../../api/endpoints';
+import { getApiErrorMessage } from '../../api/httpClient';
 import { CompactDataTable } from '../../components/layout/CompactDataTable';
-import type { AuditLogDto } from '../../types/api';
-import { formatAuditEntityLabel, formatDateTime } from '../../utils/formatters';
+import type {
+  AuditArchiveFileDto,
+  AuditLogDto,
+  UpdateAuditArchiveSettingsRequest,
+} from '../../types/api';
+import { formatAuditEntityLabel, formatBytes, formatDateTime } from '../../utils/formatters';
 
 interface JsonDiffRow {
   field: string;
@@ -64,6 +93,10 @@ function summarizeAfterJson(raw: string | null): string {
 }
 
 export function AuditLogsTab() {
+  const { message, modal } = App.useApp();
+  const queryClient = useQueryClient();
+  const [settingsForm] = Form.useForm<UpdateAuditArchiveSettingsRequest>();
+
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>([
     dayjs().subtract(7, 'day').startOf('day'),
     dayjs().endOf('day'),
@@ -74,6 +107,9 @@ export function AuditLogsTab() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [selectedLog, setSelectedLog] = useState<AuditLogDto | null>(null);
+  const [archiveModalOpen, setArchiveModalOpen] = useState(false);
+  const [previewFileName, setPreviewFileName] = useState<string | null>(null);
+  const [previewSearch, setPreviewSearch] = useState('');
 
   const queryParams = useMemo(
     () => ({
@@ -94,7 +130,77 @@ export function AuditLogsTab() {
     queryFn: () => apiEndpoints.getAuditLogs(queryParams),
   });
 
+  const archiveStatusQuery = useQuery({
+    queryKey: ['audit-archive-status'],
+    queryFn: apiEndpoints.getAuditArchiveStatus,
+  });
+
+  const previewQuery = useQuery({
+    queryKey: ['audit-archive-preview', previewFileName, previewSearch],
+    queryFn: () => apiEndpoints.previewAuditArchive(previewFileName!, previewSearch.trim() || undefined, 200),
+    enabled: Boolean(previewFileName),
+  });
+
+  useEffect(() => {
+    if (archiveModalOpen && archiveStatusQuery.data?.settings) {
+      settingsForm.setFieldsValue(archiveStatusQuery.data.settings);
+    }
+  }, [archiveModalOpen, archiveStatusQuery.data, settingsForm]);
+
+  const saveSettingsMutation = useMutation({
+    mutationFn: apiEndpoints.updateAuditArchiveSettings,
+    onSuccess: () => {
+      message.success('Đã lưu cấu hình lưu trữ Nhật ký hệ thống.');
+      void queryClient.invalidateQueries({ queryKey: ['audit-archive-status'] });
+    },
+    onError: (err) => {
+      message.error(getApiErrorMessage(err, 'Không thể lưu cấu hình lưu trữ nhật ký.'));
+    },
+  });
+
+  const runArchiveMutation = useMutation({
+    mutationFn: (overrideRetentionDays?: number) => apiEndpoints.runAuditArchive(overrideRetentionDays),
+    onSuccess: (res) => {
+      if (res.archived) {
+        message.success(res.message);
+      } else {
+        message.info(res.message);
+      }
+      void queryClient.invalidateQueries({ queryKey: ['audit-archive-status'] });
+      void queryClient.invalidateQueries({ queryKey: ['audit-logs'] });
+    },
+    onError: (err) => {
+      message.error(getApiErrorMessage(err, 'Lỗi khi chạy nén lưu trữ AuditLogs.'));
+    },
+  });
+
+  const archiveStatus = archiveStatusQuery.data;
   const data = auditQuery.data;
+
+  const handleConfirmRunArchive = () => {
+    const retention = settingsForm.getFieldValue('retentionDays') ?? archiveStatus?.settings.retentionDays ?? 730;
+    modal.confirm({
+      title: 'Xác nhận nén & lưu trữ Nhật ký cũ',
+      icon: <SafetyCertificateOutlined className="text-[#0070F4]" />,
+      content: (
+        <div className="space-y-1.5 text-xs text-slate-600 pt-1">
+          <p className="m-0">
+            Hệ thống sẽ gom các bản ghi nhật ký cũ hơn <strong>{retention} ngày</strong>, nén ra file{' '}
+            <code>.zip</code> kèm <code>manifest.json</code>, kiểm tra đối chiếu mã{' '}
+            <strong>SHA-256</strong> và số dòng 100% trước khi dọn bản ghi cũ khỏi PostgreSQL.
+          </p>
+          <p className="m-0 text-slate-500">
+            Mọi file lưu trữ đều có thể tra cứu trực tiếp hoặc tải về bất cứ lúc nào.
+          </p>
+        </div>
+      ),
+      okText: 'Bắt đầu lưu trữ an toàn',
+      cancelText: 'Hủy',
+      onOk: async () => {
+        await runArchiveMutation.mutateAsync(retention);
+      },
+    });
+  };
 
   const diffRows = useMemo(
     () => (selectedLog ? buildDiffRows(selectedLog.beforeJson, selectedLog.afterJson) : []),
@@ -190,6 +296,45 @@ export function AuditLogsTab() {
 
   return (
     <div className="space-y-3">
+      <Card size="small" className="border-slate-200 bg-slate-50/60">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+            <span className="flex items-center gap-1.5 font-medium text-slate-800">
+              <DatabaseOutlined className="text-[#0070F4]" />
+              <span>
+                Bảng AuditLogs: <strong className="tabular-nums">{(archiveStatus?.totalAuditRows ?? 0).toLocaleString('vi-VN')}</strong> dòng (
+                <strong className="tabular-nums">{formatBytes(archiveStatus?.auditTableSizeBytes)}</strong>)
+              </span>
+            </span>
+            <span>
+              Tổng DB: <strong className="tabular-nums text-slate-800">{formatBytes(archiveStatus?.databaseSizeBytes)}</strong>
+            </span>
+            <span>
+              Ổ đĩa trống: <strong className="tabular-nums text-slate-800">{formatBytes(archiveStatus?.diskFreeBytes)}</strong>
+            </span>
+            {(archiveStatus?.eligibleRowsToArchive ?? 0) > 0 && (
+              <Tag color="gold" className="m-0">
+                Có {archiveStatus!.eligibleRowsToArchive.toLocaleString('vi-VN')} dòng cũ hơn{' '}
+                {archiveStatus!.settings.retentionDays} ngày chờ nén lưu trữ
+              </Tag>
+            )}
+          </div>
+
+          <Space size={8}>
+            <Tag color={archiveStatus?.settings.autoEnabled ? 'green' : 'default'} className="m-0">
+              {archiveStatus?.settings.autoEnabled ? 'Tự động lưu trữ: Bật' : 'Tự động lưu trữ: Tắt'}
+            </Tag>
+            <Button
+              size="small"
+              icon={<FileZipOutlined />}
+              onClick={() => setArchiveModalOpen(true)}
+            >
+              Lưu trữ & Dọn log cũ ({archiveStatus?.archives.length ?? 0})
+            </Button>
+          </Space>
+        </div>
+      </Card>
+
       <Card size="small" className="border-slate-200">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
           <DatePicker.RangePicker
@@ -377,6 +522,255 @@ export function AuditLogsTab() {
             />
           </div>
         )}
+      </Modal>
+
+      <Modal
+        title={
+          <span className="flex items-center gap-2">
+            <FileZipOutlined className="text-[#0070F4]" />
+            <span>Quản lý lưu trữ Nhật ký hệ thống (AuditLog Archive)</span>
+          </span>
+        }
+        open={archiveModalOpen}
+        onCancel={() => setArchiveModalOpen(false)}
+        width={880}
+        footer={
+          <Button onClick={() => setArchiveModalOpen(false)}>Đóng</Button>
+        }
+      >
+        <div className="space-y-4 pt-1">
+          <Alert
+            type="info"
+            showIcon
+            icon={<SafetyCertificateOutlined />}
+            message="Cơ chế Archive-First an toàn tuyệt đối (SHA-256 Verified)"
+            description="Dữ liệu AuditLogs quá hạn chỉ bị dọn khỏi PostgreSQL sau khi đã nén thành công ra file .zip, đối chiếu khớp 100% số dòng & mã SHA-256 và tự động đồng bộ bản phụ (nếu cấu hình thư mục Backup phụ)."
+          />
+
+          <Form
+            form={settingsForm}
+            layout="vertical"
+            size="small"
+            onFinish={(vals) => saveSettingsMutation.mutate(vals)}
+            className="bg-slate-50 border border-slate-200 rounded p-3"
+          >
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+              <div className="md:col-span-3">
+                <Form.Item
+                  name="autoEnabled"
+                  label="Tự động nén lúc 02:30 hằng ngày"
+                  valuePropName="checked"
+                  className="mb-1"
+                >
+                  <Switch checkedChildren="Bật" unCheckedChildren="Tắt" />
+                </Form.Item>
+              </div>
+
+              <div className="md:col-span-4">
+                <Form.Item
+                  name="retentionDays"
+                  label="Giữ trong DB (tối thiểu 90 ngày)"
+                  rules={[{ required: true, message: 'Nhập số ngày' }]}
+                  className="mb-1"
+                >
+                  <InputNumber min={90} max={3650} className="w-full" addonAfter="ngày" />
+                </Form.Item>
+                <div className="flex gap-1 pt-0.5">
+                  {[
+                    { label: '1 năm', days: 365 },
+                    { label: '2 năm', days: 730 },
+                    { label: '3 năm', days: 1095 },
+                  ].map((p) => (
+                    <Button
+                      key={p.days}
+                      size="small"
+                      type="link"
+                      className="p-0 h-auto text-[11px]"
+                      onClick={() => settingsForm.setFieldValue('retentionDays', p.days)}
+                    >
+                      {p.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="md:col-span-5">
+                <Form.Item
+                  name="archiveDir"
+                  label="Thư mục lưu file .zip trên máy chủ"
+                  rules={[{ required: true, message: 'Nhập đường dẫn thư mục' }]}
+                  className="mb-1"
+                >
+                  <Input placeholder="C:\ProgramData\FinDesk\AuditArchives" />
+                </Form.Item>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 mt-2">
+              <div className="text-xs text-slate-500">
+                Hiện có <strong>{(archiveStatus?.eligibleRowsToArchive ?? 0).toLocaleString('vi-VN')}</strong> bản ghi đủ điều kiện lưu trữ
+                {archiveStatus?.oldestLogTimestamp && (
+                  <> (log cũ nhất từ {formatDateTime(archiveStatus.oldestLogTimestamp)})</>
+                )}
+              </div>
+              <Space size={8}>
+                <Button
+                  htmlType="submit"
+                  loading={saveSettingsMutation.isPending}
+                >
+                  Lưu cấu hình
+                </Button>
+                <Button
+                  type="primary"
+                  icon={<FileZipOutlined />}
+                  loading={runArchiveMutation.isPending}
+                  onClick={handleConfirmRunArchive}
+                >
+                  Chạy nén lưu trữ ngay
+                </Button>
+              </Space>
+            </div>
+          </Form>
+
+          <Table<AuditArchiveFileDto>
+            size="small"
+            bordered
+            rowKey="fileName"
+            loading={archiveStatusQuery.isLoading}
+            dataSource={archiveStatus?.archives ?? []}
+            pagination={{ pageSize: 6, size: 'small' }}
+            locale={{ emptyText: 'Chưa có gói lưu trữ AuditLog nào.' }}
+            className="findesk-compact-table"
+            columns={[
+              {
+                title: 'Tên file lưu trữ',
+                dataIndex: 'fileName',
+                key: 'fileName',
+                render: (name: string, r) => (
+                  <div>
+                    <div className="font-mono text-xs font-semibold text-slate-800">{name}</div>
+                    {r.sha256 && (
+                      <Tooltip title={`SHA-256: ${r.sha256}`}>
+                        <span className="text-[11px] font-mono text-slate-400">
+                          SHA256: {r.sha256.slice(0, 12)}…
+                        </span>
+                      </Tooltip>
+                    )}
+                  </div>
+                ),
+              },
+              {
+                title: 'Số dòng',
+                dataIndex: 'recordCount',
+                key: 'recordCount',
+                width: 90,
+                align: 'right',
+                render: (n: number) => <span className="tabular-nums font-semibold">{n.toLocaleString('vi-VN')}</span>,
+              },
+              {
+                title: 'Dung lượng',
+                dataIndex: 'sizeBytes',
+                key: 'sizeBytes',
+                width: 95,
+                align: 'right',
+                render: (b: number) => <span className="tabular-nums text-xs">{formatBytes(b)}</span>,
+              },
+              {
+                title: 'Ngày nén',
+                dataIndex: 'createdAt',
+                key: 'createdAt',
+                width: 135,
+                render: (iso: string) => <span className="tabular-nums text-xs">{formatDateTime(iso)}</span>,
+              },
+              {
+                title: 'Bản phụ',
+                dataIndex: 'hasSecondaryCopy',
+                key: 'hasSecondaryCopy',
+                width: 85,
+                align: 'center',
+                render: (ok: boolean) => (
+                  <Tag color={ok ? 'green' : 'default'} className="m-0">
+                    {ok ? 'Đã đồng bộ' : 'Chưa'}
+                  </Tag>
+                ),
+              },
+              {
+                title: '',
+                key: 'actions',
+                width: 145,
+                align: 'right',
+                render: (_: unknown, r) => (
+                  <Space size={4}>
+                    <Button
+                      size="small"
+                      type="link"
+                      icon={<EyeOutlined />}
+                      onClick={() => {
+                        setPreviewSearch('');
+                        setPreviewFileName(r.fileName);
+                      }}
+                    >
+                      Xem
+                    </Button>
+                    <Button
+                      size="small"
+                      type="link"
+                      icon={<DownloadOutlined />}
+                      onClick={() => void apiEndpoints.downloadAuditArchive(r.fileName)}
+                    >
+                      Tải
+                    </Button>
+                  </Space>
+                ),
+              },
+            ]}
+          />
+        </div>
+      </Modal>
+
+      <Modal
+        title={`Tra cứu gói lưu trữ: ${previewFileName ?? ''}`}
+        open={Boolean(previewFileName)}
+        onCancel={() => setPreviewFileName(null)}
+        width={940}
+        footer={
+          <Button type="primary" onClick={() => setPreviewFileName(null)}>
+            Đóng
+          </Button>
+        }
+      >
+        <div className="space-y-3 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Input
+              size="small"
+              allowClear
+              prefix={<SearchOutlined className="text-slate-400" />}
+              placeholder="Tìm người dùng, mã đối tượng, nội dung trong file nén..."
+              value={previewSearch}
+              onChange={(e) => setPreviewSearch(e.target.value)}
+              className="max-w-md"
+            />
+            {previewQuery.data && (
+              <span className="text-xs text-slate-500">
+                Hiển thị <strong>{previewQuery.data.totalMatchedInPreview}</strong> dòng
+                {previewQuery.data.truncated ? ' (giới hạn 200 dòng đầu)' : ''}
+              </span>
+            )}
+          </div>
+
+          <Table<AuditLogDto>
+            size="small"
+            bordered
+            rowKey="id"
+            loading={previewQuery.isLoading}
+            dataSource={previewQuery.data?.items ?? []}
+            pagination={{ pageSize: 15, size: 'small' }}
+            scroll={{ x: 860 }}
+            locale={{ emptyText: 'Không có bản ghi nào khớp từ khóa trong file nén.' }}
+            className="findesk-compact-table"
+            columns={columns}
+          />
+        </div>
       </Modal>
     </div>
   );

@@ -193,7 +193,26 @@ export function formatAuditEntityLabel(entityName: string | null | undefined): s
       return 'Tài khoản người dùng';
     case 'DatabaseBackup':
       return 'Sao lưu / Phục hồi dữ liệu';
+    case 'AuditLogArchive':
+      return 'Lưu trữ nhật ký hệ thống';
     default:
       return entityName || '—';
   }
+}
+
+export function formatBytes(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) {
+    return '—';
+  }
+  if (bytes < 1024) {
+    return `${Math.round(bytes)} B`;
+  }
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let value = bytes / 1024;
+  let unitIdx = 0;
+  while (value >= 1024 && unitIdx < units.length - 1) {
+    value /= 1024;
+    unitIdx++;
+  }
+  return `${value >= 100 ? value.toFixed(0) : value.toFixed(1)} ${units[unitIdx]}`;
 }
