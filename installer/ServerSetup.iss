@@ -96,8 +96,8 @@ begin
   );
   DbConfigPage.Add('Mật khẩu quản trị PostgreSQL (user postgres):', True);
   DbConfigPage.Add('Mật khẩu tài khoản dữ liệu FinDesk (findesk):', True);
-  DbConfigPage.Values[0] := 'postgres_admin_change_me';
-  DbConfigPage.Values[1] := 'FinDesk_Lan_2026!';
+  DbConfigPage.Values[0] := 'root';
+  DbConfigPage.Values[1] := 'Admin@123';
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;

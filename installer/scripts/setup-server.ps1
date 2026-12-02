@@ -6,7 +6,7 @@
 param(
     [Parameter(Mandatory = $true)]
     [string]$InstallDir,
-    [string]$PgSuperPassword = "postgres_admin_change_me",
+    [string]$PgSuperPassword = "root",
     [string]$AppDbName = "findesk_prod",
     [string]$AppDbUser = "findesk",
     [string]$AppDbPassword = "",
