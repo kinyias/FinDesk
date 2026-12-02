@@ -22,7 +22,7 @@ PrivilegesRequired=admin
 OutputDir=Output
 OutputBaseFilename=ServerSetup
 Compression=lzma2/normal
-SolidCompression=yes
+SolidCompression=no
 WizardStyle=modern
 SetupLogging=yes
 CloseApplications=yes
@@ -57,10 +57,10 @@ Source: "..\docs\DEPLOYMENT_GUIDE.md"; DestDir: "{app}\docs"; Flags: ignoreversi
 
 ; Redistributables tùy chọn (nhúng tự động nếu đặt trong installer\redist\)
 #ifexist "redist\MicrosoftEdgeWebview2Setup.exe"
-Source: "redist\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: ignoreversion deleteafterinstall
+Source: "redist\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: ignoreversion deleteafterinstall nocompression
 #endif
 #ifexist "redist\postgresql-16-windows-x64.exe"
-Source: "redist\postgresql-16-windows-x64.exe"; DestDir: "{app}\redist"; Flags: ignoreversion
+Source: "redist\postgresql-16-windows-x64.exe"; DestDir: "{app}\redist"; Flags: ignoreversion nocompression
 #endif
 
 [Icons]

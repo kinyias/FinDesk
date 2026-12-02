@@ -22,7 +22,7 @@ PrivilegesRequired=admin
 OutputDir=Output
 OutputBaseFilename=ClientSetup
 Compression=lzma2/normal
-SolidCompression=yes
+SolidCompression=no
 WizardStyle=modern
 SetupLogging=yes
 CloseApplications=yes
@@ -43,7 +43,7 @@ Name: "desktopicon"; Description: "Tạo biểu tượng FinDesk trên màn hìn
 Source: "staging\Client\App\*"; DestDir: "{app}\App"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 #ifexist "redist\MicrosoftEdgeWebview2Setup.exe"
-Source: "redist\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: ignoreversion deleteafterinstall
+Source: "redist\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: ignoreversion deleteafterinstall nocompression
 #endif
 
 [Icons]

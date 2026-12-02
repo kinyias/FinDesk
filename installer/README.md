@@ -9,25 +9,58 @@ Thư mục này chứa toàn bộ script đóng gói bản phát hành Windows (
 * [scripts/uninstall-server.ps1](scripts/uninstall-server.ps1): Gỡ service `LanAccountingServer` và firewall rule khi gỡ cài đặt (bảo toàn DB và thư mục backup).
 * [scripts/detect-lan-ip.ps1](scripts/detect-lan-ip.ps1): Dò địa chỉ IPv4 LAN khả dụng trên máy chủ.
 
-## Hướng dẫn Build Bộ cài Đầy đủ trên Máy Đóng gói
+---
 
-1. Cài đặt [Inno Setup 6](https://jrsoftware.org/isdl.php) (cần `ISCC.exe`), hoặc cài nhanh bằng `winget`:
-   ```powershell
-   winget install --id JRSoftware.InnoSetup -e
-   ```
-2. *(Tùy chọn cho bản cài offline hoàn toàn)* Đặt bộ cài PostgreSQL 16 Windows x64 vào `installer\redist\postgresql-16-windows-x64.exe` (script `#ifexist` sẽ tự nhúng nếu tồn tại).
-3. Chạy PowerShell tại gốc repo:
-   ```powershell
-   .\installer\build-release.ps1 -DownloadWebView2Bootstrapper
-   ```
-   *(Hoặc thêm `-InstallInnoSetup` nếu muốn script tự cài Inno Setup 6 qua `winget` khi máy chưa có `ISCC.exe`.)*
-4. File cài đặt hoàn chỉnh sẽ được tạo tại:
-   * `installer\Output\ServerSetup.exe`
-   * `installer\Output\ClientSetup.exe`
+## 1. Chuẩn bị Gói Offline (Tùy chọn nhưng Khuyến nghị)
 
-Nếu máy CI chưa cài Inno Setup, có thể chạy `-SkipInnoSetup` để kiểm chứng toàn bộ bước build & đóng gói self-contained vào `installer\staging\`.
+Để `ServerSetup.exe` và `ClientSetup.exe` cài đặt được **offline 100%** trên máy Windows sạch không có Internet, đặt 2 file cài đặt gốc (đúng tên bên dưới) vào thư mục `installer\redist\`:
 
-## Hành vi Gỡ cài đặt (Uninstall) & Bảo toàn Dữ liệu
+* `installer\redist\postgresql-16-windows-x64.exe` — Tải bản **PostgreSQL 16.x (Windows x86-64)** từ https://www.enterprisedb.com/downloads/postgres-postgresql-downloads (cần cho `ServerSetup.exe`).
+* `installer\redist\MicrosoftEdgeWebview2Setup.exe` — Tải bản **Evergreen Standalone Installer (x64)** từ https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download-section rồi đổi tên thành `MicrosoftEdgeWebview2Setup.exe` (cần cho cả `ServerSetup.exe` & `ClientSetup.exe`).
+
+*(Ghi chú: Trong `ServerSetup.iss` và `ClientSetup.iss` đã bật `nocompression` cho 2 file này vì bản thân bộ cài gốc đã được nén sẵn, giúp quá trình biên dịch và giải nén nhanh hơn nhiều.)*
+
+---
+
+## 2. Các Lệnh Build Bộ cài đặt (Chạy tại Gốc Repo)
+
+### Lệnh chuẩn: Build toàn bộ từ đầu và xuất `.exe`
+Build lại Frontend (`accounting-web`), Backend (`Accounting.Api`), Desktop (`Accounting.DesktopShell`) và biên dịch `ServerSetup.exe` + `ClientSetup.exe`:
+```powershell
+.\installer\build-release.ps1
+```
+
+### Build lần đầu trên máy chưa cài Inno Setup 6
+Tự động cài Inno Setup 6 qua `winget` (`JRSoftware.InnoSetup`) nếu chưa có `ISCC.exe`, sau đó build và xuất `.exe`:
+```powershell
+.\installer\build-release.ps1 -InstallInnoSetup
+```
+
+### Build nhanh bỏ qua Frontend (khi chỉ sửa C# Backend / DesktopShell / Installer)
+```powershell
+.\installer\build-release.ps1 -SkipFrontend
+```
+
+### Chỉ biên dịch lại nhanh 2 file `.exe` từ `installer\staging\` sẵn có
+Dùng khi chỉ chỉnh sửa `.iss` hoặc đã đặt thêm file vào `installer\redist\`:
+```powershell
+$iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+& $iscc .\installer\ServerSetup.iss
+& $iscc .\installer\ClientSetup.iss
+```
+
+### Build staging trên CI (không cần Inno Setup 6)
+```powershell
+.\installer\build-release.ps1 -SkipInnoSetup
+```
+
+### Kết quả đầu ra
+* `installer\Output\ServerSetup.exe` — Bộ cài đặt cho Máy chủ LAN.
+* `installer\Output\ClientSetup.exe` — Bộ cài đặt nhẹ cho Máy trạm LAN.
+
+---
+
+## 3. Hành vi Gỡ cài đặt (Uninstall) & Bảo toàn Dữ liệu
 
 * **Khi gỡ `FinDesk Server`:** Trình gỡ cài đặt dừng và xóa Windows Service `LanAccountingServer`, xóa rule Firewall cổng `5000` và xóa mã chương trình trong `{app}`.
 * **Dữ liệu được giữ nguyên hoàn toàn:** PostgreSQL 16, database `findesk_prod`, role `findesk`, thư mục sao lưu `C:\ProgramData\FinDesk\Backups`, log hệ thống và cấu hình kết nối cục bộ `{app}\Api\appsettings.Local.json` **không bị xóa** để phòng tránh mất dữ liệu kế toán.
