@@ -73,6 +73,39 @@ function Format-ConnectionStringValue([string]$Value) {
     return $Value
 }
 
+function Find-PostgresService([string]$PsqlPath) {
+    if ($PsqlPath -match '\\PostgreSQL\\(\d+)\\') {
+        $majorVer = $Matches[1]
+        $matched = Get-Service -Name "postgresql*${majorVer}*" -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($matched) { return $matched }
+    }
+
+    return (Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue |
+        Sort-Object @{ Expression = { $_.Status -ne 'Running' } }, Name |
+        Select-Object -First 1)
+}
+
+function Wait-PostgresReady([int]$Port, [int]$TimeoutSeconds = 20) {
+    for ($i = 0; $i -lt $TimeoutSeconds; $i++) {
+        $client = New-Object System.Net.Sockets.TcpClient
+        try {
+            $async = $client.BeginConnect('127.0.0.1', $Port, $null, $null)
+            if ($async.AsyncWaitHandle.WaitOne(500, $false)) {
+                $client.EndConnect($async)
+                return $true
+            }
+        }
+        catch {
+            # Cổng chưa sẵn sàng, chờ thử lại
+        }
+        finally {
+            $client.Dispose()
+        }
+        Start-Sleep -Seconds 1
+    }
+    return $false
+}
+
 try {
     if (-not [string]::IsNullOrWhiteSpace($SecretsFile) -and (Test-Path $SecretsFile)) {
         $secretLines = [System.IO.File]::ReadAllLines($SecretsFile, [System.Text.Encoding]::UTF8)
@@ -133,22 +166,29 @@ try {
     Write-Log "Đã phát hiện PostgreSQL CLI: $psqlPath"
 
     # Đảm bảo dịch vụ PostgreSQL đang chạy nếu có service cục bộ
-    $pgService = Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue | Select-Object -First 1
+    $pgService = Find-PostgresService -PsqlPath $psqlPath
     if ($pgService -and $pgService.Status -ne 'Running') {
         Write-Log "Khởi động service $($pgService.Name)..."
         Start-Service -Name $pgService.Name
         $pgService.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
     }
 
+    if (-not (Wait-PostgresReady -Port $PgPort -TimeoutSeconds 20)) {
+        throw "PostgreSQL chưa lắng nghe trên cổng 127.0.0.1:$PgPort sau 20 giây."
+    }
+
     # 1b. Tự động tinh chỉnh PostgreSQL theo RAM máy chủ (conf.d/findesk-tuning.conf)
+    $tuningPath = $null
+    $hadExistingTuning = $false
+    $existingTuning = ""
     try {
         $env:PGPASSWORD = $PgSuperPassword
-        $pgDataDir = (& $psqlPath -h localhost -p $PgPort -U postgres -tAc "SHOW data_directory;" 2>$null | Out-String).Trim()
+        $pgDataDir = (& $psqlPath -h 127.0.0.1 -p $PgPort -U postgres -tAc "SHOW data_directory;" 2>$null | Out-String).Trim()
         if (-not [string]::IsNullOrWhiteSpace($pgDataDir) -and (Test-Path $pgDataDir)) {
             $totalRamBytes = (Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction SilentlyContinue).TotalPhysicalMemory
             $ramMb = if ($totalRamBytes -gt 0) { [int][math]::Floor($totalRamBytes / 1MB) } else { 4096 }
 
-            $sharedBuffersMb = [int][math]::Min(4096, [math]::Max(128, [math]::Floor($ramMb * 0.25)))
+            $sharedBuffersMb = [int][math]::Min(1024, [math]::Max(128, [math]::Floor($ramMb * 0.125)))
             $effectiveCacheMb = [int][math]::Min(8192, [math]::Max(512, [math]::Floor($ramMb * 0.50)))
             $maintenanceWorkMb = [int][math]::Min(512, [math]::Max(64, [math]::Floor($ramMb * 0.08)))
             $workMemMb = if ($ramMb -ge 8192) { 16 } else { 8 }
@@ -160,13 +200,12 @@ try {
 
             $tuningPath = Join-Path $confDDir "findesk-tuning.conf"
             $tuningContent = @"
-# FinDesk LAN Server PostgreSQL Auto-Tuning (RAM: ${ramMb}MB)
+# FinDesk LAN Server PostgreSQL Auto-Tuning (Windows, RAM: ${ramMb}MB)
 shared_buffers = '${sharedBuffersMb}MB'
 effective_cache_size = '${effectiveCacheMb}MB'
 work_mem = '${workMemMb}MB'
 maintenance_work_mem = '${maintenanceWorkMb}MB'
 random_page_cost = 1.1
-effective_io_concurrency = 200
 checkpoint_completion_target = 0.9
 autovacuum_naptime = 30s
 autovacuum_vacuum_scale_factor = 0.05
@@ -174,7 +213,8 @@ autovacuum_analyze_scale_factor = 0.02
 "@
             $needsRestart = $false
 
-            $existingTuning = if (Test-Path $tuningPath) { [System.IO.File]::ReadAllText($tuningPath) } else { "" }
+            $hadExistingTuning = Test-Path $tuningPath
+            $existingTuning = if ($hadExistingTuning) { [System.IO.File]::ReadAllText($tuningPath) } else { "" }
             if ($existingTuning -ne $tuningContent) {
                 [System.IO.File]::WriteAllText($tuningPath, $tuningContent, $utf8NoBom)
                 $needsRestart = $true
@@ -194,11 +234,36 @@ autovacuum_analyze_scale_factor = 0.02
                 Write-Log "Áp dụng tinh chỉnh PostgreSQL (RAM=${ramMb}MB, shared_buffers=${sharedBuffersMb}MB, effective_cache_size=${effectiveCacheMb}MB) và khởi động lại $($pgService.Name)..."
                 Restart-Service -Name $pgService.Name -Force
                 $pgService.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+                if (-not (Wait-PostgresReady -Port $PgPort -TimeoutSeconds 20)) {
+                    throw "PostgreSQL không sẵn sàng sau khi khởi động lại với cấu hình tinh chỉnh."
+                }
             }
         }
     }
     catch {
-        Write-Log "Cảnh báo: Không thể tự động tinh chỉnh PostgreSQL ($($_.Exception.Message)). Tiếp tục với cấu hình hiện tại."
+        Write-Log "Cảnh báo: Không thể tự động tinh chỉnh PostgreSQL ($($_.Exception.Message)). Khôi phục cấu hình trước đó và tiếp tục..."
+        try {
+            if (-not [string]::IsNullOrWhiteSpace($tuningPath)) {
+                if ($hadExistingTuning) {
+                    [System.IO.File]::WriteAllText($tuningPath, $existingTuning, $utf8NoBom)
+                }
+                elseif (Test-Path $tuningPath) {
+                    Remove-Item -Path $tuningPath -Force -ErrorAction SilentlyContinue
+                }
+            }
+
+            if ($pgService) {
+                $pgService.Refresh()
+                if ($pgService.Status -ne 'Running') {
+                    Start-Service -Name $pgService.Name
+                    $pgService.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+                }
+                [void](Wait-PostgresReady -Port $PgPort -TimeoutSeconds 20)
+            }
+        }
+        catch {
+            Write-Log "Cảnh báo khi khôi phục service PostgreSQL: $($_.Exception.Message)"
+        }
     }
     finally {
         $env:PGPASSWORD = ""
@@ -207,6 +272,10 @@ autovacuum_analyze_scale_factor = 0.02
     # 2. Khởi tạo role và database findesk_prod
     $localConfigPath = Join-Path $apiDir "appsettings.Local.json"
     if (-not (Test-Path $localConfigPath)) {
+        if (-not (Wait-PostgresReady -Port $PgPort -TimeoutSeconds 20)) {
+            throw "Dịch vụ PostgreSQL không sẵn sàng trên cổng 127.0.0.1:$PgPort."
+        }
+
         Write-Log "Khởi tạo user '$AppDbUser' và database '$AppDbName' trong PostgreSQL..."
         $escapedDbUserLiteral = Escape-SqlLiteral $AppDbUser
         $escapedDbNameLiteral = Escape-SqlLiteral $AppDbName
@@ -214,27 +283,27 @@ autovacuum_analyze_scale_factor = 0.02
 
         $env:PGPASSWORD = $PgSuperPassword
         try {
-            $roleExists = (& $psqlPath -h localhost -p $PgPort -U postgres -tAc "SELECT 1 FROM pg_roles WHERE rolname = '$escapedDbUserLiteral'" 2>$null | Out-String).Trim()
+            $roleExists = (& $psqlPath -h 127.0.0.1 -p $PgPort -U postgres -tAc "SELECT 1 FROM pg_roles WHERE rolname = '$escapedDbUserLiteral'" 2>$null | Out-String).Trim()
             if ($LASTEXITCODE -ne 0) {
                 throw "Không thể kết nối PostgreSQL với tài khoản postgres. Kiểm tra lại mật khẩu quản trị hoặc dịch vụ PostgreSQL."
             }
 
             if ($roleExists -ne "1") {
-                & $psqlPath -h localhost -p $PgPort -U postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE $AppDbUser WITH LOGIN PASSWORD '$escapedDbPasswordLiteral';"
+                & $psqlPath -h 127.0.0.1 -p $PgPort -U postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE $AppDbUser WITH LOGIN PASSWORD '$escapedDbPasswordLiteral';"
                 if ($LASTEXITCODE -ne 0) { throw "Không thể tạo role PostgreSQL '$AppDbUser'." }
             }
             else {
-                & $psqlPath -h localhost -p $PgPort -U postgres -v ON_ERROR_STOP=1 -c "ALTER ROLE $AppDbUser WITH LOGIN PASSWORD '$escapedDbPasswordLiteral';"
+                & $psqlPath -h 127.0.0.1 -p $PgPort -U postgres -v ON_ERROR_STOP=1 -c "ALTER ROLE $AppDbUser WITH LOGIN PASSWORD '$escapedDbPasswordLiteral';"
                 if ($LASTEXITCODE -ne 0) { throw "Không thể cập nhật mật khẩu role '$AppDbUser'." }
             }
 
-            $dbExists = (& $psqlPath -h localhost -p $PgPort -U postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$escapedDbNameLiteral'" 2>$null | Out-String).Trim()
+            $dbExists = (& $psqlPath -h 127.0.0.1 -p $PgPort -U postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$escapedDbNameLiteral'" 2>$null | Out-String).Trim()
             if ($dbExists -ne "1") {
-                & $psqlPath -h localhost -p $PgPort -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE $AppDbName OWNER $AppDbUser;"
+                & $psqlPath -h 127.0.0.1 -p $PgPort -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE $AppDbName OWNER $AppDbUser;"
                 if ($LASTEXITCODE -ne 0) { throw "Không thể tạo database '$AppDbName'." }
             }
 
-            & $psqlPath -h localhost -p $PgPort -U postgres -d $AppDbName -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS pg_trgm; CREATE EXTENSION IF NOT EXISTS unaccent;"
+            & $psqlPath -h 127.0.0.1 -p $PgPort -U postgres -d $AppDbName -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS pg_trgm; CREATE EXTENSION IF NOT EXISTS unaccent;"
             if ($LASTEXITCODE -ne 0) { throw "Không thể kích hoạt extension pg_trgm/unaccent trên '$AppDbName'." }
         }
         finally {
