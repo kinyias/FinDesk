@@ -9,6 +9,7 @@ namespace Accounting.Infrastructure.Services;
 public sealed class DatabaseMaintenanceService(
     AccountingDbContext dbContext,
     IDateTimeProvider dateTimeProvider,
+    IAuditLogArchiveService auditLogArchiveService,
     ILogger<DatabaseMaintenanceService> logger) : IDatabaseMaintenanceService
 {
     public async Task<DatabaseMaintenanceResult> RunMaintenanceAsync(CancellationToken cancellationToken = default)
@@ -19,6 +20,19 @@ public sealed class DatabaseMaintenanceService(
         int deletedTokens = await dbContext.RefreshTokens
             .Where(x => (x.RevokedAt != null && x.RevokedAt < tokenCutoff) || x.ExpiresAt < tokenCutoff)
             .ExecuteDeleteAsync(cancellationToken);
+
+        int archivedAuditLogs = 0;
+        try
+        {
+            AuditArchiveExecutionResultDto archiveResult = await auditLogArchiveService.RunArchiveAsync(
+                isScheduled: true,
+                cancellationToken: cancellationToken);
+            archivedAuditLogs = archiveResult.ArchivedCount;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Không thể chạy nén lưu trữ AuditLogs tự động trong phiên bảo trì định kỳ.");
+        }
 
         bool analyzed = false;
         try
@@ -34,11 +48,12 @@ public sealed class DatabaseMaintenanceService(
         if (logger.IsEnabled(LogLevel.Information))
         {
             logger.LogInformation(
-                "Bảo trì CSDL định kỳ hoàn tất: DeletedRefreshTokens={DeletedTokens}, Analyzed={Analyzed}",
+                "Bảo trì CSDL định kỳ hoàn tất: DeletedRefreshTokens={DeletedTokens}, ArchivedAuditLogs={ArchivedAuditLogs}, Analyzed={Analyzed}",
                 deletedTokens,
+                archivedAuditLogs,
                 analyzed);
         }
 
-        return new DatabaseMaintenanceResult(deletedTokens, analyzed, now);
+        return new DatabaseMaintenanceResult(deletedTokens, analyzed, now, archivedAuditLogs);
     }
 }

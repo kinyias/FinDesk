@@ -48,6 +48,7 @@ public static class DependencyInjection
         services.AddScoped<IProfitReportExcelExporter, ProfitReportExcelExporter>();
         services.AddScoped<IDashboardOverviewService, DashboardOverviewRepository>();
         services.AddScoped<IAuditLogService, AuditLogService>();
+        services.AddScoped<IAuditLogArchiveService, AuditLogArchiveService>();
         services.AddScoped<IPeriodSnapshotService, PeriodSnapshotService>();
         services.AddScoped<IDatabaseMaintenanceService, DatabaseMaintenanceService>();
         services.AddScoped<IPgBackupService, PgBackupService>();

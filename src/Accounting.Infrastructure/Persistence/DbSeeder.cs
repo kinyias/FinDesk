@@ -172,7 +172,10 @@ public sealed class DbSeeder(
             ("Backup.PgBinPath", "", "string", "Đường dẫn pg_dump.exe hoặc thư mục bin PostgreSQL (để trống = tự dò)"),
             ("Backup.PrimaryDir", PgBackupService.DefaultPrimaryBackupDir, "string", "Thư mục lưu bản sao lưu chính (.zip)"),
             ("Backup.SecondaryDir", "", "string", "Thư mục đồng bộ phụ (ổ đĩa thứ 2 / NAS / Google Drive / OneDrive)"),
-            ("Backup.RetentionDays", "30", "int", "Số ngày lưu giữ bản sao lưu luân phiên (mặc định 30 ngày)")
+            ("Backup.RetentionDays", "30", "int", "Số ngày lưu giữ bản sao lưu luân phiên (mặc định 30 ngày)"),
+            ("AuditArchive.AutoEnabled", "false", "bool", "Tự động nén lưu trữ AuditLogs cũ định kỳ"),
+            ("AuditArchive.RetentionDays", "730", "int", "Số ngày giữ AuditLogs trong DB trước khi lưu trữ (tối thiểu 90 ngày)"),
+            ("AuditArchive.ArchiveDir", AuditLogArchiveService.DefaultArchiveDir, "string", "Thư mục lưu file nén lưu trữ AuditLogs (.zip)")
         ];
 
         bool changed = false;

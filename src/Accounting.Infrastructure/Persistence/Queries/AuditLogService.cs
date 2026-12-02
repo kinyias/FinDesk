@@ -9,6 +9,7 @@ public sealed class AuditLogService(IAccountingDbContext dbContext) : IAuditLogS
 {
     private static readonly IReadOnlyList<string> KnownEntities =
     [
+        "AuditLogArchive",
         "CashVoucher",
         "Category",
         "DatabaseBackup",
@@ -133,7 +134,7 @@ public sealed class AuditLogService(IAccountingDbContext dbContext) : IAuditLogS
             items);
     }
 
-    private static string MapEntityLabel(string entityName) => entityName switch
+    internal static string MapEntityLabel(string entityName) => entityName switch
     {
         "PurchaseInvoice" => "Phiếu nhập hàng",
         "SalesInvoice" => "Hóa đơn bán hàng",
@@ -148,10 +149,11 @@ public sealed class AuditLogService(IAccountingDbContext dbContext) : IAuditLogS
         "SystemSetting" => "Tham số hệ thống",
         "User" => "Tài khoản người dùng",
         "DatabaseBackup" => "Sao lưu / Phục hồi DB",
+        "AuditLogArchive" => "Lưu trữ nhật ký hệ thống",
         _ => entityName
     };
 
-    private static string MapActionLabel(string action) => action switch
+    internal static string MapActionLabel(string action) => action switch
     {
         "Create" => "Tạo mới",
         "Update" => "Cập nhật",
@@ -164,6 +166,7 @@ public sealed class AuditLogService(IAccountingDbContext dbContext) : IAuditLogS
         "ManualBackup" => "Sao lưu thủ công",
         "AutoBackup" => "Sao lưu tự động",
         "Restore" => "Khôi phục dữ liệu",
+        "Archive" => "Nén lưu trữ",
         _ => action
     };
 }
