@@ -4,7 +4,20 @@
     "title": "Giới thiệu FinDesk & Phân quyền 3 vai trò nhân sự",
     "category": "Làm quen",
     "url": "/getting-started/overview/",
-    "keywords": ["gioi thieu", "findesk", "phan quyen", "vai tro", "admin", "accountant", "salesstaff", "quan tri", "ke toan", "nhan vien ban hang", "an gia von", "tai khoan mac dinh"],
+    "keywords": [
+      "gioi thieu",
+      "findesk",
+      "phan quyen",
+      "vai tro",
+      "admin",
+      "accountant",
+      "salesstaff",
+      "quan tri",
+      "ke toan",
+      "nhan vien ban hang",
+      "an gia von",
+      "tai khoan mac dinh"
+    ],
     "content": "FinDesk là phần mềm Kế toán & Bán hàng nội địa chạy trên mạng LAN nội bộ (không cần Internet). Để bảo mật giá nhập và lợi nhuận, hệ thống phân chia 3 vai trò: (1) Quản trị viên (Admin): toàn quyền sử dụng tất cả màn hình, quản lý tài khoản nhân viên, xem nhật ký thao tác, khóa sổ, sao lưu & phục hồi dữ liệu. (2) Kế toán (Accountant): quản lý danh mục hàng hóa, lập phiếu nhập hàng, trả hàng NCC, khóa/mở sổ định kỳ, xem toàn bộ báo cáo Xuất-Nhập-Tồn, Công nợ và Lợi nhuận. (3) Nhân viên bán hàng (SalesStaff): bán hàng trên POS, xem danh mục & tồn kho, tạo hóa đơn bán, lập phiếu khách trả hàng, thu chi cơ bản, xem công nợ khách hàng — nhưng bị ẩn hoàn toàn giá vốn nhập, giá nhập thực tế và báo cáo lợi nhuận. Tài khoản mặc định sau khi cài đặt lần đầu là admin / Admin@123 (nên đổi mật khẩu ngay ở Thiết lập -> Tài khoản & Phân quyền)."
   },
   {
@@ -12,7 +25,18 @@
     "title": "Công nghệ sử dụng trong dự án FinDesk",
     "category": "Công nghệ",
     "url": "/getting-started/overview/",
-    "keywords": ["cong nghe", "tech stack", "dotnet", "react", "postgresql", "webview2", "signalr", "desktop", "lan", "bao mat"],
+    "keywords": [
+      "cong nghe",
+      "tech stack",
+      "dotnet",
+      "react",
+      "postgresql",
+      "webview2",
+      "signalr",
+      "desktop",
+      "lan",
+      "bao mat"
+    ],
     "content": "FinDesk được xây dựng theo mô hình ứng dụng Desktop lai Web trên mạng LAN nội bộ: (1) Máy chủ xử lý nghiệp vụ: ASP.NET Core (.NET 10) chạy dưới dạng dịch vụ Windows (LanAccountingServer) ở cổng 5000, bảo mật mật khẩu bằng Argon2 và xác thực phiên bằng JWT. (2) Cơ sở dữ liệu: PostgreSQL 16 bảo đảm an toàn dữ liệu khi nhiều máy cùng bán hàng đồng thời, tách biệt bảng chứng từ và bảng sổ cái. (3) Đồng bộ thời gian thực: SignalR tự động cập nhật tồn kho và danh sách máy trạm đang mở tới toàn bộ máy tính trong mạng LAN. (4) Ứng dụng Desktop Windows: C# WPF nhúng Microsoft WebView2 giúp mở nhanh và hỗ trợ in thẳng ra nhiều máy in không cần hộp thoại. (5) Giao diện làm việc: React 18, TypeScript, Ant Design 5 và Tailwind CSS thiết kế mật độ cao tối ưu thao tác bàn phím."
   },
   {
@@ -20,39 +44,89 @@
     "title": "Cài đặt Máy chủ, Máy trạm & Kết nối mạng LAN",
     "category": "Cài đặt",
     "url": "/getting-started/install-and-lan/",
-    "keywords": ["cai dat", "lan", "may chu", "may tram", "ip tinh", "serversetup", "clientsetup", "private network", "trinh duyet", "ket noi"],
+    "keywords": [
+      "cai dat",
+      "lan",
+      "may chu",
+      "may tram",
+      "ip tinh",
+      "serversetup",
+      "clientsetup",
+      "private network",
+      "trinh duyet",
+      "ket noi"
+    ],
     "content": "Quy trình cài đặt gồm 2 bộ cài: (1) Trên 1 Máy chủ duy nhất: chạy ServerSetup.exe với quyền Administrator để tự cài dữ liệu PostgreSQL và dịch vụ máy chủ ở cổng 5000. Cần đặt IP tĩnh cho máy chủ (ví dụ 192.168.1.100) và chuyển mạng Windows sang Private network để không bị tường lửa chặn. (2) Trên các Máy trạm phụ: chạy ClientSetup.exe (không cài database). Lần đầu mở FinDesk, chọn chế độ Máy trạm, nhập địa chỉ máy chủ http://192.168.1.100:5000, bấm Kiểm tra kết nối thấy báo xanh rồi bấm Lưu cấu hình. Ngoài ra, điện thoại hoặc máy tính khác trong cùng Wi-Fi cửa hàng có thể mở trình duyệt vào thẳng http://192.168.1.100:5000 để làm việc ngay."
   },
   {
     "id": "login-screen",
-    "title": "Hướng dẫn Đăng nhập & Đổi địa chỉ Máy chủ (/login)",
+    "title": "Hướng dẫn Đăng nhập & Đổi địa chỉ Máy chủ",
     "category": "Màn hình",
     "url": "/user-guide/login-and-overview/",
-    "keywords": ["dang nhap", "login", "doi ip may chu", "cau hinh ip", "quen mat khau", "dang xuat"],
-    "content": "Tại màn hình Đăng nhập (/login): Bước 1: Nhập Tên đăng nhập và Mật khẩu nội bộ được cấp. Bước 2: Bấm nút Đăng nhập (hoặc nhấn Enter). Nếu dùng trên máy trạm hoặc máy chủ vừa đổi địa chỉ IP, bấm dòng 'Cấu hình IP Máy chủ LAN' ở góc dưới khung đăng nhập để nhập lại địa chỉ mới và kiểm tra kết nối. Để đổi mật khẩu hoặc đăng xuất sau khi vào phần mềm, bấm vào tên tài khoản ở góc trên bên phải thanh tiêu đề."
+    "keywords": [
+      "dang nhap",
+      "login",
+      "doi ip may chu",
+      "cau hinh ip",
+      "quen mat khau",
+      "dang xuat"
+    ],
+    "content": "Tại màn hình Đăng nhập: Bước 1: Nhập Tên đăng nhập và Mật khẩu nội bộ được cấp. Bước 2: Bấm nút Đăng nhập (hoặc nhấn Enter). Nếu dùng trên máy trạm hoặc máy chủ vừa đổi địa chỉ IP, bấm dòng 'Cấu hình IP Máy chủ LAN' ở góc dưới khung đăng nhập để nhập lại địa chỉ mới và kiểm tra kết nối. Để đổi mật khẩu hoặc đăng xuất sau khi vào phần mềm, bấm vào tên tài khoản ở góc trên bên phải thanh tiêu đề."
   },
   {
     "id": "overview-dashboard",
-    "title": "Cách đọc Màn hình Tổng quan Kinh doanh (/)",
+    "title": "Cách đọc Màn hình Tổng quan Kinh doanh",
     "category": "Màn hình",
     "url": "/user-guide/login-and-overview/",
-    "keywords": ["tong quan", "dashboard", "kpi", "doanh thu hom nay", "canh bao ton kho", "bieu do", "7 ngay", "30 ngay", "top khach hang", "top hang ban chay", "may tram online"],
-    "content": "Màn hình Tổng quan (/) hiển thị nhanh toàn bộ hoạt động trong ngày: (1) Thanh trên cùng: Tên cửa hàng, đèn xanh báo trạng thái kết nối LAN, nút xanh 'Bán hàng' mở nhanh quầy POS. (2) 4 Thẻ KPI: Doanh thu hôm nay (kèm số đơn và lợi nhuận gộp nếu có quyền), Tổng công nợ hiện tại (phải thu khách & phải trả NCC), Cảnh báo Tồn kho thấp (số mặt hàng có tồn <= mức tối thiểu), và Kết nối Máy chủ LAN. (3) Biểu đồ cột: Chuyển đổi 7 ngày hoặc 30 ngày gần nhất, rê chuột lên cột để xem doanh thu và lợi nhuận từng ngày. (4) Các bảng theo dõi: Cảnh báo tồn kho thấp (Tồn/Min), Top 5 Khách hàng công nợ cao, Top 5 Hàng bán chạy (30 ngày) và danh sách Máy trạm LAN đang kết nối theo thời gian thực."
+    "keywords": [
+      "tong quan",
+      "dashboard",
+      "kpi",
+      "doanh thu hom nay",
+      "canh bao ton kho",
+      "bieu do",
+      "7 ngay",
+      "30 ngay",
+      "top khach hang",
+      "top hang ban chay",
+      "may tram online"
+    ],
+    "content": "Màn hình Tổng quan hiển thị nhanh toàn bộ hoạt động trong ngày: (1) Thanh trên cùng: Tên cửa hàng, đèn xanh báo trạng thái kết nối LAN, nút xanh 'Bán hàng' mở nhanh quầy POS. (2) 4 Thẻ KPI: Doanh thu hôm nay (kèm số đơn và lợi nhuận gộp nếu có quyền), Tổng công nợ hiện tại (phải thu khách & phải trả NCC), Cảnh báo Tồn kho thấp (số mặt hàng có tồn <= mức tối thiểu), và Kết nối Máy chủ LAN. (3) Biểu đồ cột: Chuyển đổi 7 ngày hoặc 30 ngày gần nhất, rê chuột lên cột để xem doanh thu và lợi nhuận từng ngày. (4) Các bảng theo dõi: Cảnh báo tồn kho thấp (Tồn/Min), Top 5 Khách hàng công nợ cao, Top 5 Hàng bán chạy (30 ngày) và danh sách Máy trạm LAN đang kết nối theo thời gian thực."
   },
   {
     "id": "products-catalog-and-filter",
-    "title": "Quản lý Hàng hóa, Tìm kiếm, Nhóm hàng & Đơn vị tính (/products)",
+    "title": "Quản lý Hàng hóa, Tìm kiếm, Nhóm hàng & Đơn vị tính",
     "category": "Hàng hóa",
     "url": "/user-guide/products-and-partners/",
-    "keywords": ["hang hoa", "san pham", "tim kiem", "khong dau", "sku", "barcode", "nhom hang", "don vi tinh", "dvt", "ton kho thap", "ngung ban"],
-    "content": "Màn hình Hàng hóa (/products) cho phép tra cứu và quản lý toàn bộ sản phẩm: (1) Cột lọc bên trái: Tìm theo tên tiếng Việt không dấu, mã SKU hoặc quét mã vạch Barcode; lọc theo cây Nhóm hàng; lọc trạng thái tồn kho (Còn hàng, Dưới định mức tối thiểu, Hết hàng) và trạng thái kinh doanh (Đang kinh doanh / Ngừng bán). (2) Quản lý Nhóm hàng & ĐVT: Bấm nút 'Nhóm / ĐVT' phía trên cây nhóm để thêm, sửa hoặc xóa Nhóm hàng cha/con và Đơn vị tính (Lon, Thùng, Bao, Cái...). (3) Bảng danh sách: Hiện Mã hàng, Tên hàng, Nhóm, ĐVT, Giá bán, Giá vốn TB (tự ẩn với SalesStaff) và Tồn kho. Bấm dấu '+' đầu dòng để mở rộng xem quy cách, ghi chú, sửa thông tin, đặt tồn đầu kỳ hoặc ngừng kinh doanh."
+    "keywords": [
+      "hang hoa",
+      "san pham",
+      "tim kiem",
+      "khong dau",
+      "sku",
+      "barcode",
+      "nhom hang",
+      "don vi tinh",
+      "dvt",
+      "ton kho thap",
+      "ngung ban"
+    ],
+    "content": "Màn hình Hàng hóa cho phép tra cứu và quản lý toàn bộ sản phẩm: (1) Cột lọc bên trái: Tìm theo tên tiếng Việt không dấu, mã SKU hoặc quét mã vạch Barcode; lọc theo cây Nhóm hàng; lọc trạng thái tồn kho (Còn hàng, Dưới định mức tối thiểu, Hết hàng) và trạng thái kinh doanh (Đang kinh doanh / Ngừng bán). (2) Quản lý Nhóm hàng & ĐVT: Bấm nút 'Nhóm / ĐVT' phía trên cây nhóm để thêm, sửa hoặc xóa Nhóm hàng cha/con và Đơn vị tính (Lon, Thùng, Bao, Cái...). (3) Bảng danh sách: Hiện Mã hàng, Tên hàng, Nhóm, ĐVT, Giá bán, Giá vốn TB (tự ẩn với SalesStaff) và Tồn kho. Bấm dấu '+' đầu dòng để mở rộng xem quy cách, ghi chú, sửa thông tin, đặt tồn đầu kỳ hoặc ngừng kinh doanh."
   },
   {
     "id": "products-create-opening-and-excel",
     "title": "Thêm sản phẩm, Đặt tồn đầu kỳ & Import/Export Excel Hàng hóa",
     "category": "Hàng hóa",
     "url": "/user-guide/products-and-partners/",
-    "keywords": ["them hang hoa", "ton dau ky", "import excel", "export excel", "xuat excel", "file mau", "nhap hang loat"],
+    "keywords": [
+      "them hang hoa",
+      "ton dau ky",
+      "import excel",
+      "export excel",
+      "xuat excel",
+      "file mau",
+      "nhap hang loat"
+    ],
     "content": "Cách thêm và cập nhật hàng hóa (dành cho Admin và Kế toán): (1) Thêm từng sản phẩm: Bấm '+ Thêm hàng hóa', điền Mã SKU, Barcode (nếu có), Tên hàng, Nhóm hàng, Đơn vị tính, Giá bán mặc định, Mức tồn tối thiểu cảnh báo và Quy cách. Khi tạo mới có thể nhập luôn Tồn đầu kỳ và Giá vốn đầu kỳ. (2) Đặt/chỉnh tồn đầu kỳ cho sản phẩm đã có: Mở rộng dòng sản phẩm hoặc vào menu thao tác chọn 'Đặt tồn đầu kỳ' để nhập số lượng, đơn giá vốn và ghi chú. (3) Import hàng loạt từ Excel (3 bước): Bấm 'Import Excel' -> Bước 1 bấm 'Tải file mẫu' -> Điền dữ liệu vào file Excel -> Bước 2 tải file lên để phần mềm kiểm tra lỗi từng dòng -> Bước 3 bấm 'Xác nhận Import' để lưu tất cả mặt hàng hợp lệ. Nút 'Xuất Excel' giúp tải bảng hàng hóa theo bộ lọc hiện tại."
   },
   {
@@ -60,119 +134,269 @@
     "title": "Quản lý Khách hàng, Nhà cung cấp & Nợ đầu kỳ",
     "category": "Đối tác",
     "url": "/user-guide/products-and-partners/",
-    "keywords": ["khach hang", "nha cung cap", "doi tac", "vua kh vua ncc", "no dau ky", "chi hien dang co no", "xuat excel doi tac"],
-    "content": "Truy cập Đối tác -> Khách hàng (/partners/customers) hoặc Nhà cung cấp (/partners/suppliers): (1) Phân loại linh hoạt: Mỗi đối tác có thể là Khách hàng, Nhà cung cấp hoặc 'Vừa KH vừa NCC' (theo dõi riêng đồng thời cả Nợ cần thu và Nợ cần trả trên cùng một mã). (2) Lọc nhanh: Tích chọn 'Chỉ hiện đang có nợ' ở cột trái để rà soát nhanh danh sách còn dư nợ. (3) Thêm mới & Sửa: Bấm '+ Thêm Khách hàng' (hoặc '+ Thêm Nhà cung cấp') nhập Tên, SĐT, Địa chỉ giao hàng, Mã số thuế, Email. (4) Gán nợ đầu kỳ: Mở rộng dòng đối tác bấm 'Đặt nợ đầu kỳ', chọn loại công nợ (Phải thu hoặc Phải trả), nhập số tiền nợ trước khi dùng phần mềm để sổ công nợ khớp ngay từ ngày đầu."
+    "keywords": [
+      "khach hang",
+      "nha cung cap",
+      "doi tac",
+      "vua kh vua ncc",
+      "no dau ky",
+      "chi hien dang co no",
+      "xuat excel doi tac"
+    ],
+    "content": "Truy cập Đối tác -> Khách hàng hoặc Nhà cung cấp: (1) Phân loại linh hoạt: Mỗi đối tác có thể là Khách hàng, Nhà cung cấp hoặc 'Vừa KH vừa NCC' (theo dõi riêng đồng thời cả Nợ cần thu và Nợ cần trả trên cùng một mã). (2) Lọc nhanh: Tích chọn 'Chỉ hiện đang có nợ' ở cột trái để rà soát nhanh danh sách còn dư nợ. (3) Thêm mới & Sửa: Bấm '+ Thêm Khách hàng' (hoặc '+ Thêm Nhà cung cấp') nhập Tên, SĐT, Địa chỉ giao hàng, Mã số thuế, Email. (4) Gán nợ đầu kỳ: Mở rộng dòng đối tác bấm 'Đặt nợ đầu kỳ', chọn loại công nợ (Phải thu hoặc Phải trả), nhập số tiền nợ trước khi dùng phần mềm để sổ công nợ khớp ngay từ ngày đầu."
   },
   {
     "id": "pos-selling-workflow",
-    "title": "Hướng dẫn Bán hàng nhanh trên POS từng bước (/pos)",
+    "title": "Hướng dẫn Bán hàng nhanh trên POS từng bước",
     "category": "Bán hàng POS",
     "url": "/user-guide/pos-and-sales/",
-    "keywords": ["pos", "ban hang", "nhieu tab", "them don", "f3", "f4", "f9", "alt+1", "alt+2", "gio hang", "chiet khau", "luu tam", "tra du", "ghi no 100%"],
-    "content": "Quy trình lập hóa đơn trên màn hình Bán hàng POS (/pos): Bước 1 (Mở nhiều đơn): Bấm '+ Thêm đơn' để mở nhiều tab hóa đơn song song (Đơn 1, Đơn 2...) khi phục vụ nhiều khách cùng lúc; giỏ hàng tự lưu tạm trên trình duyệt nếu lỡ tải lại trang. Bước 2 (Tìm & thêm hàng - F3): Nhấn F3, gõ tên không dấu, mã SKU hoặc quét mã vạch Barcode rồi bấm Enter để thêm +1 sản phẩm vào giỏ (số tồn kho hiện ngay dưới tên hàng và tự đồng bộ khi máy khác bán). Bước 3 (Sửa giỏ hàng): Chỉnh trực tiếp Số lượng, Đơn giá bán, Chiết khấu dòng (đổi giữa đ và %) và nhập Ghi chú dòng (màu pha, quy cách giao). Bước 4 (Khách hàng & Thanh toán - F4): Nhấn F4 chọn khách (mặc định KH-0000 Khách lẻ) hoặc bấm icon '+' thêm nhanh khách mới; xem ngay Nợ cũ hiện tại; bấm 'Thông tin người nhận & giao hàng' nếu giao cho người khác; chọn Tiền mặt hoặc Chuyển khoản; bấm 'Trả đủ' / 'Ghi nợ 100%' hoặc nhập số tiền khách đưa; bấm 'Lưu tạm' (chưa trừ kho) hoặc 'THANH TOÁN & IN (F9)' để chốt đơn."
+    "keywords": [
+      "pos",
+      "ban hang",
+      "nhieu tab",
+      "them don",
+      "f3",
+      "f4",
+      "f9",
+      "alt+1",
+      "alt+2",
+      "gio hang",
+      "chiet khau",
+      "luu tam",
+      "tra du",
+      "ghi no 100%"
+    ],
+    "content": "Quy trình lập hóa đơn trên màn hình Bán hàng POS: Bước 1 (Mở nhiều đơn): Bấm '+ Thêm đơn' để mở nhiều tab hóa đơn song song (Đơn 1, Đơn 2...) khi phục vụ nhiều khách cùng lúc; giỏ hàng tự lưu tạm trên trình duyệt nếu lỡ tải lại trang. Bước 2 (Tìm & thêm hàng - F3): Nhấn F3, gõ tên không dấu, mã SKU hoặc quét mã vạch Barcode rồi bấm Enter để thêm +1 sản phẩm vào giỏ (số tồn kho hiện ngay dưới tên hàng và tự đồng bộ khi máy khác bán). Bước 3 (Sửa giỏ hàng): Chỉnh trực tiếp Số lượng, Đơn giá bán, Chiết khấu dòng (đổi giữa đ và %) và nhập Ghi chú dòng (màu pha, quy cách giao). Bước 4 (Khách hàng & Thanh toán - F4): Nhấn F4 chọn khách (mặc định KH-0000 Khách lẻ) hoặc bấm icon '+' thêm nhanh khách mới; xem ngay Nợ cũ hiện tại; bấm 'Thông tin người nhận & giao hàng' nếu giao cho người khác; chọn Tiền mặt hoặc Chuyển khoản; bấm 'Trả đủ' / 'Ghi nợ 100%' hoặc nhập số tiền khách đưa; bấm 'Lưu tạm' (chưa trừ kho) hoặc 'THANH TOÁN & IN (F9)' để chốt đơn."
   },
   {
     "id": "pos-keyboard-shortcuts",
     "title": "Bảng tổng hợp Phím tắt trên FinDesk",
     "category": "Bán hàng POS",
     "url": "/user-guide/pos-and-sales/",
-    "keywords": ["phim tat", "shortcut", "f3", "f4", "f9", "alt+1", "alt+2", "enter"],
+    "keywords": [
+      "phim tat",
+      "shortcut",
+      "f3",
+      "f4",
+      "f9",
+      "alt+1",
+      "alt+2",
+      "enter"
+    ],
     "content": "Các phím tắt thao tác nhanh trên FinDesk: (1) F3: Đưa con trỏ vào ô tìm kiếm hàng hóa / quét mã vạch (hoạt động cả trên POS và màn hình Lập phiếu nhập hàng). (2) Enter khi đang ở ô tìm hàng POS: Thêm nhanh +1 sản phẩm đầu tiên khớp kết quả vào giỏ. (3) F4: Đưa con trỏ vào ô chọn Khách hàng trên POS. (4) F9: Thanh toán, hoàn tất hóa đơn và tự động in tuần tự cả 2 mẫu (Phiếu giao hàng + Phiếu tính tiền). (5) Alt + 1: In Mẫu 1 (Phiếu Giao Hàng). (6) Alt + 2: In Mẫu 2 (Phiếu Tính Tiền)."
   },
   {
     "id": "sales-invoices-management",
-    "title": "Quản lý, In lại & Hủy Hóa đơn Bán hàng (/sales-invoices)",
+    "title": "Quản lý, In lại & Hủy Hóa đơn Bán hàng",
     "category": "Hóa đơn bán",
     "url": "/user-guide/pos-and-sales/",
-    "keywords": ["hoa don ban", "xem chi tiet", "lich su thu tien", "phieu tam", "chot va thu tien", "huy phieu", "in lai", "xem mau"],
-    "content": "Tại Giao dịch -> Hóa đơn (/sales-invoices): (1) Lọc theo khoảng ngày, khách hàng, trạng thái (Hoàn thành / Phiếu tạm / Đã hủy) hoặc tìm theo mã HD-..., tên/SĐT khách. (2) Bấm dấu '+' ở đầu mỗi dòng để mở rộng ngay tại chỗ: Tab 'Chi tiết hàng hóa' hiển thị từng mặt hàng, đơn giá, giảm giá, thành tiền (giá vốn xuất & lợi nhuận tự ẩn với SalesStaff); Tab 'Lịch sử thu tiền' liệt kê các phiếu thu liên quan. (3) Thao tác: Với Phiếu tạm có thể bấm 'Mở trên POS', 'Chốt & Thu tiền' hoặc 'Xóa tạm'. Với Hóa đơn Hoàn thành có thể bấm 'In Phiếu giao (Alt+1)', 'In Phiếu tiền (Alt+2)', 'In 2 mẫu', 'Xem mẫu', 'Khách trả hàng' hoặc 'Hủy phiếu' (bắt buộc nhập lý do hủy; hệ thống giữ nguyên hóa đơn ở trạng thái Đã hủy và tự hoàn tồn kho, đảo ngược công nợ)."
+    "keywords": [
+      "hoa don ban",
+      "xem chi tiet",
+      "lich su thu tien",
+      "phieu tam",
+      "chot va thu tien",
+      "huy phieu",
+      "in lai",
+      "xem mau"
+    ],
+    "content": "Tại Giao dịch -> Hóa đơn: (1) Lọc theo khoảng ngày, khách hàng, trạng thái (Hoàn thành / Phiếu tạm / Đã hủy) hoặc tìm theo mã HD-..., tên/SĐT khách. (2) Bấm dấu '+' ở đầu mỗi dòng để mở rộng ngay tại chỗ: Tab 'Chi tiết hàng hóa' hiển thị từng mặt hàng, đơn giá, giảm giá, thành tiền (giá vốn xuất & lợi nhuận tự ẩn với SalesStaff); Tab 'Lịch sử thu tiền' liệt kê các phiếu thu liên quan. (3) Thao tác: Với Phiếu tạm có thể bấm 'Mở trên POS', 'Chốt & Thu tiền' hoặc 'Xóa tạm'. Với Hóa đơn Hoàn thành có thể bấm 'In Phiếu giao (Alt+1)', 'In Phiếu tiền (Alt+2)', 'In 2 mẫu', 'Xem mẫu', 'Khách trả hàng' hoặc 'Hủy phiếu' (bắt buộc nhập lý do hủy; hệ thống giữ nguyên hóa đơn ở trạng thái Đã hủy và tự hoàn tồn kho, đảo ngược công nợ)."
   },
   {
     "id": "dual-print-and-vietqr",
     "title": "Phân biệt 2 Mẫu in (Phiếu Giao Hàng & Phiếu Tính Tiền) và VietQR",
     "category": "In ấn & VietQR",
     "url": "/user-guide/pos-and-sales/",
-    "keywords": ["in 2 mau", "phieu giao hang", "phieu tinh tien", "an gia", "vietqr", "qr chuyen khoan", "kho giay", "a4", "a5", "a5 ngang", "k80", "chu ky 3 ben"],
+    "keywords": [
+      "in 2 mau",
+      "phieu giao hang",
+      "phieu tinh tien",
+      "an gia",
+      "vietqr",
+      "qr chuyen khoan",
+      "kho giay",
+      "a4",
+      "a5",
+      "a5 ngang",
+      "k80",
+      "chu ky 3 ben"
+    ],
     "content": "Từ một hóa đơn bán hàng duy nhất, FinDesk xuất 2 mẫu in tách biệt: (1) Mẫu 1 — Phiếu Giao Hàng: Giao cho thủ kho, tài xế và người nhận kiểm đếm. Chỉ hiển thị mã phiếu, người nhận/SĐT/địa chỉ giao, STT, Mã hàng, Tên hàng, ĐVT, Số lượng, Quy cách/Ghi chú và chữ ký 3 bên (Người lập – Người giao – Người nhận). Tuyệt đối ẨN đơn giá, chiết khấu, thành tiền và công nợ. (2) Mẫu 2 — Phiếu Tính Tiền / Hóa đơn: Giao thu ngân và khách hàng. Hiển thị đầy đủ đơn giá, chiết khấu, thành tiền, Tổng tiền hàng, Giảm giá, Khách đã trả, Nợ cũ, Tổng nợ hiện tại, Số tiền bằng chữ tiếng Việt và mã QR chuyển khoản VietQR. Mã VietQR tự sinh trực tiếp ngay trên máy (không cần Internet) chứa sẵn số tài khoản ngân hàng, số tiền cần thanh toán và mã hóa đơn. Cả 2 mẫu hỗ trợ 4 khổ giấy: A4 Dọc, A5 Dọc, A5 Ngang và giấy cuộn nhiệt K80."
   },
   {
     "id": "purchase-invoices-workflow",
-    "title": "Lập Phiếu Nhập hàng & Phân bổ chi phí vào Giá vốn (/purchases)",
+    "title": "Lập Phiếu Nhập hàng & Phân bổ chi phí vào Giá vốn",
     "category": "Nhập hàng",
     "url": "/user-guide/purchases-and-returns/",
-    "keywords": ["nhap hang", "phieu nhap", "phan bo chi phi", "chi phi van chuyen", "chiet khau hoa don", "gia nhap thuc te", "gia von", "nhap lui ngay"],
-    "content": "Chức năng Nhập hàng (/purchases và /purchases/new) dành cho Admin và Kế toán: Bước 1: Bấm '+ Nhập hàng', dùng thanh tìm kiếm (F3) thêm từng sản phẩm nhập kho, nhập Số lượng, Đơn giá mua và Chiết khấu dòng (nếu có). Bước 2: Ở cột phải chọn Nhà cung cấp, kiểm tra Ngày chứng từ nhập hàng. Bước 3: Nếu có 'Chiết khấu phiếu nhập' hoặc 'Chi phí mua hàng' (tiền xe vận chuyển, bốc xếp...), nhập vào ô tương ứng — phần mềm tự động chia theo tỷ lệ giá trị vào từng mặt hàng và hiển thị ngay ở cột 'Phân bổ' và 'Giá nhập thực tế'. Bước 4: Nhập 'Tiền đã trả NCC' (hoặc bấm Trả đủ), rồi bấm 'Lưu phiếu tạm' hoặc 'Hoàn thành'. Đặc biệt: Nếu bạn nhập bổ sung hoặc hủy một phiếu nhập của ngày quá khứ, phần mềm tự động tính lại giá vốn bình quân gia quyền di động (MAC) cho các lần bán hàng sau thời điểm đó để báo cáo lợi nhuận luôn đúng."
+    "keywords": [
+      "nhap hang",
+      "phieu nhap",
+      "phan bo chi phi",
+      "chi phi van chuyen",
+      "chiet khau hoa don",
+      "gia nhap thuc te",
+      "gia von",
+      "nhap lui ngay"
+    ],
+    "content": "Chức năng Nhập hàng dành cho Admin và Kế toán: Bước 1: Bấm '+ Nhập hàng', dùng thanh tìm kiếm (F3) thêm từng sản phẩm nhập kho, nhập Số lượng, Đơn giá mua và Chiết khấu dòng (nếu có). Bước 2: Ở cột phải chọn Nhà cung cấp, kiểm tra Ngày chứng từ nhập hàng. Bước 3: Nếu có 'Chiết khấu phiếu nhập' hoặc 'Chi phí mua hàng' (tiền xe vận chuyển, bốc xếp...), nhập vào ô tương ứng — phần mềm tự động chia theo tỷ lệ giá trị vào từng mặt hàng và hiển thị ngay ở cột 'Phân bổ' và 'Giá nhập thực tế'. Bước 4: Nhập 'Tiền đã trả NCC' (hoặc bấm Trả đủ), rồi bấm 'Lưu phiếu tạm' hoặc 'Hoàn thành'. Đặc biệt: Nếu bạn nhập bổ sung hoặc hủy một phiếu nhập của ngày quá khứ, phần mềm tự động tính lại giá vốn bình quân gia quyền di động (MAC) cho các lần bán hàng sau thời điểm đó để báo cáo lợi nhuận luôn đúng."
   },
   {
     "id": "sales-and-purchase-returns",
     "title": "Hướng dẫn Khách trả hàng (THB) & Trả hàng Nhà cung cấp (THN)",
     "category": "Trả hàng",
     "url": "/user-guide/purchases-and-returns/",
-    "keywords": ["tra hang", "khach tra hang", "thb", "tra hang ncc", "thn", "hoan tien", "tru cong no"],
-    "content": "Tại Giao dịch -> Trả hàng (/returns), góc trên bên phải có nút chuyển giữa 2 loại phiếu: (1) Khách trả hàng (THB — SalesStaff, Accountant, Admin đều tạo được): Chọn hóa đơn bán gốc (HD-...) để nạp các sản phẩm còn được phép trả (chặn trả quá số lượng đã mua), nhập số lượng trả thực tế và chọn trừ vào công nợ khách hay chi tiền mặt/chuyển khoản hoàn khách. Hàng nhập lại kho theo đúng giá vốn của hóa đơn bán gốc. (2) Trả hàng nhập NCC (THN — chỉ Admin & Kế toán): Chọn phiếu nhập gốc (PN-...), chọn mặt hàng và số lượng trả về nhà cung cấp, ghi nhận trừ nợ NCC hoặc thu tiền NCC hoàn lại. Tồn kho và sổ công nợ tự động cập nhật ngay khi hoàn tất."
+    "keywords": [
+      "tra hang",
+      "khach tra hang",
+      "thb",
+      "tra hang ncc",
+      "thn",
+      "hoan tien",
+      "tru cong no"
+    ],
+    "content": "Tại Giao dịch -> Trả hàng, góc trên bên phải có nút chuyển giữa 2 loại phiếu: (1) Khách trả hàng (THB — SalesStaff, Accountant, Admin đều tạo được): Chọn hóa đơn bán gốc (HD-...) để nạp các sản phẩm còn được phép trả (chặn trả quá số lượng đã mua), nhập số lượng trả thực tế và chọn trừ vào công nợ khách hay chi tiền mặt/chuyển khoản hoàn khách. Hàng nhập lại kho theo đúng giá vốn của hóa đơn bán gốc. (2) Trả hàng nhập NCC (THN — chỉ Admin & Kế toán): Chọn phiếu nhập gốc (PN-...), chọn mặt hàng và số lượng trả về nhà cung cấp, ghi nhận trừ nợ NCC hoặc thu tiền NCC hoàn lại. Tồn kho và sổ công nợ tự động cập nhật ngay khi hoàn tất."
   },
   {
     "id": "cashbook-and-debt-settlement",
-    "title": "Quản lý Sổ quỹ, Lập Phiếu thu/chi & Thu nợ theo từng hóa đơn (/cashbook)",
+    "title": "Quản lý Sổ quỹ, Lập Phiếu thu/chi & Thu nợ theo từng hóa đơn",
     "category": "Sổ quỹ",
     "url": "/user-guide/cashbook-and-reports/",
-    "keywords": ["so quy", "phieu thu", "phieu chi", "pt", "pc", "thu no khach hang", "tra no nha cung cap", "chi phi van hanh", "doi tru hoa don", "in phieu thu chi"],
-    "content": "Màn hình Sổ quỹ (/cashbook) theo dõi dòng tiền Tiền mặt & Chuyển khoản: (1) Thống kê nhanh: Hiện 4 chỉ số Quỹ đầu kỳ, Tổng thu, Tổng chi và Tồn quỹ cuối kỳ theo bộ lọc. (2) 7 Hạng mục thu chi: Thu nợ khách hàng, Trả nợ nhà cung cấp, Chi phí vận hành (có sẵn gợi ý nhanh: Tiền điện/nước, Lương nhân viên, Thuê mặt bằng/kho, Xăng xe giao hàng, Văn phòng phẩm), Thu nhập khác, Chi phí khác, Hoàn tiền khách trả hàng, NCC hoàn tiền trả hàng. (3) Thu nợ / Trả nợ đối trừ hóa đơn: Khi lập phiếu Thu nợ KH hoặc Trả nợ NCC (hoặc bấm 'Thu nợ / Trả nợ' từ Báo cáo Công nợ), phần mềm tải danh sách hóa đơn đang còn nợ của đối tác; bạn có thể bật 'Tự động phân bổ FIFO' (gạch nợ từ hóa đơn cũ nhất) hoặc tự tích chọn từng hóa đơn và nhập số tiền phân bổ. (4) Bấm '+' trên dòng phiếu để xem chi tiết, In phiếu thu/chi khổ A5 hoặc Hủy phiếu (chỉ Admin/Kế toán). Có nút Xuất Excel sổ quỹ."
+    "keywords": [
+      "so quy",
+      "phieu thu",
+      "phieu chi",
+      "pt",
+      "pc",
+      "thu no khach hang",
+      "tra no nha cung cap",
+      "chi phi van hanh",
+      "doi tru hoa don",
+      "in phieu thu chi"
+    ],
+    "content": "Màn hình Sổ quỹ theo dõi dòng tiền Tiền mặt & Chuyển khoản: (1) Thống kê nhanh: Hiện 4 chỉ số Quỹ đầu kỳ, Tổng thu, Tổng chi và Tồn quỹ cuối kỳ theo bộ lọc. (2) 7 Hạng mục thu chi: Thu nợ khách hàng, Trả nợ nhà cung cấp, Chi phí vận hành (có sẵn gợi ý nhanh: Tiền điện/nước, Lương nhân viên, Thuê mặt bằng/kho, Xăng xe giao hàng, Văn phòng phẩm), Thu nhập khác, Chi phí khác, Hoàn tiền khách trả hàng, NCC hoàn tiền trả hàng. (3) Thu nợ / Trả nợ đối trừ hóa đơn: Khi lập phiếu Thu nợ KH hoặc Trả nợ NCC (hoặc bấm 'Thu nợ / Trả nợ' từ Báo cáo Công nợ), phần mềm tải danh sách hóa đơn đang còn nợ của đối tác; bạn có thể bật 'Tự động phân bổ FIFO' (gạch nợ từ hóa đơn cũ nhất) hoặc tự tích chọn từng hóa đơn và nhập số tiền phân bổ. (4) Bấm '+' trên dòng phiếu để xem chi tiết, In phiếu thu/chi khổ A5 hoặc Hủy phiếu (chỉ Admin/Kế toán). Có nút Xuất Excel sổ quỹ."
   },
   {
     "id": "report-debt",
-    "title": "Cách xem Báo cáo Công nợ & Sổ chi tiết đối chiếu (/reports/debt)",
+    "title": "Cách xem Báo cáo Công nợ & Sổ chi tiết đối chiếu",
     "category": "Báo cáo",
     "url": "/user-guide/cashbook-and-reports/",
-    "keywords": ["bao cao cong no", "phai thu", "phai tra", "so chi tiet", "doi chieu cong no", "thu no ngay", "xuat excel cong no"],
-    "content": "Tại Báo cáo -> Báo cáo Công nợ (/reports/debt): (1) Chuyển đổi ở góc trên bên phải giữa 'Phải thu Khách hàng' và 'Phải trả Nhà cung cấp'. (2) Lọc theo khoảng ngày, tìm theo mã/tên/SĐT, hoặc tích 'Chỉ hiện đối tác có số dư cuối kỳ khác 0'. (3) Công thức hiển thị rõ 4 cột: Nợ đầu kỳ + Phát sinh tăng - Phát sinh giảm = Nợ cuối kỳ (kèm huy hiệu 'Khớp sổ cái'). (4) Xem Sổ chi tiết & Thu tiền ngay: Bấm 'Sổ chi tiết' ở cuối dòng đối tác để mở bảng kê toàn bộ hóa đơn, phiếu thu/chi và số dư lũy kế sau từng giao dịch; ngay trong bảng chi tiết có nút 'Thu nợ / Trả nợ' để lập phiếu thanh toán và nút 'Xuất Excel' để gửi đối chiếu công nợ cho khách."
+    "keywords": [
+      "bao cao cong no",
+      "phai thu",
+      "phai tra",
+      "so chi tiet",
+      "doi chieu cong no",
+      "thu no ngay",
+      "xuat excel cong no"
+    ],
+    "content": "Tại Báo cáo -> Báo cáo Công nợ: (1) Chuyển đổi ở góc trên bên phải giữa 'Phải thu Khách hàng' và 'Phải trả Nhà cung cấp'. (2) Lọc theo khoảng ngày, tìm theo mã/tên/SĐT, hoặc tích 'Chỉ hiện đối tác có số dư cuối kỳ khác 0'. (3) Công thức hiển thị rõ 4 cột: Nợ đầu kỳ + Phát sinh tăng - Phát sinh giảm = Nợ cuối kỳ (kèm huy hiệu 'Khớp sổ cái'). (4) Xem Sổ chi tiết & Thu tiền ngay: Bấm 'Sổ chi tiết' ở cuối dòng đối tác để mở bảng kê toàn bộ hóa đơn, phiếu thu/chi và số dư lũy kế sau từng giao dịch; ngay trong bảng chi tiết có nút 'Thu nợ / Trả nợ' để lập phiếu thanh toán và nút 'Xuất Excel' để gửi đối chiếu công nợ cho khách."
   },
   {
     "id": "report-inventory-stockcard",
-    "title": "Cách xem Báo cáo Xuất – Nhập – Tồn & Thẻ kho (/reports/inventory)",
+    "title": "Cách xem Báo cáo Xuất – Nhập – Tồn & Thẻ kho",
     "category": "Báo cáo",
     "url": "/user-guide/cashbook-and-reports/",
-    "keywords": ["xuat nhap ton", "xnt", "the kho", "stock card", "gia tri ton kho", "ton dau ky", "ton cuoi ky", "khop xnt"],
-    "content": "Tại Báo cáo -> Báo cáo Xuất-Nhập-Tồn (/reports/inventory): (1) Chọn khoảng ngày (hoặc bấm nhanh Tháng này / Năm nay), lọc theo nhóm hàng hoặc tích 'Chỉ hiện hàng có tồn hoặc phát sinh'. (2) Bảng hiển thị song song cả Số lượng và Giá trị vốn cho 4 nhóm cột: Tồn đầu kỳ, Nhập trong kỳ, Xuất trong kỳ, Tồn cuối kỳ (cột giá trị vốn tự ẩn với SalesStaff). Phía trên có huy hiệu 'Khớp XNT' kiểm chứng Tồn cuối = Tồn đầu + Nhập - Xuất. (3) Tra soát Thẻ kho chi tiết: Nhấp trực tiếp vào Mã SKU màu xanh của sản phẩm bất kỳ để mở ngăn kéo Thẻ kho (Stock Card), xem từng giao dịch nhập/xuất/trả hàng, số lượng thay đổi, đơn giá vốn và tồn kho sau mỗi lần phát sinh; hỗ trợ xuất Excel cả bảng tổng hợp XNT lẫn từng Thẻ kho."
+    "keywords": [
+      "xuat nhap ton",
+      "xnt",
+      "the kho",
+      "stock card",
+      "gia tri ton kho",
+      "ton dau ky",
+      "ton cuoi ky",
+      "khop xnt"
+    ],
+    "content": "Tại Báo cáo -> Báo cáo Xuất-Nhập-Tồn: (1) Chọn khoảng ngày (hoặc bấm nhanh Tháng này / Năm nay), lọc theo nhóm hàng hoặc tích 'Chỉ hiện hàng có tồn hoặc phát sinh'. (2) Bảng hiển thị song song cả Số lượng và Giá trị vốn cho 4 nhóm cột: Tồn đầu kỳ, Nhập trong kỳ, Xuất trong kỳ, Tồn cuối kỳ (cột giá trị vốn tự ẩn với SalesStaff). Phía trên có huy hiệu 'Khớp XNT' kiểm chứng Tồn cuối = Tồn đầu + Nhập - Xuất. (3) Tra soát Thẻ kho chi tiết: Nhấp trực tiếp vào Mã SKU màu xanh của sản phẩm bất kỳ để mở ngăn kéo Thẻ kho (Stock Card), xem từng giao dịch nhập/xuất/trả hàng, số lượng thay đổi, đơn giá vốn và tồn kho sau mỗi lần phát sinh; hỗ trợ xuất Excel cả bảng tổng hợp XNT lẫn từng Thẻ kho."
   },
   {
     "id": "report-profit",
-    "title": "Cách xem Báo cáo Lợi nhuận đa chiều (/reports/profit)",
+    "title": "Cách xem Báo cáo Lợi nhuận đa chiều",
     "category": "Báo cáo",
     "url": "/user-guide/cashbook-and-reports/",
-    "keywords": ["bao cao loi nhuan", "doanh thu thuan", "cogs", "loi nhuan gop", "loi nhuan rong", "ty suat", "4 tab excel", "da chieu"],
-    "content": "Báo cáo Lợi nhuận (/reports/profit) chỉ dành cho Admin và Kế toán: (1) Chọn 4 góc nhìn ở góc trên phải: Theo Thời gian (gom theo Ngày hoặc Tháng), Theo Hóa đơn, Theo Nhóm / SP (xem sản phẩm nào lãi nhất) và Theo Khách hàng. (2) 4 chỉ số tổng hợp: Doanh thu thuần (= Tổng bán - Chiết khấu HĐ - Trả lại), Giá vốn hàng bán (COGS), Lợi nhuận gộp (= Doanh thu thuần - COGS, kèm Tỷ suất %) và Lợi nhuận ròng (= Lợi nhuận gộp - Chi phí hoạt động từ Sổ quỹ). (3) Có biểu đồ cột đối chiếu Doanh thu thuần vs Lợi nhuận gộp và nút 'Xuất Excel 4 tab' tải cả 4 góc phân tích về cùng 1 file Excel."
+    "keywords": [
+      "bao cao loi nhuan",
+      "doanh thu thuan",
+      "cogs",
+      "loi nhuan gop",
+      "loi nhuan rong",
+      "ty suat",
+      "4 tab excel",
+      "da chieu"
+    ],
+    "content": "Báo cáo Lợi nhuận chỉ dành cho Admin và Kế toán: (1) Chọn 4 góc nhìn ở góc trên phải: Theo Thời gian (gom theo Ngày hoặc Tháng), Theo Hóa đơn, Theo Nhóm / SP (xem sản phẩm nào lãi nhất) và Theo Khách hàng. (2) 4 chỉ số tổng hợp: Doanh thu thuần (= Tổng bán - Chiết khấu HĐ - Trả lại), Giá vốn hàng bán (COGS), Lợi nhuận gộp (= Doanh thu thuần - COGS, kèm Tỷ suất %) và Lợi nhuận ròng (= Lợi nhuận gộp - Chi phí hoạt động từ Sổ quỹ). (3) Có biểu đồ cột đối chiếu Doanh thu thuần vs Lợi nhuận gộp và nút 'Xuất Excel 4 tab' tải cả 4 góc phân tích về cùng 1 file Excel."
   },
   {
     "id": "settings-printers-and-vietqr",
-    "title": "Thiết lập Máy in kép, Khổ giấy, Thông tin cửa hàng & VietQR (/settings)",
+    "title": "Thiết lập Máy in kép, Khổ giấy, Thông tin cửa hàng & VietQR",
     "category": "Thiết lập",
     "url": "/user-guide/system-settings/",
-    "keywords": ["thiet lap may in", "in nhanh", "silent print", "vietqr", "ngan hang", "chan trang", "thong tin cua hang", "in thu"],
-    "content": "Tại Thiết lập -> Thiết lập Máy in & Mẫu in (/settings): (1) Máy in cục bộ (lưu riêng cho từng máy trạm): Bật 'In nhanh' để bỏ qua hộp thoại xác nhận khi chạy ứng dụng FinDesk Desktop; chọn Máy in đích và Khổ giấy (A4 Dọc, A5 Dọc, A5 Ngang, K80) riêng cho Mẫu 1 (Phiếu Giao Hàng) và Mẫu 2 (Phiếu Tính Tiền); bật 'Tự động in tuần tự cả 2 mẫu khi nhấn F9 trên POS'; bấm 'In thử Mẫu 1/2' để kiểm tra rồi bấm 'Lưu cấu hình máy in máy trạm'. (2) Thông tin Cửa hàng & VietQR (áp dụng toàn hệ thống): Nhập Tên cửa hàng, SĐT, Địa chỉ, lời chân trang riêng cho 2 mẫu phiếu; chọn Ngân hàng (hỗ trợ hơn 48 ngân hàng Việt Nam), nhập Số tài khoản và Tên chủ tài khoản để xem trước mã VietQR cục bộ và bấm 'Lưu thông tin Mẫu in & VietQR'."
+    "keywords": [
+      "thiet lap may in",
+      "in nhanh",
+      "silent print",
+      "vietqr",
+      "ngan hang",
+      "chan trang",
+      "thong tin cua hang",
+      "in thu"
+    ],
+    "content": "Tại Thiết lập -> Thiết lập Máy in & Mẫu in: (1) Máy in cục bộ (lưu riêng cho từng máy trạm): Bật 'In nhanh' để bỏ qua hộp thoại xác nhận khi chạy ứng dụng FinDesk Desktop; chọn Máy in đích và Khổ giấy (A4 Dọc, A5 Dọc, A5 Ngang, K80) riêng cho Mẫu 1 (Phiếu Giao Hàng) và Mẫu 2 (Phiếu Tính Tiền); bật 'Tự động in tuần tự cả 2 mẫu khi nhấn F9 trên POS'; bấm 'In thử Mẫu 1/2' để kiểm tra rồi bấm 'Lưu cấu hình máy in máy trạm'. (2) Thông tin Cửa hàng & VietQR (áp dụng toàn hệ thống): Nhập Tên cửa hàng, SĐT, Địa chỉ, lời chân trang riêng cho 2 mẫu phiếu; chọn Ngân hàng (hỗ trợ hơn 48 ngân hàng Việt Nam), nhập Số tài khoản và Tên chủ tài khoản để xem trước mã VietQR cục bộ và bấm 'Lưu thông tin Mẫu in & VietQR'."
   },
   {
     "id": "settings-period-lock-and-audit",
-    "title": "Khóa sổ định kỳ, Nhật ký thao tác & Phân quyền tài khoản (/settings)",
+    "title": "Khóa sổ định kỳ, Nhật ký thao tác & Phân quyền tài khoản",
     "category": "Thiết lập",
     "url": "/user-guide/system-settings/",
-    "keywords": ["khoa so", "mo khoa so", "nhat ky thao tac", "audit log", "luu tru nhat ky", "tai khoan", "phan quyen", "tham so nghiep vu", "xuat am kho"],
-    "content": "Các tab quản trị trong Thiết lập (/settings): (1) Khóa sổ định kỳ (Admin & Kế toán): Chọn ngày chốt sổ cuối tháng/quý và bấm Khóa sổ; hệ thống chặn mọi thao tác Tạo/Sửa/Hủy hóa đơn, phiếu nhập, trả hàng, phiếu thu chi có ngày <= ngày khóa sổ. Khi cần sửa lại dữ liệu cũ, có thể bấm Mở khóa sổ và bắt buộc nhập lý do. (2) Nhật ký thao tác (Admin): Tra cứu toàn bộ lịch sử tạo/sửa/hủy chứng từ, đổi giá bán kèm tên tài khoản, tên máy tính, thời gian và bảng so sánh giá trị Trước/Sau; hỗ trợ nén lưu trữ nhật ký cũ để giữ máy chủ chạy nhanh. (3) Tài khoản & Phân quyền (Admin): Tạo nhân viên mới, đổi vai trò, khóa tài khoản hoặc đặt lại mật khẩu. (4) Tham số Nghiệp vụ: Bật/tắt các quy tắc hệ thống như Cho phép xuất âm kho."
+    "keywords": [
+      "khoa so",
+      "mo khoa so",
+      "nhat ky thao tac",
+      "audit log",
+      "luu tru nhat ky",
+      "tai khoan",
+      "phan quyen",
+      "tham so nghiep vu",
+      "xuat am kho"
+    ],
+    "content": "Các tab quản trị trong Thiết lập: (1) Khóa sổ định kỳ (Admin & Kế toán): Chọn ngày chốt sổ cuối tháng/quý và bấm Khóa sổ; hệ thống chặn mọi thao tác Tạo/Sửa/Hủy hóa đơn, phiếu nhập, trả hàng, phiếu thu chi có ngày <= ngày khóa sổ. Khi cần sửa lại dữ liệu cũ, có thể bấm Mở khóa sổ và bắt buộc nhập lý do. (2) Nhật ký thao tác (Admin): Tra cứu toàn bộ lịch sử tạo/sửa/hủy chứng từ, đổi giá bán kèm tên tài khoản, tên máy tính, thời gian và bảng so sánh giá trị Trước/Sau; hỗ trợ nén lưu trữ nhật ký cũ để giữ máy chủ chạy nhanh. (3) Tài khoản & Phân quyền (Admin): Tạo nhân viên mới, đổi vai trò, khóa tài khoản hoặc đặt lại mật khẩu. (4) Tham số Nghiệp vụ: Bật/tắt các quy tắc hệ thống như Cho phép xuất âm kho."
   },
   {
     "id": "settings-backup-and-restore",
-    "title": "Sao lưu tự động & Phục hồi dữ liệu PostgreSQL (/settings)",
+    "title": "Sao lưu tự động & Phục hồi dữ liệu PostgreSQL",
     "category": "Thiết lập",
     "url": "/user-guide/system-settings/",
-    "keywords": ["sao luu", "backup", "phuc hoi", "khoi phuc", "restore", "22:00", "30 ngay", "nas", "google drive", "onedrive", "zip"],
-    "content": "Tại Thiết lập -> Sao lưu & Phục hồi dữ liệu (/settings, dành cho Admin): (1) Cấu hình tự động: Bật 'Tự động sao lưu hằng ngày', chọn khung giờ (mặc định 22:00) và số ngày lưu giữ luân phiên (mặc định 30 ngày). Chọn Thư mục lưu chính trên máy chủ (mặc định C:\\ProgramData\\FinDesk\\Backups) và rất nên chọn thêm Thư mục đồng bộ phụ (ổ D:, NAS, Google Drive hoặc OneDrive). Có thể bấm 'Sao lưu ngay' bất kỳ lúc nào. (2) Danh sách bản sao lưu (.zip): Cho phép bấm 'Tải về' để lưu dự phòng ra USB, hoặc bấm 'Khôi phục' để đưa dữ liệu về đúng thời điểm bản sao lưu đó (trong lúc khôi phục, các máy trạm tạm thấy thông báo bảo trì ít giây để tránh ghi dữ liệu chồng chéo)."
+    "keywords": [
+      "sao luu",
+      "backup",
+      "phuc hoi",
+      "khoi phuc",
+      "restore",
+      "22:00",
+      "30 ngay",
+      "nas",
+      "google drive",
+      "onedrive",
+      "zip"
+    ],
+    "content": "Tại Thiết lập -> Sao lưu & Phục hồi dữ liệu (dành cho Admin): (1) Cấu hình tự động: Bật 'Tự động sao lưu hằng ngày', chọn khung giờ (mặc định 22:00) và số ngày lưu giữ luân phiên (mặc định 30 ngày). Chọn Thư mục lưu chính trên máy chủ (mặc định C:\\ProgramData\\FinDesk\\Backups) và rất nên chọn thêm Thư mục đồng bộ phụ (ổ D:, NAS, Google Drive hoặc OneDrive). Có thể bấm 'Sao lưu ngay' bất kỳ lúc nào. (2) Danh sách bản sao lưu (.zip): Cho phép bấm 'Tải về' để lưu dự phòng ra USB, hoặc bấm 'Khôi phục' để đưa dữ liệu về đúng thời điểm bản sao lưu đó (trong lúc khôi phục, các máy trạm tạm thấy thông báo bảo trì ít giây để tránh ghi dữ liệu chồng chéo)."
   },
   {
     "id": "troubleshooting-common-issues",
     "title": "Xử lý các sự cố thường gặp khi vận hành FinDesk",
     "category": "Hỗ trợ",
     "url": "/support/troubleshooting-and-faq/",
-    "keywords": ["su co", "loi", "khong ket noi duoc", "connection refused", "qua thoi gian cho", "firewall", "private network", "webview2", "in lech", "doi may chu"],
-    "content": "Hướng dẫn tự khắc phục sự cố thường gặp: (1) Máy trạm không kết nối được máy chủ: Kiểm tra máy chủ đã bật nguồn và cùng Wi-Fi/LAN chưa; kiểm tra IP máy chủ có bị đổi không (vào Cấu hình IP Máy chủ LAN trên màn hình đăng nhập để cập nhật); trên Windows của máy chủ đảm bảo kết nối mạng đang chọn Private network (không phải Public) và phần mềm diệt virus không chặn cổng 5000. (2) Lỗi thiếu WebView2 Runtime khi mở app Windows: Chạy MicrosoftEdgeWebview2Setup.exe bằng quyền Administrator rồi bấm Thử kết nối lại. (3) Máy in lệch khổ hoặc không in thẳng khi bấm F9: Kiểm tra đã bật 'In nhanh' và chọn đúng khổ A4/A5/K80 trong Thiết lập -> Máy in & Mẫu in; lưu ý in thẳng không hộp thoại chỉ hoạt động trên ứng dụng FinDesk Desktop (trình duyệt web sẽ mở hộp thoại Print). (4) Đổi máy chủ mới: Cài ServerSetup.exe lên máy mới, chép file backup .zip mới nhất vào thư mục backup chính và bấm Khôi phục."
+    "keywords": [
+      "su co",
+      "loi",
+      "khong ket noi duoc",
+      "connection refused",
+      "qua thoi gian cho",
+      "firewall",
+      "private network",
+      "webview2",
+      "in lech",
+      "doi may chu"
+    ],
+    "content": "Hướng dẫn tự khắc phục sự cố thường gặp: (1) Máy trạm không kết nối được máy chủ: Kiểm tra máy chủ đã bật nguồn và cùng Wi-Fi/LAN chưa; kiểm tra IP máy chủ có bị đổi không (vào Cấu hình IP Máy chủ LAN trên màn hình đăng nhập để cập nhật); trên Windows của máy chủ đảm bảo kết nối mạng đang chọn Private network (không phải Public) và phần mềm diệt virus không chặn cổng 5000. (2) Lỗi thiếu WebView2 Runtime khi mở app Windows: Chạy MicrosoftEdgeWebview2Setup.exe bằng quyền Administrator rồi bấm Thử kết nối lại. (3) Máy in lệch khổ hoặc không in thẳng khi bấm F9: Kiểm tra đã bật 'In nhanh' và chọn đúng khổ A4/A5/K80 trong Thiết lập -> Máy in & Mẫu in; lưu ý in thẳng không hộp thoại chỉ hoạt động trên ứng dụng FinDesk Desktop (trình duyệt web sẽ mở hộp thoại Print). (4) Đổi máy chủ mới: Cài ServerSetup.exe lên máy mới, chép file backup.zip mới nhất vào thư mục backup chính và bấm Khôi phục."
   }
 ]
