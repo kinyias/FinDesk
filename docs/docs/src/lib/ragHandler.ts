@@ -1,7 +1,4 @@
-import type { APIRoute } from 'astro';
-import knowledgeBase from '../../data/findesk-rag-knowledge.json';
-
-export const prerender = false;
+import knowledgeBase from '../data/findesk-rag-knowledge.json';
 
 interface KnowledgeChunk {
 	id: string;
@@ -24,7 +21,6 @@ const MODEL_FALLBACK_CHAIN: ModelCandidate[] = [
 	{ id: 'allam-2-7b', supportsReasoningEffort: false },
 ];
 
-// Ghi nhớ tạm thời các model vừa bị 429/5xx để bỏ qua ngay trong thời gian chờ hồi quota
 const modelCooldownUntil = new Map<string, number>();
 
 function parseRetryAfterMs(retryAfterHeader: string | null): number {
@@ -97,7 +93,10 @@ async function callGroqModel(
 	candidate: ModelCandidate,
 	apiKey: string,
 	messages: Array<{ role: string; content: string }>,
-): Promise<{ ok: true; answer: string; model: string } | { ok: false; status: number; retryable: boolean; retryAfterMs: number; message: string }> {
+): Promise<
+	| { ok: true; answer: string; model: string }
+	| { ok: false; status: number; retryable: boolean; retryAfterMs: number; message: string }
+> {
 	const payload: Record<string, unknown> = {
 		model: candidate.id,
 		messages,
@@ -135,7 +134,9 @@ async function callGroqModel(
 			};
 		}
 
-		const data = await res.json();
+		const data = (await res.json()) as {
+			choices?: Array<{ message?: { content?: string } }>;
+		};
 		const answer = data?.choices?.[0]?.message?.content?.trim();
 		if (!answer) {
 			return {
@@ -161,18 +162,17 @@ async function callGroqModel(
 	}
 }
 
-export const POST: APIRoute = async ({ request }) => {
-	const apiKey = import.meta.env.GROQ_API_KEY || process.env.GROQ_API_KEY;
+export async function handleRagChatRequest(request: Request, apiKey: string | undefined): Promise<Response> {
 	if (!apiKey) {
 		return new Response(
-			JSON.stringify({ error: 'Chưa cấu hình GROQ_API_KEY trong file .env.' }),
+			JSON.stringify({ error: 'Chưa cấu hình GROQ_API_KEY trên máy chủ.' }),
 			{ status: 500, headers: { 'Content-Type': 'application/json' } },
 		);
 	}
 
 	let body: { question?: string; history?: Array<{ role: 'user' | 'assistant'; content: string }> };
 	try {
-		body = await request.json();
+		body = (await request.json()) as typeof body;
 	} catch {
 		return new Response(JSON.stringify({ error: 'Dữ liệu gửi lên không hợp lệ.' }), {
 			status: 400,
@@ -219,7 +219,6 @@ ${contextText}`;
 	const activeModels = MODEL_FALLBACK_CHAIN.filter(
 		(m) => (modelCooldownUntil.get(m.id) ?? 0) <= now,
 	);
-	// Nếu tất cả đều đang cooldown, thử lại toàn bộ từ đầu theo thứ tự ưu tiên
 	const candidates = activeModels.length > 0 ? activeModels : MODEL_FALLBACK_CHAIN;
 
 	let lastErrorStatus = 502;
@@ -243,13 +242,8 @@ ${contextText}`;
 
 		if (result.retryable) {
 			modelCooldownUntil.set(candidate.id, Date.now() + result.retryAfterMs);
-			console.warn(
-				`[RAG Fallback] Model ${candidate.id} failed (${result.status}), cooling down ${Math.round(result.retryAfterMs / 1000)}s`,
-			);
 			continue;
 		}
-
-		// Lỗi không phải rate-limit/server (ví dụ 401 key sai) -> dừng ngay
 		break;
 	}
 
@@ -262,4 +256,4 @@ ${contextText}`;
 		status: lastErrorStatus === 429 ? 429 : 502,
 		headers: { 'Content-Type': 'application/json' },
 	});
-};
+}

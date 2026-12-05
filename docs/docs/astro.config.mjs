@@ -1,11 +1,59 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
-import node from '@astrojs/node';
+import fs from 'node:fs';
+import path from 'node:path';
+
+/**
+ * Vite dev-only middleware so `npm run dev` still serves `/api/rag-chat`
+ * while production builds output pure static HTML + Cloudflare Pages Functions (`functions/api/rag-chat.ts`).
+ */
+function devRagApiPlugin() {
+	return {
+		name: 'findesk-dev-rag-api',
+		/** @param {import('vite').ViteDevServer} server */
+		configureServer(server) {
+			server.middlewares.use('/api/rag-chat', async (req, res, next) => {
+				if (req.method !== 'POST') return next();
+				try {
+					const chunks = [];
+					for await (const chunk of req) chunks.push(chunk);
+					const rawBody = Buffer.concat(chunks).toString('utf8');
+
+					let apiKey = process.env.GROQ_API_KEY;
+					if (!apiKey) {
+						const envPath = path.resolve(process.cwd(), '.env');
+						if (fs.existsSync(envPath)) {
+							const match = fs.readFileSync(envPath, 'utf8').match(/^GROQ_API_KEY=(.+)$/m);
+							if (match) apiKey = match[1].trim().replace(/^['"]|['"]$/g, '');
+						}
+					}
+
+					const mod = await server.ssrLoadModule('/src/lib/ragHandler.ts');
+					const webReq = new Request('http://localhost/api/rag-chat', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: rawBody,
+					});
+					const webRes = await mod.handleRagChatRequest(webReq, apiKey);
+					res.statusCode = webRes.status;
+					res.setHeader('Content-Type', 'application/json');
+					res.end(await webRes.text());
+				} catch (err) {
+					res.statusCode = 500;
+					res.setHeader('Content-Type', 'application/json');
+					res.end(JSON.stringify({ error: err instanceof Error ? err.message : 'Dev RAG error' }));
+				}
+			});
+		},
+	};
+}
 
 // https://starlight.astro.build/reference/configuration/
 export default defineConfig({
-	adapter: node({ mode: 'standalone' }),
+	vite: {
+		plugins: [devRagApiPlugin()],
+	},
 	integrations: [
 		starlight({
 			title: 'Hướng dẫn FinDesk',
