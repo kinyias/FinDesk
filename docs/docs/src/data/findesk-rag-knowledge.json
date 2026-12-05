@@ -1,0 +1,90 @@
+[
+  {
+    "id": "overview-and-roles",
+    "title": "Giới thiệu FinDesk & Phân quyền sử dụng",
+    "category": "Làm quen",
+    "url": "/getting-started/overview/",
+    "keywords": ["gioi thieu", "findesk", "phan quyen", "admin", "accountant", "salesstaff", "ke toan", "ban hang", "tai khoan mac dinh", "mat khau"],
+    "content": "FinDesk là phần mềm Kế toán & Bán hàng nội địa chạy trên mạng LAN nội bộ (không cần Internet). Hệ thống có 3 nhóm tài khoản: (1) Quản trị viên (Admin): toàn quyền sử dụng, tạo tài khoản nhân viên, xem nhật ký thao tác, sao lưu & phục hồi dữ liệu. (2) Kế toán (Accountant): thêm/sửa hàng hóa, lập phiếu nhập hàng, trả hàng NCC, khóa sổ định kỳ, xem báo cáo Xuất-Nhập-Tồn, Công nợ và Lợi nhuận. (3) Nhân viên bán hàng (SalesStaff): bán hàng trên POS, xem tồn kho, tạo hóa đơn bán, nhận khách trả hàng, lập phiếu thu/chi cơ bản, nhưng bị ẩn hoàn toàn giá vốn nhập và báo cáo lợi nhuận. Tài khoản quản trị mặc định khi mới cài là admin / Admin@123."
+  },
+  {
+    "id": "tech-stack",
+    "title": "Công nghệ sử dụng trong dự án FinDesk",
+    "category": "Công nghệ",
+    "url": "/getting-started/overview/",
+    "keywords": ["cong nghe", "tech stack", "dotnet", "react", "postgresql", "webview2", "signalr", "kien truc"],
+    "content": "FinDesk được xây dựng theo mô hình C# Hybrid React trên mạng LAN: Backend dùng ASP.NET Core (.NET 10 LTS) kết hợp EF Core 10 và Dapper; Cơ sở dữ liệu PostgreSQL 16 bảo đảm an toàn giao dịch khi nhiều máy bán hàng cùng lúc; Đồng bộ tồn kho và trạng thái máy trạm thời gian thực qua SignalR; Ứng dụng Desktop Windows dùng C# WPF + Microsoft WebView2 hỗ trợ in im lặng không cần hộp thoại; Giao diện người dùng dùng React 18, TypeScript, Vite, Ant Design 5 và Tailwind CSS."
+  },
+  {
+    "id": "install-and-lan",
+    "title": "Cài đặt & Kết nối máy chủ – máy trạm LAN",
+    "category": "Cài đặt",
+    "url": "/getting-started/install-and-lan/",
+    "keywords": ["cai dat", "lan", "may chu", "may tram", "ip tinh", "serversetup", "clientsetup", "trinh duyet", "private network"],
+    "content": "Mô hình gồm 1 Máy chủ trung tâm (chạy ServerSetup.exe, nên đặt IP LAN tĩnh như 192.168.1.100 và chọn mạng Private network trên Windows) và nhiều Máy trạm (chạy ClientSetup.exe). Khi mở máy trạm lần đầu, chọn Máy trạm, nhập địa chỉ máy chủ http://192.168.1.100:5000, bấm Kiểm tra kết nối rồi Lưu cấu hình. Ngoài ra, mọi máy tính hoặc điện thoại cùng Wi-Fi cửa hàng có thể mở trực tiếp http://192.168.1.100:5000 trên trình duyệt web."
+  },
+  {
+    "id": "login-and-overview-ui",
+    "title": "Đăng nhập & Màn hình Tổng quan",
+    "category": "Hướng dẫn sử dụng",
+    "url": "/user-guide/login-and-overview/",
+    "keywords": ["dang nhap", "tong quan", "kpi", "doanh thu", "bieu do", "ton kho thap", "may tram online"],
+    "content": "Tại màn hình Đăng nhập (/login), nhập Tên đăng nhập và Mật khẩu (mặc định admin / Admin@123), hoặc bấm Cấu hình IP Máy chủ LAN để đổi địa chỉ máy chủ. Sau khi vào màn hình Tổng quan (/): Góc trên hiển thị trạng thái kết nối LAN xanh và nút Bán hàng nhanh; 4 thẻ KPI hiển thị Doanh thu hôm nay, Tổng công nợ (phải thu/phải trả), Cảnh báo tồn kho thấp và số máy trạm đang kết nối; bên dưới có biểu đồ Doanh thu & Lợi nhuận 7 ngày/30 ngày, Top 5 khách nợ cao, Top 5 hàng bán chạy và danh sách máy trạm đang online."
+  },
+  {
+    "id": "products-and-partners",
+    "title": "Quản lý Hàng hóa, Khách hàng & Nhà cung cấp",
+    "category": "Hướng dẫn sử dụng",
+    "url": "/user-guide/products-and-partners/",
+    "keywords": ["hang hoa", "san pham", "import excel", "ton dau ky", "khach hang", "nha cung cap", "doi tac", "no dau ky"],
+    "content": "Trong mục Hàng hóa (/products): gõ tên tiếng Việt không dấu, mã SKU hoặc quét mã vạch để tìm nhanh; lọc theo cây Nhóm hàng, tồn kho dưới định mức hoặc hết hàng. Bấm + Thêm hàng hóa để tạo mới, hoặc dùng Import Excel (tải file mẫu -> tải lên kiểm tra -> xác nhận) để nhập hàng loạt. Bấm dấu + đầu dòng để sửa hoặc đặt Tồn đầu kỳ. Trong mục Đối tác (/partners/customers và /partners/suppliers): hỗ trợ phân loại Khách hàng, Nhà cung cấp hoặc Vừa KH vừa NCC; có bộ lọc Chỉ hiện đang có nợ và chức năng gán công nợ đầu kỳ."
+  },
+  {
+    "id": "pos-and-sales",
+    "title": "Bán hàng POS, Phím tắt & Hóa đơn bán hàng",
+    "category": "Bán hàng",
+    "url": "/user-guide/pos-and-sales/",
+    "keywords": ["pos", "ban hang", "phim tat", "f3", "f4", "f9", "alt+1", "alt+2", "luu tam", "ghi no", "hoa don", "huy phieu"],
+    "content": "Trên màn hình Bán hàng POS (/pos): dùng + Thêm đơn để mở nhiều tab giỏ hàng tiếp nhiều khách cùng lúc. Phím tắt: F3 nhảy vào ô tìm hàng/quét mã vạch; F4 nhảy vào ô chọn khách hàng; F9 Thanh toán & In cả 2 mẫu; Alt+1 in Phiếu giao hàng; Alt+2 in Phiếu tính tiền. Có thể chỉnh trực tiếp số lượng, đơn giá, chiết khấu (đ hoặc %), ghi chú từng dòng, chọn Tiền mặt/Chuyển khoản, bấm Trả đủ hoặc Ghi nợ 100%, hoặc Lưu tạm. Tại Giao dịch -> Hóa đơn (/sales-invoices), bấm dấu + đầu dòng để xem chi tiết hàng hóa, lịch sử thu tiền, in lại 2 mẫu, tạo phiếu khách trả hàng hoặc Hủy phiếu (yêu cầu nhập lý do, tự hoàn kho và trừ công nợ)."
+  },
+  {
+    "id": "dual-print-and-vietqr",
+    "title": "Cơ chế In 2 Mẫu Độc lập & Mã VietQR",
+    "category": "In ấn",
+    "url": "/user-guide/pos-and-sales/",
+    "keywords": ["in 2 mau", "phieu giao hang", "phieu tinh tien", "an gia", "vietqr", "qr chuyen khoan", "kho giay", "a4", "a5", "k80"],
+    "content": "Từ 1 hóa đơn bán hàng, FinDesk xuất 2 mẫu độc lập: (1) Mẫu 1 - Phiếu Giao Hàng: dành cho thủ kho và tài xế kiểm đếm, chỉ hiện tên hàng, ĐVT, số lượng, quy cách và chữ ký 3 bên, ẩn hoàn toàn đơn giá, thành tiền và công nợ. (2) Mẫu 2 - Phiếu Tính Tiền: dành cho thu ngân và khách hàng, hiện đầy đủ đơn giá, chiết khấu, thành tiền, khách đã trả, nợ cũ, tổng nợ hiện tại, số tiền bằng chữ và mã QR chuyển khoản VietQR tự động sinh offline không cần Internet. Hỗ trợ 4 khổ giấy: A4, A5 Dọc, A5 Ngang và K80 (máy in nhiệt)."
+  },
+  {
+    "id": "purchases-and-returns",
+    "title": "Nhập hàng, Phân bổ chi phí & Trả hàng",
+    "category": "Kho & Nhập hàng",
+    "url": "/user-guide/purchases-and-returns/",
+    "keywords": ["nhap hang", "phieu nhap", "phan bo chi phi", "gia von", "lui ngay", "tra hang", "khach tra hang", "tra hang ncc"],
+    "content": "Mục Nhập hàng (/purchases) dành cho Admin và Kế toán. Khi lập phiếu nhập (/purchases/new), nhập số lượng, đơn giá mua và chi phí vận chuyển/bốc xếp hoặc chiết khấu chung: phần mềm tự động phân bổ theo tỷ lệ giá trị vào từng dòng hàng để tính Giá nhập thực tế và cập nhật giá vốn bình quân. Nếu nhập bổ sung hóa đơn ngày cũ, hệ thống tự động tính lại giá vốn từ ngày đó đến hiện tại. Mục Trả hàng (/returns) gồm Khách trả hàng (THB - nhập lại kho theo đúng giá vốn hóa đơn bán gốc) và Trả hàng NCC (THN - trừ đúng giá trị lô nhập gốc)."
+  },
+  {
+    "id": "cashbook-and-reports",
+    "title": "Sổ quỹ & Báo cáo Công nợ, XNT, Lợi nhuận",
+    "category": "Sổ quỹ & Báo cáo",
+    "url": "/user-guide/cashbook-and-reports/",
+    "keywords": ["so quy", "phieu thu", "phieu chi", "doi tru cong no", "bao cao cong no", "so chi tiet", "xuat nhap ton", "the kho", "loi nhuan"],
+    "content": "Tại Sổ quỹ (/cashbook): xem Quỹ đầu kỳ, Tổng thu, Tổng chi, Tồn quỹ cuối kỳ; lập Phiếu thu (PT) / Phiếu chi (PC), hỗ trợ chọn đối trừ tiền vào từng hóa đơn còn nợ cụ thể và in phiếu khổ A5. Báo cáo gồm 3 bộ: (1) Báo cáo Công nợ (/reports/debt): xem Phải thu KH / Phải trả NCC, bấm Sổ chi tiết để xem lịch sử cộng dồn và xuất Excel đối chiếu. (2) Báo cáo Xuất-Nhập-Tồn (/reports/inventory): xem song song số lượng và giá trị vốn, bấm vào Mã SKU để mở Thẻ kho chi tiết. (3) Báo cáo Lợi nhuận (/reports/profit - chỉ Admin/Kế toán): xem theo Thời gian, Hóa đơn, Nhóm/SP, Khách hàng kèm biểu đồ và Xuất Excel 4 tab."
+  },
+  {
+    "id": "settings-backup-lock",
+    "title": "Thiết lập Máy in, VietQR, Khóa sổ & Sao lưu dữ liệu",
+    "category": "Thiết lập",
+    "url": "/user-guide/system-settings/",
+    "keywords": ["thiet lap", "may in", "in nhanh", "khoa so", "sao luu", "backup", "khoi phuc", "restore", "nhat ky thao tac"],
+    "content": "Trong Thiết lập (/settings): Tab Thiết lập Máy in & Mẫu in cho phép gán máy in riêng cho Mẫu 1 và Mẫu 2 trên từng máy trạm, bật In nhanh (bỏ qua hộp thoại trên FinDesk Desktop) và cấu hình tài khoản ngân hàng VietQR. Tab Khóa sổ định kỳ giúp chốt sổ tháng/quý để không ai sửa nhầm chứng từ cũ. Tab Sao lưu & Phục hồi dữ liệu (Admin) cho phép bật sao lưu tự động hằng ngày (mặc định 22:00, giữ 30 ngày), đồng bộ sang ổ đĩa thứ 2 / NAS / Google Drive / OneDrive, bấm Sao lưu ngay hoặc Khôi phục từ file .zip."
+  },
+  {
+    "id": "troubleshooting-faq",
+    "title": "Xử lý sự cố thường gặp",
+    "category": "Hỗ trợ",
+    "url": "/support/troubleshooting-and-faq/",
+    "keywords": ["su co", "loi", "khong ket noi duoc", "qua thoi gian cho", "webview2", "may in lech", "khoa so", "doi may chu"],
+    "content": "Nếu máy trạm không kết nối được máy chủ: kiểm tra máy chủ đã bật chưa, kiểm tra IP máy chủ có bị đổi không, đảm bảo Windows trên máy chủ đang để Private network (không phải Public network) và mở cổng 5000. Nếu báo thiếu WebView2 Runtime: chạy MicrosoftEdgeWebview2Setup.exe bằng quyền Administrator. Nếu máy in lệch khổ giấy: vào Thiết lập -> Máy in & Mẫu in chọn đúng A4/A5/K80 và bấm In thử. Nếu muốn đổi máy chủ mới: cài ServerSetup.exe lên máy mới, chép file backup .zip vào C:\\ProgramData\\FinDesk\\Backups và bấm Khôi phục."
+  }
+]

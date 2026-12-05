@@ -1,0 +1,39 @@
+---
+title: Cài đặt & Kết nối Máy mạng LAN
+description: Hướng dẫn đơn giản cách cài FinDesk trên máy chủ trung tâm và kết nối thêm máy tính phụ trong cùng cửa hàng/văn phòng.
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+FinDesk hoạt động theo mô hình **1 Máy chủ trung tâm + Nhiều máy trạm** trong cùng mạng Wi-Fi hoặc mạng dây nội bộ (LAN). Toàn bộ dữ liệu được lưu tập trung tại Máy chủ để mọi máy bán hàng luôn dùng chung một số liệu tồn kho và công nợ.
+
+## 1. Yêu cầu Máy tính
+
+- **Máy chủ (1 máy duy nhất):** Windows 10 hoặc Windows 11 (64-bit), RAM từ 8 GB trở lên, ổ cứng trống tối thiểu 20 GB. Máy chủ cần được cắm mạng ổn định và bật khi cửa hàng làm việc.
+- **Máy trạm bán hàng / kế toán phụ:** Windows 10 hoặc Windows 11 (64-bit), RAM từ 4 GB trở lên, kết nối cùng mạng Wi-Fi / LAN với máy chủ.
+
+## 2. Đặt địa chỉ IP cố định cho Máy chủ
+
+Để các máy trạm luôn tìm thấy máy chủ sau mỗi lần tắt/mở modem Wi-Fi, bạn nên cố định địa chỉ IP của máy chủ (ví dụ `192.168.1.100`):
+
+- **Cách đơn giản nhất:** Nhờ kỹ thuật viên mạng gán cố định IP cho máy chủ trong trang cài đặt Router/Modem (mục *DHCP Reservation*).
+- **Hoặc cài đặt trên Windows của máy chủ:** Chuyển kết nối mạng sang chế độ **Private network** (*Mạng riêng tư*) và đặt IPv4 tĩnh là `192.168.1.100`.
+
+:::caution[Lưu ý quan trọng về Windows]
+Windows mặc định hay đặt mạng mới là **Public network** (*Mạng công cộng*). Nếu để chế độ này, tường lửa Windows sẽ chặn không cho máy trạm kết nối vào máy chủ. Hãy luôn đảm bảo máy chủ đang chọn **Private network**.
+:::
+
+## 3. Quy trình Cài đặt Bộ cài
+
+<Steps>
+1. **Cài đặt trên Máy chủ (chạy file `ServerSetup.exe`):**
+   - Nhấp chuột phải chọn **Run as Administrator**.
+   - Làm theo hướng dẫn trên màn hình (bộ cài sẽ tự động cài đặt phần mềm lưu trữ dữ liệu và dịch vụ máy chủ).
+   - Ở bước hoàn tất, ghi nhớ **địa chỉ kết nối LAN** hiển thị trên màn hình (ví dụ: `http://192.168.1.100:5000`).
+2. **Cài đặt trên Máy trạm (chạy file `ClientSetup.exe`):**
+   - Cài đặt trên từng máy tính thu ngân, máy kho hoặc máy kế toán khác trong cửa hàng.
+   - Khi mở FinDesk lần đầu, màn hình **Cấu hình Máy chủ LAN** sẽ hiện ra → chọn **Máy trạm** → nhập địa chỉ của máy chủ (ví dụ `http://192.168.1.100:5000`) → bấm **Kiểm tra kết nối**.
+   - Khi thấy báo xanh **Kết nối thành công**, bấm **Lưu cấu hình** để bắt đầu đăng nhập và làm việc.
+3. **Mở nhanh bằng trình duyệt Web (tùy chọn):**
+   - Bất kỳ máy tính, máy tính bảng hoặc điện thoại nào kết nối cùng Wi-Fi cửa hàng đều có thể mở trình duyệt (Chrome, Edge...) và gõ thẳng địa chỉ `http://192.168.1.100:5000` để sử dụng FinDesk mà không cần cài thêm phần mềm.
+</Steps>

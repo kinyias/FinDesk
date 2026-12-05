@@ -1,0 +1,39 @@
+---
+title: Giới thiệu & Phân quyền Sử dụng
+description: Tổng quan chức năng của phần mềm FinDesk và quyền hạn tương ứng của từng nhân sự trong cửa hàng/doanh nghiệp.
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+**FinDesk** là phần mềm quản lý bán hàng, kho hàng, công nợ và sổ quỹ chạy trực tiếp trên hệ thống máy tính nội bộ của cửa hàng/doanh nghiệp (không phụ thuộc mạng Internet).
+
+## Các nghiệp vụ chính trong FinDesk
+
+<CardGrid>
+  <Card title="Bán hàng tại quầy & Giao nhận" icon="approve-check-circle">
+    Hỗ trợ mở nhiều đơn cùng lúc khi đông khách, tìm nhanh bằng tên không dấu hoặc máy quét mã vạch, theo dõi nợ cũ/nợ mới và in song song 2 mẫu phiếu cho kho và khách hàng.
+  </Card>
+  <Card title="Quản lý Hàng hóa & Nhập kho" icon="document">
+    Theo dõi tồn kho thực tế, cảnh báo khi hàng xuống dưới mức tối thiểu, nhập hàng có phân bổ chi phí vận chuyển và xử lý trả hàng nhanh chóng.
+  </Card>
+  <Card title="Sổ quỹ & Công nợ Đối tác" icon="open-book">
+    Ghi nhận phiếu thu, phiếu chi tiền mặt/chuyển khoản, đối trừ tiền thanh toán cho từng hóa đơn còn nợ và in phiếu thu/chi giao khách.
+  </Card>
+  <Card title="Hệ thống Báo cáo Quản trị" icon="setting">
+    Xem báo cáo Công nợ, Xuất – Nhập – Tồn (kèm Thẻ kho chi tiết từng mặt hàng) và Báo cáo Lợi nhuận kinh doanh theo ngày, hóa đơn, sản phẩm hoặc khách hàng.
+  </Card>
+</CardGrid>
+
+## Phân quyền theo Vai trò Nhân sự
+
+Để bảo vệ thông tin giá nhập và lợi nhuận kinh doanh của cửa hàng, FinDesk chia sẵn **3 nhóm tài khoản** rõ ràng:
+
+| Vai trò | Phù hợp với ai? | Được phép làm gì? | Hạn chế bảo mật |
+| :--- | :--- | :--- | :--- |
+| **Quản trị viên (`Admin`)** | Chủ cửa hàng, Giám đốc | Toàn quyền sử dụng tất cả màn hình, tạo/khóa tài khoản nhân viên, xem nhật ký thao tác, sao lưu & phục hồi dữ liệu. | Không giới hạn |
+| **Kế toán (`Accountant`)** | Kế toán, Quản lý kho | Thêm/sửa hàng hóa, lập phiếu nhập hàng, trả hàng NCC, khóa sổ định kỳ, xem toàn bộ báo cáo Xuất–Nhập–Tồn, Công nợ và Lợi nhuận. | Không xóa/cài đặt tài khoản hệ thống hoặc sao lưu/khôi phục dữ liệu gốc |
+| **Nhân viên bán hàng (`SalesStaff`)** | Thu ngân, Nhân viên tư vấn | Bán hàng trên POS, xem danh sách hàng hóa & tồn kho, tạo hóa đơn bán, nhận khách trả hàng, lập phiếu thu/chi cơ bản, xem công nợ khách. | **Không thấy giá vốn nhập, không thấy lợi nhuận**, không được sửa giá nhập hay mở báo cáo lợi nhuận |
+
+:::tip[Lưu ý khi mới sử dụng]
+Khi mới cài đặt lần đầu, tài khoản quản trị mặc định là **`admin`** / mật khẩu **`Admin@123`**. Chủ cửa hàng nên đăng nhập, vào mục **Thiết lập → Tài khoản & Phân quyền** để đổi mật khẩu mới và tạo tài khoản riêng cho từng nhân viên.
+:::

@@ -1,0 +1,46 @@
+---
+title: 2. Hàng hóa, Khách hàng & Nhà cung cấp
+description: Hướng dẫn quản lý danh mục sản phẩm, nhập hàng loạt từ Excel, phân nhóm hàng và theo dõi khách hàng, nhà cung cấp.
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+## Quản lý Danh mục Hàng hóa
+
+Vào menu **Hàng hóa** trên thanh điều hướng để xem toàn bộ sản phẩm đang kinh doanh, giá bán và số lượng tồn kho thực tế.
+
+![Màn hình Danh mục Hàng hóa có chú thích](../../../assets/screenshots/03-products.png)
+
+### Các thao tác thường dùng
+
+1. **Tìm kiếm & Lọc nhanh ở cột trái (`1`):**
+   - **Tìm theo mã / tên:** Chỉ cần gõ tên tiếng Việt **không dấu** (ví dụ gõ `son lot dulux`), gõ mã hàng hoặc dùng máy quét mã vạch để tìm ngay sản phẩm.
+   - **Nhóm hàng:** Bấm chọn từng nhóm để lọc riêng nhóm hàng đó. Có thể bấm nút **Nhóm / ĐVT** phía trên để thêm mới hoặc chỉnh sửa tên Nhóm hàng và Đơn vị tính (`Lon`, `Thùng`, `Bao`, `Cái`...).
+   - **Lọc theo Tồn kho & Trạng thái:** Xem riêng các mặt hàng *Dưới định mức tối thiểu*, *Hết hàng* hoặc *Ngừng bán*.
+2. **Thêm mới & Nhập/Xuất Excel (`2`):**
+   - **`+ Thêm hàng hóa`:** Nhập tên hàng, mã hàng, mã vạch (nếu có), đơn vị tính, giá bán lẻ, mức tồn tối thiểu cảnh báo và quy cách sản phẩm.
+   - **`Import Excel`:** Phù hợp khi mới dùng phần mềm cần đưa hàng trăm mặt hàng vào cùng lúc. Bạn tải file Excel mẫu về điền thông tin, tải lên để phần mềm kiểm tra lỗi rồi bấm xác nhận là xong.
+   - **`Xuất Excel` & `Cột hiển thị`:** Tải bảng danh mục hiện tại ra file Excel hoặc ẩn/hiện bớt các cột không cần xem.
+3. **Xem chi tiết & Thiết lập Tồn đầu kỳ (`3`):**
+   - Bấm vào dấu **`+`** ở đầu mỗi dòng sản phẩm để mở rộng xem quy cách, ghi chú, nút **Sửa thông tin**, **Ngừng kinh doanh** hoặc **Đặt tồn đầu kỳ** (dùng khi mới chuyển từ sổ sách cũ sang phần mềm).
+   - *Lưu ý:* Cột **Giá vốn TB** chỉ hiển thị với tài khoản Quản trị viên và Kế toán; Nhân viên bán hàng sẽ không nhìn thấy cột này.
+
+---
+
+## Quản lý Khách hàng & Nhà cung cấp
+
+Vào menu **Đối tác → Khách hàng** hoặc **Đối tác → Nhà cung cấp** để quản lý danh sách đối tác và số dư công nợ hiện tại của từng người.
+
+![Màn hình Quản lý Khách hàng có chú thích](../../../assets/screenshots/10-customers.png)
+
+![Màn hình Quản lý Nhà cung cấp có chú thích](../../../assets/screenshots/11-suppliers.png)
+
+### Cách sử dụng hiệu quả
+
+<Steps>
+1. **Quản lý đối tác kiêm nhiệm (`1`):** Nếu một đơn vị vừa mua hàng của bạn vừa bán hàng cho bạn, hãy chọn phân loại **Vừa KH vừa NCC**. Phần mềm sẽ tách bạch rõ hai cột **Nợ cần thu** và **Nợ cần trả** ngay trên cùng một dòng.
+2. **Rà soát công nợ nhanh:** Tích vào ô **Chỉ hiện đang có nợ** ở cột lọc bên trái để xem ngay danh sách những khách đang còn nợ tiền hoặc những nhà cung cấp mình cần thanh toán.
+3. **Thêm mới, Sửa & Gán nợ đầu kỳ (`2`, `3`):**
+   - Bấm **`+ Thêm Khách hàng`** (hoặc **`+ Thêm Nhà cung cấp`**) để lưu tên, số điện thoại, địa chỉ giao hàng mặc định và mã số thuế.
+   - Bấm dấu **`+`** đầu dòng bất kỳ để sửa thông tin liên hệ hoặc nhập **Số dư nợ đầu kỳ** nếu khách hàng đã nợ từ trước khi dùng phần mềm.
+</Steps>

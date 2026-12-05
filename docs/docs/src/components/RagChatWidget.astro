@@ -1,0 +1,324 @@
+---
+---
+
+<div id="findesk-rag-root">
+	<button
+		id="findesk-rag-toggle"
+		type="button"
+		aria-label="Mở Trợ lý AI FinDesk"
+		title="Hỏi Trợ lý AI FinDesk"
+	>
+		<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+			<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+		</svg>
+		<span>Hỏi AI FinDesk</span>
+	</button>
+
+	<div id="findesk-rag-panel" hidden>
+		<div class="rag-header">
+			<div>
+				<strong>Trợ lý AI FinDesk</strong>
+				<small>Hỏi đáp nhanh cách dùng phần mềm</small>
+			</div>
+			<button id="findesk-rag-close" type="button" aria-label="Đóng">✕</button>
+		</div>
+
+		<div id="findesk-rag-messages" class="rag-messages">
+			<div class="rag-msg rag-bot">
+				Chào bạn! Mình là trợ lý hướng dẫn sử dụng <strong>FinDesk</strong>. Bạn cần hỏi cách bán hàng POS, in 2 mẫu, nhập kho hay xử lý sự cố nào?
+			</div>
+			<div class="rag-suggestions" id="findesk-rag-suggestions">
+				<button type="button" class="rag-chip">Cách bán hàng &amp; in 2 mẫu trên POS?</button>
+				<button type="button" class="rag-chip">Làm sao sao lưu &amp; khôi phục dữ liệu?</button>
+				<button type="button" class="rag-chip">Máy trạm không kết nối được máy chủ?</button>
+			</div>
+		</div>
+
+		<form id="findesk-rag-form" class="rag-form">
+			<input
+				id="findesk-rag-input"
+				type="text"
+				placeholder="Nhập câu hỏi của bạn..."
+				autocomplete="off"
+				required
+			/>
+			<button id="findesk-rag-send" type="submit">Gửi</button>
+		</form>
+	</div>
+</div>
+
+<style>
+	#findesk-rag-root {
+		position: fixed;
+		right: 20px;
+		bottom: 20px;
+		z-index: 9999;
+		font-family: var(--sl-font, system-ui, sans-serif);
+	}
+
+	#findesk-rag-toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		padding: 11px 16px;
+		border-radius: 9999px;
+		border: none;
+		background: #0070f4;
+		color: #ffffff;
+		font-weight: 600;
+		font-size: 14px;
+		cursor: pointer;
+		box-shadow: 0 8px 24px rgba(0, 112, 244, 0.35);
+		transition: transform 0.15s ease, background 0.15s ease;
+	}
+
+	#findesk-rag-toggle:hover {
+		background: #0052cc;
+		transform: translateY(-1px);
+	}
+
+	#findesk-rag-panel {
+		position: fixed;
+		right: 20px;
+		bottom: 74px;
+		width: min(390px, calc(100vw - 32px));
+		height: min(540px, calc(100vh - 110px));
+		background: var(--sl-color-bg, #ffffff);
+		color: var(--sl-color-text, #1e293b);
+		border: 1px solid var(--sl-color-hairline, #e2e8f0);
+		border-radius: 14px;
+		box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22);
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+	}
+
+	#findesk-rag-panel[hidden] {
+		display: none;
+	}
+
+	.rag-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 12px 14px;
+		background: #0070f4;
+		color: #ffffff;
+	}
+
+	.rag-header strong {
+		display: block;
+		font-size: 14px;
+	}
+
+	.rag-header small {
+		display: block;
+		font-size: 11px;
+		opacity: 0.9;
+	}
+
+	#findesk-rag-close {
+		background: transparent;
+		border: none;
+		color: #ffffff;
+		font-size: 16px;
+		cursor: pointer;
+		padding: 4px 6px;
+	}
+
+	.rag-messages {
+		flex: 1;
+		overflow-y: auto;
+		padding: 12px;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		font-size: 13.5px;
+		line-height: 1.5;
+	}
+
+	.rag-msg {
+		padding: 9px 12px;
+		border-radius: 10px;
+		max-width: 90%;
+		white-space: pre-wrap;
+		word-break: break-word;
+	}
+
+	.rag-bot {
+		align-self: flex-start;
+		background: var(--sl-color-bg-nav, #f1f5f9);
+		border: 1px solid var(--sl-color-hairline, #e2e8f0);
+	}
+
+	.rag-user {
+		align-self: flex-end;
+		background: #0070f4;
+		color: #ffffff;
+	}
+
+	.rag-sources {
+		margin-top: 6px;
+		padding-top: 6px;
+		border-top: 1px dashed var(--sl-color-hairline, #cbd5e1);
+		font-size: 12px;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+
+	.rag-sources a {
+		color: #0070f4;
+		text-decoration: underline;
+	}
+
+	.rag-suggestions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+
+	.rag-chip {
+		text-align: left;
+		font-size: 12px;
+		padding: 6px 10px;
+		border-radius: 8px;
+		border: 1px solid var(--sl-color-hairline, #cbd5e1);
+		background: var(--sl-color-bg, #ffffff);
+		color: var(--sl-color-text, #1e293b);
+		cursor: pointer;
+	}
+
+	.rag-chip:hover {
+		border-color: #0070f4;
+		color: #0070f4;
+	}
+
+	.rag-form {
+		display: flex;
+		gap: 8px;
+		padding: 10px;
+		border-top: 1px solid var(--sl-color-hairline, #e2e8f0);
+		background: var(--sl-color-bg-nav, #f8fafc);
+	}
+
+	#findesk-rag-input {
+		flex: 1;
+		padding: 8px 10px;
+		border-radius: 8px;
+		border: 1px solid var(--sl-color-hairline, #cbd5e1);
+		background: var(--sl-color-bg, #ffffff);
+		color: var(--sl-color-text, #1e293b);
+		font-size: 13px;
+	}
+
+	#findesk-rag-send {
+		padding: 8px 14px;
+		border-radius: 8px;
+		border: none;
+		background: #0070f4;
+		color: #ffffff;
+		font-weight: 600;
+		font-size: 13px;
+		cursor: pointer;
+	}
+
+	#findesk-rag-send:disabled {
+		opacity: 0.6;
+		cursor: not-allowed;
+	}
+</style>
+
+<script>
+	const toggleBtn = document.getElementById('findesk-rag-toggle');
+	const closeBtn = document.getElementById('findesk-rag-close');
+	const panel = document.getElementById('findesk-rag-panel');
+	const form = document.getElementById('findesk-rag-form');
+	const input = document.getElementById('findesk-rag-input');
+	const sendBtn = document.getElementById('findesk-rag-send');
+	const messagesEl = document.getElementById('findesk-rag-messages');
+	const suggestionsEl = document.getElementById('findesk-rag-suggestions');
+
+	const chatHistory = [];
+
+	toggleBtn?.addEventListener('click', () => {
+		if (!panel) return;
+		panel.hidden = !panel.hidden;
+		if (!panel.hidden) input?.focus();
+	});
+
+	closeBtn?.addEventListener('click', () => {
+		if (panel) panel.hidden = true;
+	});
+
+	function appendMsg(role, text, sources = []) {
+		if (!messagesEl) return null;
+		const div = document.createElement('div');
+		div.className = `rag-msg ${role === 'user' ? 'rag-user' : 'rag-bot'}`;
+		div.textContent = text;
+
+		if (sources && sources.length > 0) {
+			const srcWrap = document.createElement('div');
+			srcWrap.className = 'rag-sources';
+			srcWrap.innerHTML = '<span>Xem thêm:</span>';
+			for (const s of sources) {
+				const a = document.createElement('a');
+				a.href = s.url;
+				a.textContent = s.title;
+				srcWrap.appendChild(a);
+			}
+			div.appendChild(srcWrap);
+		}
+
+		messagesEl.appendChild(div);
+		messagesEl.scrollTop = messagesEl.scrollHeight;
+		return div;
+	}
+
+	async function askQuestion(question) {
+		if (!question.trim()) return;
+		if (suggestionsEl) suggestionsEl.style.display = 'none';
+
+		appendMsg('user', question);
+		const loadingEl = appendMsg('bot', 'Đang tìm hướng dẫn...');
+		if (sendBtn) sendBtn.setAttribute('disabled', 'true');
+
+		try {
+			const res = await fetch('/api/rag-chat', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ question, history: chatHistory }),
+			});
+			const data = await res.json();
+			loadingEl?.remove();
+
+			if (!res.ok || data.error) {
+				appendMsg('bot', data.error || 'Có lỗi xảy ra khi gọi trợ lý AI.');
+				return;
+			}
+
+			chatHistory.push({ role: 'user', content: question });
+			chatHistory.push({ role: 'assistant', content: data.answer });
+			appendMsg('bot', data.answer, data.sources || []);
+		} catch {
+			loadingEl?.remove();
+			appendMsg('bot', 'Không thể kết nối tới máy chủ tài liệu.');
+		} finally {
+			if (sendBtn) sendBtn.removeAttribute('disabled');
+		}
+	}
+
+	form?.addEventListener('submit', (e) => {
+		e.preventDefault();
+		const q = input instanceof HTMLInputElement ? input.value.trim() : '';
+		if (!q) return;
+		if (input instanceof HTMLInputElement) input.value = '';
+		void askQuestion(q);
+	});
+
+	suggestionsEl?.querySelectorAll('.rag-chip').forEach((chip) => {
+		chip.addEventListener('click', () => {
+			void askQuestion(chip.textContent || '');
+		});
+	});
+</script>

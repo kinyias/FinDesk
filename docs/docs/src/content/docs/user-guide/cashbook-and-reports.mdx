@@ -1,0 +1,63 @@
+---
+title: 5. Sổ quỹ & Báo cáo Kế toán
+description: Hướng dẫn thu chi tiền mặt/ngân hàng, thu nợ theo từng hóa đơn và xem 3 bộ báo cáo Công nợ, Xuất-Nhập-Tồn, Lợi nhuận.
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+## Sổ quỹ Tiền mặt & Ngân hàng
+
+Vào mục **Sổ quỹ** để quản lý toàn bộ dòng tiền thu vào – chi ra của cửa hàng (thu nợ khách hàng, trả nợ nhà cung cấp, chi phí điện nước/lương/vận chuyển...).
+
+![Màn hình Sổ quỹ Tiền mặt và Ngân hàng có chú thích](../../../assets/screenshots/12-cashbook.png)
+
+### Cách lập phiếu thu / chi và đối trừ công nợ
+
+1. **Lọc sổ quỹ (`1`):** Lọc theo ngày, lọc riêng *Phiếu thu* / *Phiếu chi*, lọc theo *Hạng mục* hoặc theo hình thức *Tiền mặt* / *Chuyển khoản*.
+2. **Theo dõi tồn quỹ tức thời (`2`):** 4 ô phía trên hiển thị rõ **Quỹ đầu kỳ**, **Tổng thu**, **Tổng chi** và **Tồn quỹ cuối kỳ**.
+3. **Lập phiếu & In phiếu thu/chi (`3`):**
+   - Bấm **`+ Lập Phiếu thu`** (khi thu tiền của khách hoặc thu khác) hoặc **`− Lập Phiếu chi`** (khi trả tiền NCC hoặc chi phí cửa hàng).
+   - Nếu chọn **Thu nợ khách hàng** hoặc **Trả nợ nhà cung cấp**, phần mềm sẽ hiện danh sách các hóa đơn còn đang nợ của đối tác đó để bạn **tích chọn thanh toán cho từng hóa đơn cụ thể** (hoặc tự động gạch nợ từ hóa đơn cũ nhất).
+   - Bấm dấu **`+`** ở đầu mỗi dòng phiếu thu/chi để xem chi tiết phân bổ, **In phiếu thu/chi (khổ A5)** giao cho khách, hoặc hủy phiếu nếu lập sai. Bấm **Xuất Excel** để tải sổ quỹ về lưu trữ.
+
+---
+
+## Báo cáo Công nợ Phải thu & Phải trả
+
+Vào **Báo cáo → Báo cáo Công nợ** để đối chiếu công nợ định kỳ với khách hàng và nhà cung cấp.
+
+![Màn hình Báo cáo Công nợ có chú thích](../../../assets/screenshots/13-report-debt.png)
+
+- **Đổi góc nhìn (`1`):** Bấm chọn **Phải thu Khách hàng** hoặc **Phải trả Nhà cung cấp** ở góc trên bên phải.
+- **Đọc số liệu tổng hợp (`2`):** Xem ngay `Nợ đầu kỳ` + `Phát sinh tăng` − `Phát sinh giảm` = `Nợ cuối kỳ`. Huy hiệu **Khớp sổ cái** màu xanh giúp bạn yên tâm số liệu tổng hợp khớp hoàn toàn với từng giao dịch chi tiết.
+- **Xem Sổ chi tiết & Gửi đối chiếu (`3`):** Bấm **`Sổ chi tiết`** ở cuối dòng của một khách hàng để xem từng hóa đơn mua hàng, phiếu thu tiền, phiếu trả hàng theo đúng ngày tháng và số nợ cộng dồn sau mỗi lần phát sinh. Bạn có thể bấm **Xuất Excel** để gửi bảng đối chiếu công nợ này qua Zalo/Email cho khách.
+
+---
+
+## Báo cáo Xuất – Nhập – Tồn & Thẻ kho
+
+Vào **Báo cáo → Báo cáo Xuất–Nhập–Tồn** để kiểm tra biến động hàng hóa cả về **Số lượng** lẫn **Giá trị tiền vốn**.
+
+![Màn hình Báo cáo Xuất Nhập Tồn có chú thích](../../../assets/screenshots/14-report-inventory.png)
+
+- **Lọc kỳ kiểm kê (`1`):** Chọn nhanh *Tháng này*, *Năm nay* hoặc khoảng ngày bất kỳ; lọc theo nhóm hàng hoặc tích chọn *Chỉ hiện hàng có tồn hoặc phát sinh*.
+- **Số liệu tổng toàn kho (`2`):** 4 thẻ phía trên cho biết tổng số lượng và tổng tiền hàng tồn đầu kỳ, nhập vào, xuất ra và tồn cuối kỳ (kèm dấu xác nhận **Khớp XNT**).
+- **Tra soát Thẻ kho từng sản phẩm (`3`):** Nếu thấy số tồn của một mặt hàng có thắc mắc, chỉ cần **nhấp chuột vào Mã SKU màu xanh** của mặt hàng đó — phần mềm sẽ mở ngay **Thẻ kho chi tiết** ghi rõ từng lần nhập, lần bán, trả hàng hay hủy phiếu đã làm tăng/giảm tồn kho như thế nào.
+
+---
+
+## Báo cáo Lợi nhuận Đa chiều
+
+Vào **Báo cáo → Báo cáo Lợi nhuận** *(chỉ dành cho Quản trị viên và Kế toán)* để đánh giá hiệu quả kinh doanh thực tế.
+
+![Màn hình Báo cáo Lợi nhuận có chú thích](../../../assets/screenshots/15-report-profit.png)
+
+<Steps>
+1. **Xem theo 4 góc nhìn (`1`):** Chuyển đổi linh hoạt giữa **Theo Thời gian** (xem theo từng Ngày hoặc từng Tháng), **Theo Hóa đơn** (xem từng đơn lời/lỗ bao nhiêu), **Theo Nhóm / SP** (mặt hàng nào mang lại lãi cao nhất) và **Theo Khách hàng**.
+2. **Hiểu 4 con số chính (`2`):**
+   - **Doanh thu thuần:** Tiền bán hàng sau khi đã trừ chiết khấu hóa đơn và hàng khách trả lại.
+   - **Giá vốn hàng bán:** Tiền vốn thực tế của lượng hàng đã xuất bán.
+   - **Lợi nhuận gộp:** Doanh thu thuần trừ đi Giá vốn (kèm **Tỷ suất %** lãi gộp).
+   - **Lợi nhuận ròng:** Lợi nhuận gộp trừ đi các khoản chi phí hoạt động (tiền mặt bằng, điện nước, vận chuyển...) đã ghi ở Sổ quỹ.
+3. **Biểu đồ & Xuất Excel 4 tab (`3`):** Biểu đồ giúp so sánh trực quan doanh thu với lợi nhuận; bấm **Xuất Excel 4 tab** để tải trọn bộ báo cáo lợi nhuận theo cả 4 góc nhìn về máy.
+</Steps>

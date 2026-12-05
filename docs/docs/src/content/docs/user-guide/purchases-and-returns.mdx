@@ -1,0 +1,49 @@
+---
+title: 4. Nhập hàng & Trả hàng
+description: Hướng dẫn lập phiếu nhập kho từ nhà cung cấp, cách chia chi phí vận chuyển vào giá vốn và lập phiếu trả hàng bán/nhập.
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+:::note[Lưu ý phân quyền]
+Chức năng **Nhập hàng** và **Trả hàng cho Nhà cung cấp** chỉ hiển thị với tài khoản **Quản trị viên** và **Kế toán** nhằm bảo mật giá nhập của cửa hàng. Nhân viên bán hàng vẫn thực hiện được thao tác **Khách trả hàng**.
+:::
+
+## Quản lý Phiếu Nhập hàng
+
+Vào **Giao dịch → Nhập hàng** để theo dõi các lần nhập kho từ nhà cung cấp, chi phí vận chuyển và số tiền còn nợ nhà cung cấp.
+
+![Màn hình Danh sách Phiếu Nhập hàng có chú thích](../../../assets/screenshots/07-purchases.png)
+
+1. **Lọc phiếu nhập (`1`):** Lọc theo khoảng ngày, theo từng nhà cung cấp hoặc theo trạng thái (*Đã nhập hàng*, *Phiếu tạm*, *Đã hủy*).
+2. **Tạo phiếu mới (`2`):** Bấm nút **`+ Nhập hàng`** để mở trang lập phiếu nhập kho.
+3. **Xem chi tiết (`3`):** Bấm dấu **`+`** ở đầu mỗi dòng phiếu nhập để kiểm tra lại từng mặt hàng đã nhập, chi phí đã phân bổ hoặc hủy phiếu nếu nhập nhầm.
+
+---
+
+## Lập Phiếu Nhập Kho & Phân bổ Chi phí
+
+![Màn hình Lập Phiếu Nhập hàng có chú thích](../../../assets/screenshots/08-purchase-editor.png)
+
+<Steps>
+1. **Tìm và thêm mặt hàng nhập (`1`):** Nhấn `F3`, tìm theo tên không dấu, mã hàng hoặc quét mã vạch rồi nhập **Số lượng**, **Đơn giá mua** và **Chiết khấu riêng của dòng** (nếu có).
+2. **Xem giá nhập thực tế sau phân bổ (`2`):** Khi nhập thêm chiết khấu chung hoặc chi phí vận chuyển/bốc xếp ở cột bên phải, phần mềm tự động chia đều theo tỷ lệ giá trị cho từng dòng hàng và hiện ngay kết quả ở cột **Phân bổ** và **Giá nhập thực tế**.
+3. **Chọn Nhà cung cấp & Hoàn tất (`3`):**
+   - Chọn **Nhà cung cấp** và kiểm tra **Ngày chứng từ nhập hàng**.
+   - Nếu bạn nhập bổ sung một hóa đơn **của ngày hôm qua hoặc tuần trước**, bạn không cần tính lại bằng tay — phần mềm sẽ tự động sắp xếp lại thứ tự thời gian và tính lại toàn bộ giá vốn hàng bán từ ngày đó cho tới hiện tại.
+   - Nhập **Tiền đã trả NCC** (hoặc bấm *Trả đủ*), sau đó bấm **Lưu phiếu tạm** hoặc **Hoàn thành** để cộng tồn kho và ghi nhận công nợ.
+</Steps>
+
+---
+
+## Quản lý Trả hàng (Khách trả & Trả lại NCC)
+
+Vào **Giao dịch → Trả hàng** để xử lý khi khách mang hàng trả lại hoặc cửa hàng trả hàng lỗi về nhà cung cấp.
+
+![Màn hình Trả hàng có chú thích](../../../assets/screenshots/09-returns.png)
+
+1. **Chọn đúng loại trả hàng (`1`):** Ở góc trên bên phải có nút chuyển nhanh giữa **Khách trả hàng (THB)** và **Trả hàng nhập NCC (THN)**.
+2. **Lập phiếu trả đối chiếu từ hóa đơn gốc (`2`, `3`):**
+   - Bấm **`+ Khách trả hàng`** (hoặc **`+ Trả hàng NCC`**), chọn hóa đơn bán hoặc phiếu nhập gốc.
+   - Phần mềm tự động liệt kê các sản phẩm có trong hóa đơn đó cùng số lượng tối đa được phép trả (tránh trả nhầm vượt quá số đã mua/bán).
+   - Chọn số lượng trả thực tế và chọn **trừ vào công nợ** hoặc **chi/thu tiền mặt hoàn lại**, rồi bấm hoàn tất. Tồn kho và công nợ sẽ tự động cập nhật ngay lập tức.

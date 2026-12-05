@@ -1,0 +1,60 @@
+---
+title: Câu hỏi Thường gặp & Xử lý Sự cố
+description: Hướng dẫn xử lý nhanh các lỗi thường gặp khi sử dụng FinDesk hàng ngày tại cửa hàng.
+---
+
+Trang này tổng hợp các tình huống thực tế hay gặp nhất và cách tự khắc phục nhanh mà không cần kiến thức kỹ thuật phức tạp.
+
+## 1. Máy trạm không kết nối được tới Máy chủ
+
+**Dấu hiệu:** Mở FinDesk trên máy trạm báo *Quá thời gian chờ* hoặc *Không kết nối được tới máy chủ*.
+
+**Cách kiểm tra lần lượt:**
+1. **Kiểm tra máy chủ đã bật chưa:** Đảm bảo máy tính làm máy chủ đang mở nguồn và kết nối cùng mạng Wi-Fi/dây LAN với máy trạm.
+2. **Kiểm tra địa chỉ IP máy chủ có bị đổi không:** Nếu máy chủ chưa đặt IP tĩnh, địa chỉ IP có thể bị đổi sau khi mất điện/khởi động lại modem. Trên máy chủ mở FinDesk kiểm tra lại địa chỉ, sau đó vào biểu tượng **Cấu hình IP Máy chủ LAN** ở màn hình đăng nhập máy trạm để cập nhật lại.
+3. **Kiểm tra chế độ mạng trên Máy chủ:** Trên Windows của máy chủ, vào **Settings → Network & internet**, đảm bảo mục *Network profile type* đang là **Private network** (không phải *Public network*).
+4. **Phần mềm diệt virus:** Nếu máy chủ cài Kaspersky, Bkav, ESET... có tường lửa riêng, cần cho phép kết nối nội bộ qua cổng `5000`.
+
+---
+
+## 2. Lỗi không mở được ứng dụng trên Windows (`WebView2 Runtime`)
+
+**Dấu hiệu:** Khi mở ứng dụng FinDesk trên máy mới cài Windows hiện thông báo thiếu thành phần `WebView2 Runtime`.
+
+**Cách xử lý:**
+1. Chạy file cài đặt `MicrosoftEdgeWebview2Setup.exe` (đi kèm trong bộ cài) bằng quyền **Administrator**.
+2. Đợi cài xong rồi mở lại FinDesk hoặc bấm nút **Thử kết nối lại** trên màn hình.
+
+---
+
+## 3. Máy in bị lệch khổ giấy hoặc không tự in khi bấm `F9`
+
+**Cách kiểm tra & chỉnh lại:**
+1. Đảm bảo máy in đã cài đúng driver trên máy tính đang ngồi (in thử được từ Windows *Print Test Page*).
+2. Vào **Thiết lập → Thiết lập Máy in & Mẫu in**:
+   - Kiểm tra đã chọn đúng **Máy in đích** cho **Mẫu 1 (Phiếu Giao Hàng)** và **Mẫu 2 (Phiếu Tính Tiền)**.
+   - Kiểm tra đúng **Khổ giấy** đang lắp trên máy (giấy cuộn nhiệt chọn `K80`, tờ A5 chọn `A5 Dọc` hoặc `A5 Ngang`, giấy văn phòng chọn `A4 Dọc`).
+   - Bật công tắc **In nhanh (bỏ qua hộp thoại xem trước)** và **Tự động in tuần tự cả 2 mẫu khi nhấn F9**.
+   - Bấm **Lưu cấu hình máy in máy trạm**, sau đó bấm **In thử Mẫu 1** / **In thử Mẫu 2** để kiểm tra kết quả.
+
+:::tip[Lưu ý nếu dùng FinDesk qua trình duyệt Chrome/Edge]
+Tính năng **In thẳng không cần xác nhận** chỉ hoạt động khi dùng qua ứng dụng **FinDesk Desktop** cài trên Windows. Nếu dùng qua trình duyệt web thông thường, trình duyệt sẽ mở hộp thoại xem trước in để bạn bấm Print.
+:::
+
+---
+
+## 4. Không sửa/hủy được hóa đơn ngày cũ
+
+**Nguyên nhân:** Kế toán trưởng hoặc Chủ cửa hàng đã thực hiện **Khóa sổ định kỳ** đến ngày đó để bảo vệ số liệu báo cáo tháng/quý.
+
+**Cách xử lý:**
+- Nếu thực sự cần điều chỉnh hóa đơn của kỳ đã khóa, liên hệ người có quyền **Quản trị viên** hoặc **Kế toán** vào mục **Thiết lập → Khóa sổ định kỳ**, thực hiện **Mở khóa sổ** (có ghi rõ lý do), sửa chứng từ xong rồi khóa sổ lại.
+
+---
+
+## 5. Cách khôi phục dữ liệu khi đổi máy tính chủ mới
+
+1. Cài đặt **`ServerSetup.exe`** lên máy tính chủ mới.
+2. Lấy file sao lưu `.zip` gần nhất (từ ổ đĩa phụ, USB hoặc thư mục Google Drive/OneDrive đã đồng bộ) chép vào thư mục sao lưu chính trên máy chủ mới (mặc định `C:\ProgramData\FinDesk\Backups`).
+3. Đăng nhập tài khoản **Admin** → vào **Thiết lập → Sao lưu & Phục hồi dữ liệu** → bấm **Khôi phục** ở dòng bản sao lưu mới nhất.
+4. Nếu máy chủ mới có địa chỉ IP khác máy cũ, cập nhật lại IP mới trên các máy trạm ở màn hình **Cấu hình IP Máy chủ LAN**.

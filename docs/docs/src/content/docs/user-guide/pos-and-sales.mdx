@@ -1,0 +1,74 @@
+---
+title: 3. Bán hàng POS, Hóa đơn & In 2 Mẫu
+description: Hướng dẫn bán hàng nhanh tại quầy bằng bàn phím/mã vạch, quản lý nhiều đơn cùng lúc, xem lại hóa đơn và in tách biệt 2 mẫu phiếu.
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+## Màn hình Bán hàng Nhanh (POS)
+
+Bấm nút xanh **Bán hàng** ở góc trên bên phải (hoặc vào **Giao dịch → Bán hàng POS**) để mở quầy bán hàng. Giao diện được thiết kế tối ưu để thu ngân thao tác siêu nhanh bằng bàn phím hoặc máy quét mã vạch.
+
+![Màn hình Bán hàng POS có chú thích](../../../assets/screenshots/04-pos.png)
+
+### Bảng Phím tắt dành cho Thu ngân
+
+| Phím tắt | Công dụng |
+| :--- | :--- |
+| **`F3`** | Nhảy nhanh vào ô **Tìm hàng hóa / Quét mã vạch** |
+| **`F4`** | Nhảy nhanh vào ô **Chọn Khách hàng** |
+| **`F9`** | **Thanh toán & In cả 2 mẫu phiếu** cùng lúc |
+| **`Alt + 1`** | In nhanh **Mẫu 1 — Phiếu Giao Hàng** |
+| **`Alt + 2`** | In nhanh **Mẫu 2 — Phiếu Tính Tiền** |
+
+### Quy trình bán một đơn hàng
+
+<Steps>
+1. **Tiếp nhiều khách cùng lúc (`1`):** Bấm **`+ Thêm đơn`** để mở thêm tab hóa đơn mới (`Đơn 1`, `Đơn 2`...). Khi khách thứ nhất đang suy nghĩ hoặc chọn thêm đồ, bạn vẫn có thể chuyển sang tab thứ 2 để tính tiền cho khách khác mà không bị mất giỏ hàng cũ.
+2. **Tìm & Thêm sản phẩm vào giỏ (`2`):** Nhấn `F3`, gõ vài chữ tên hàng (không cần gõ dấu), gõ mã hàng hoặc bắn máy quét mã vạch rồi nhấn `Enter`. Sản phẩm sẽ được thêm vào giỏ ngay lập tức kèm số tồn kho hiện có.
+3. **Chỉnh sửa số lượng, giá & ghi chú (`3`):** Tại bảng giỏ hàng bên trái, bạn có thể sửa trực tiếp **Số lượng**, **Đơn giá bán**, nhập **Chiết khấu** theo số tiền (`₫`) hoặc phần trăm (`%`), và gõ ghi chú riêng cho từng dòng (ví dụ: *mã màu sơn pha*, *giao tầng 2*).
+4. **Chọn khách, thanh toán & in phiếu (`4`):**
+   - Nhấn `F4` để chọn khách hàng (nếu khách mua không lưu tên thì để mặc định `KH-0000 — Khách lẻ`). Nếu là khách quen đang còn nợ cũ, phần mềm tự hiện ngay dòng **Nợ cũ hiện tại** màu cam.
+   - Bấm **Thông tin người nhận & giao hàng** nếu cần ghi tên/SĐT/địa chỉ người nhận hộ khác với thông tin khách hàng.
+   - Chọn hình thức **Tiền mặt** hoặc **Chuyển khoản**. Nếu khách trả đủ bấm **Trả đủ**; nếu khách mua chịu toàn bộ bấm **Ghi nợ 100%**; hoặc gõ số tiền khách đưa thực tế — phần mềm tự tính phần còn nợ hoặc tiền thừa.
+   - Bấm **Lưu tạm** nếu khách chưa chốt đơn ngay (chưa trừ tồn kho), hoặc bấm **`THANH TOÁN & IN (F9)`** để hoàn tất đơn hàng và tự động in phiếu.
+</Steps>
+
+---
+
+## Tra cứu & Xử lý Hóa đơn Bán hàng
+
+Vào **Giao dịch → Hóa đơn** để xem lại toàn bộ các đơn đã bán, phiếu tạm đang giữ hoặc các hóa đơn đã hủy.
+
+![Màn hình Hóa đơn Bán hàng có chú thích](../../../assets/screenshots/05-sales-invoices.png)
+
+### Các thao tác trên danh sách hóa đơn
+
+1. **Tìm và lọc hóa đơn (`1`):** Lọc theo ngày bán, theo tên khách hàng, hoặc lọc riêng *Phiếu tạm* / *Hoàn thành* / *Đã hủy*.
+2. **Bấm dấu `+` xem chi tiết ngay tại chỗ (`2`):** Không cần mở sang trang khác, bấm dấu `+` ở đầu dòng hóa đơn để xem ngay danh sách hàng đã bán ở tab **Chi tiết hàng hóa** và các lần khách trả tiền ở tab **Lịch sử thu tiền**.
+3. **Các nút xử lý nhanh (`3`):**
+   - **Với Phiếu tạm:** Có thể bấm *Mở trên POS* để bán tiếp, *Chốt & Thu tiền* ngay, hoặc *Xóa tạm*.
+   - **Với Hóa đơn đã hoàn thành:** Bấm **In Phiếu giao (`Alt+1`)**, **In Phiếu tiền (`Alt+2`)**, **In 2 mẫu**, **Xem mẫu**, **Khách trả hàng** (khi khách mang hàng tới trả) hoặc **Hủy phiếu** (khi lập nhầm — phần mềm bắt buộc nhập lý do hủy và tự động hoàn lại hàng vào kho cũng như trừ lại công nợ, giữ lịch sử đối soát minh bạch).
+
+---
+
+## Cơ chế In 2 Mẫu Độc lập từ Cùng 1 Hóa đơn
+
+FinDesk giải quyết bài toán thực tế tại các cửa hàng vật tư/bán buôn: **người đi giao hàng không cần biết giá bán & công nợ của khách, nhưng khách hàng cần hóa đơn đầy đủ để thanh toán.**
+
+Khi bấm **Xem mẫu**, bạn có thể kiểm tra trực quan cả 2 mẫu phiếu trước khi in:
+
+### Mẫu 1: Phiếu Giao Hàng (Dành cho Thủ kho & Tài xế — Ẩn giá)
+
+![Xem trước Mẫu 1 Phiếu Giao Hàng](../../../assets/screenshots/06a-preview-delivery.png)
+
+- Chỉ hiển thị tên/SĐT/địa chỉ người nhận, danh sách hàng hóa, đơn vị tính, **số lượng**, quy cách và khung ký xác nhận 3 bên (*Người lập phiếu – Người giao hàng – Người nhận hàng*).
+- **Ẩn hoàn toàn đơn giá, chiết khấu, thành tiền và công nợ.**
+
+### Mẫu 2: Phiếu Tính Tiền (Dành cho Thu ngân & Khách hàng — Đủ giá & VietQR)
+
+![Xem trước Mẫu 2 Phiếu Tính Tiền](../../../assets/screenshots/06b-preview-invoice.png)
+
+- Hiển thị đầy đủ **Đơn giá, Chiết khấu, Thành tiền**, **Tổng cộng**, **Khách đã trả**, **Nợ cũ**, **Tổng nợ hiện tại** và dòng **Số tiền bằng chữ** rõ ràng.
+- Tự động tạo **mã QR chuyển khoản VietQR (`2`)** chứa sẵn số tiền và mã hóa đơn để khách quét thanh toán nhanh bằng app ngân hàng mà **không cần Internet** trên máy tính cửa hàng.
+- Ở thanh công cụ trên/dưới hộp thoại (`1`, `2`, `4` ở hình Mẫu 1), bạn có thể đổi khổ giấy (`A4`, `A5 Dọc`, `A5 Ngang`, `K80` in bill nhiệt) và bấm **In cả 2 mẫu** chỉ với 1 lần nhấp chuột.

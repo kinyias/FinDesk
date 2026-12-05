@@ -1,0 +1,38 @@
+---
+title: Sổ tay Hướng dẫn Sử dụng FinDesk
+description: Tài liệu hướng dẫn thao tác từng bước kèm hình ảnh minh họa cho phần mềm Kế toán & Bán hàng FinDesk.
+template: splash
+hero:
+  tagline: Hướng dẫn dễ hiểu, từng bước kèm hình ảnh chụp thực tế dành cho Chủ cửa hàng, Kế toán, Thủ kho và Nhân viên bán hàng.
+  image:
+    alt: FinDesk Logo
+    file: ../../assets/findesk-logo.svg
+  actions:
+    - text: Bắt đầu sử dụng
+      link: /getting-started/overview/
+      icon: right-arrow
+      variant: primary
+    - text: Hướng dẫn Bán hàng POS
+      link: /user-guide/pos-and-sales/
+      icon: open-book
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+## FinDesk giúp công việc hàng ngày của bạn dễ dàng hơn
+
+<CardGrid stagger>
+	<Card title="Bán hàng Nhanh & In 2 Mẫu Độc lập" icon="approve-check-circle">
+		Lập hóa đơn trong vài giây bằng phím tắt (`F3`, `F4`, `F9`) hoặc máy quét mã vạch. Chỉ 1 lần bấm in ra đồng thời **Phiếu giao hàng** (ẩn giá cho tài xế/kho) và **Phiếu tính tiền** (đủ giá, công nợ & mã QR chuyển khoản).
+	</Card>
+	<Card title="Quản lý Kho & Giá vốn Chính xác" icon="setting">
+		Tự động tính lại giá vốn bình quân khi nhập hàng, phân bổ chi phí vận chuyển và giữ nguyên số liệu chuẩn kể cả khi nhập bổ sung hóa đơn ngày cũ.
+	</Card>
+	<Card title="Theo dõi Công nợ & Sổ quỹ Rõ ràng" icon="open-book">
+		Kiểm soát chi tiết nợ phải thu khách hàng, nợ phải trả nhà cung cấp, thu/chi tiền mặt và đối trừ theo từng hóa đơn chỉ với vài cú nhấp chuột.
+	</Card>
+	<Card title="Dùng Nhiều máy Trong mạng Nội bộ (LAN)" icon="laptop">
+		Không phụ thuộc Internet. Một máy làm máy chủ lưu dữ liệu an toàn, các máy tính thu ngân/kế toán khác cùng kết nối và cập nhật tồn kho tức thì.
+	</Card>
+</CardGrid>

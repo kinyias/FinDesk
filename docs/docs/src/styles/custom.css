@@ -1,0 +1,23 @@
+/* FinDesk Brand Palette (#0070F4 / #0052CC) for Starlight */
+:root {
+  --sl-color-accent-low: #0a254d;
+  --sl-color-accent: #0070f4;
+  --sl-color-accent-high: #9cc9ff;
+  --sl-content-width: 56rem;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #dbeafe;
+  --sl-color-accent: #0070f4;
+  --sl-color-accent-high: #004399;
+}
+
+/* Crisp tabular numerals for accounting tables and code references */
+.sl-markdown-content table {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.92rem;
+}
+
+.sl-markdown-content th {
+  white-space: nowrap;
+}

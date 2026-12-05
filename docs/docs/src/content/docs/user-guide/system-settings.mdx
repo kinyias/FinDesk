@@ -1,0 +1,59 @@
+---
+title: 6. Thiết lập Máy in, VietQR & Sao lưu Dữ liệu
+description: Hướng dẫn cài đặt 2 máy in riêng cho Phiếu giao & Phiếu tính tiền, tạo mã VietQR chuyển khoản, khóa sổ kỳ kế toán và sao lưu dữ liệu an toàn.
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+Vào mục **Thiết lập** trên thanh menu để điều chỉnh kết nối máy chủ, máy in của từng máy trạm, thông tin cửa hàng, tài khoản ngân hàng, khóa sổ định kỳ và sao lưu dữ liệu.
+
+## Thiết lập Máy in Kép & VietQR Chuyển khoản
+
+![Màn hình Thiết lập Máy in và VietQR có chú thích](../../../assets/screenshots/16-settings-print.png)
+
+### 1. Cài đặt Máy in Cục bộ cho Máy trạm (`1`)
+
+Mỗi máy tính trong cửa hàng có thể chọn bộ máy in riêng phù hợp với vị trí đặt máy:
+
+- **In nhanh (bỏ qua hộp thoại xem trước):** Bật công tắc này khi dùng ứng dụng **FinDesk Desktop** trên Windows để mỗi lần bấm in, máy in sẽ chạy thẳng ra giấy ngay lập tức mà không hiện bảng hỏi.
+- **Mẫu 1 — Phiếu Giao Hàng:** Chọn máy in dùng cho kho/giao nhận (ví dụ máy in khổ `A5 Dọc` hoặc máy in nhiệt `K80`). Bấm **In thử Mẫu 1** để kiểm tra căn lề.
+- **Mẫu 2 — Phiếu Tính Tiền / Hóa đơn:** Chọn máy in tại quầy thu ngân (ví dụ khổ `A4 Dọc` hoặc `K80`). Bấm **In thử Mẫu 2** để kiểm tra.
+- **Tự động in tuần tự cả 2 mẫu khi nhấn `F9` trên POS:** Bật lên để khi bấm `F9` chốt đơn, phần mềm tự động in lần lượt Phiếu giao rồi tới Phiếu tính tiền.
+- Sau khi chọn xong, nhớ bấm nút xanh **Lưu cấu hình máy in máy trạm**.
+
+### 2. Thông tin Cửa hàng, Chân trang & Mã VietQR (`2`)
+
+- Điền **Tên cửa hàng / Công ty**, **Số điện thoại**, **Địa chỉ** (thông tin này sẽ in ở đầu mọi hóa đơn và phiếu giao).
+- Tùy chỉnh lời cảm ơn / ghi chú giao nhận riêng cho **Chân trang Phiếu Giao Hàng** và **Chân trang Phiếu Tính Tiền**.
+- Tại mục **Cấu hình Tài khoản VietQR Động**: Chọn đúng **Ngân hàng**, nhập **Số tài khoản** và **Tên chủ tài khoản**. Khung xem trước bên cạnh sẽ hiển thị ngay mã QR mẫu; từ lúc này mọi Phiếu tính tiền in ra đều có sẵn mã QR đúng số tiền hóa đơn để khách quét chuyển khoản ngay.
+- Bấm **Lưu thông tin Mẫu in & VietQR** để áp dụng cho toàn cửa hàng.
+
+---
+
+## Sao lưu & Phục hồi Dữ liệu An toàn
+
+Chức năng này dành cho **Quản trị viên (Admin)** ở tab **Sao lưu & Phục hồi dữ liệu**, giúp bảo vệ toàn bộ sổ sách kinh doanh khỏi sự cố hỏng ổ cứng, virus hoặc thao tác nhầm.
+
+![Màn hình Sao lưu và Phục hồi dữ liệu có chú thích](../../../assets/screenshots/17-settings-backup.png)
+
+<Steps>
+1. **Bật Sao lưu Tự động Hằng ngày (`1`):**
+   - Gạt công tắc **Tự động sao lưu hằng ngày** và chọn giờ chạy (mặc định **`22:00`** cuối ngày).
+   - **Số ngày lưu giữ luân phiên:** Mặc định giữ `30` ngày gần nhất (file cũ hơn tự động dọn để không đầy ổ cứng).
+   - **Thư mục đồng bộ phụ (rất khuyến nghị):** Chọn thêm một ổ đĩa thứ 2 (ổ D:), ổ mạng NAS, hoặc thư mục **Google Drive / OneDrive** trên máy chủ. Nhờ đó, dù máy chủ có gặp sự cố phần cứng thì bản sao lưu vẫn còn nguyên trên đám mây hoặc ổ đĩa khác.
+   - Bấm **Lưu cấu hình** để ghi nhớ, hoặc bấm nút xanh **`Sao lưu ngay`** bất kỳ lúc nào trước khi kiểm kê hoặc chỉnh sửa lớn.
+2. **Tải về hoặc Khôi phục dữ liệu (`2`):**
+   - Bảng bên dưới liệt kê các bản sao lưu `.zip` đã tạo kèm ngày giờ và dung lượng.
+   - Bấm **Tải về** để cất riêng một bản dự phòng ra USB.
+   - Bấm **Khôi phục** khi cần đưa toàn bộ dữ liệu quay về thời điểm của bản sao lưu đó. Trong vài chục giây khôi phục, các máy trạm khác sẽ tạm thời thấy thông báo bảo trì để tránh ghi dữ liệu chồng chéo, sau đó mọi người làm việc lại bình thường.
+</Steps>
+
+---
+
+## Các Tab Quản trị Khác trong mục Thiết lập
+
+- **Kết nối LAN:** Kiểm tra địa chỉ máy chủ đang kết nối và chuyển nhanh địa chỉ máy chủ nếu cần.
+- **Khóa sổ định kỳ:** Kế toán / Chủ cửa hàng chọn ngày chốt sổ cuối tháng/quý. Sau khi khóa, không ai có thể tạo mới, sửa hay hủy hóa đơn có ngày trước ngày khóa sổ (tránh sai lệch báo cáo đã chốt).
+- **Nhật ký thao tác:** Ghi lại chi tiết ai đã tạo/sửa/hủy hóa đơn, đổi giá bán hay thu chi công nợ lúc mấy giờ, trên máy tính nào.
+- **Tài khoản & Phân quyền:** Tạo tài khoản mới cho nhân viên, đổi vai trò (`Admin`, `Accountant`, `SalesStaff`), khóa tài khoản nhân viên nghỉ việc hoặc cấp lại mật khẩu mới.
+- **Tham số Nghiệp vụ:** Bật/tắt tùy chọn như *Cho phép xuất âm kho* khi hàng về chưa kịp nhập phiếu mua vào phần mềm.

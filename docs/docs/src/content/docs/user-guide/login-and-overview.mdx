@@ -1,0 +1,47 @@
+---
+title: 1. Đăng nhập & Màn hình Tổng quan
+description: Hướng dẫn cách đăng nhập vào phần mềm FinDesk, kết nối máy trạm và theo dõi tình hình kinh doanh trên màn hình Tổng quan.
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+## Màn hình Đăng nhập
+
+![Màn hình Đăng nhập FinDesk có chú thích](../../../assets/screenshots/01-login.png)
+
+### Hướng dẫn thao tác
+
+1. **Nhập tài khoản (`1`):** Điền **Tên đăng nhập** và **Mật khẩu** được chủ cửa hàng cấp (tài khoản quản trị ban đầu là `admin` / `Admin@123`).
+2. **Đăng nhập vào phần mềm (`2`):** Bấm nút **Đăng nhập** (hoặc nhấn phím `Enter`) để vào màn hình làm việc.
+   - Tùy theo chức vụ được phân công (Quản trị viên, Kế toán hoặc Nhân viên bán hàng), phần mềm sẽ tự động hiển thị đúng các chức năng bạn được phép sử dụng.
+3. **Cấu hình IP Máy chủ LAN (`3`):**
+   - Chỉ cần dùng khi bạn mở FinDesk trên **máy trạm phụ** (hoặc khi máy chủ mới đổi địa chỉ mạng).
+   - Bấm vào **Cấu hình IP Máy chủ LAN**, nhập địa chỉ máy chủ (ví dụ `http://192.168.1.100:5000`), bấm kiểm tra kết nối thành công rồi lưu lại.
+
+---
+
+## Màn hình Tổng quan Kinh doanh & Vận hành
+
+Ngay sau khi đăng nhập, FinDesk hiển thị bức tranh tổng thể về doanh thu, công nợ và tồn kho của cửa hàng trong ngày.
+
+![Màn hình Tổng quan FinDesk có chú thích](../../../assets/screenshots/02-overview.png)
+
+### Ý nghĩa từng khu vực trên màn hình
+
+<Steps>
+1. **Thanh menu & Trạng thái kết nối (`1`):**
+   - **Góc trên cùng:** Hiển thị tên cửa hàng của bạn, đèn báo xanh **Đã kết nối · Máy chủ chính** (báo hiệu máy trạm đang đồng bộ dữ liệu bình thường), nút xanh **Bán hàng** để mở nhanh quầy thu ngân và menu tài khoản để đổi mật khẩu / đăng xuất.
+   - **Thanh menu xanh:** Chuyển nhanh giữa các khu vực: `Tổng quan`, `Hàng hóa`, `Giao dịch` (Nhập hàng / Hóa đơn / Trả hàng), `Đối tác` (Khách hàng / Nhà cung cấp), `Sổ quỹ`, `Báo cáo` và `Thiết lập`.
+2. **4 Thẻ Thống kê Nhanh (`2`):**
+   - **Doanh thu hôm nay:** Tổng tiền bán được trong ngày, tổng số đơn hàng và lợi nhuận ước tính *(chỉ hiện với Chủ cửa hàng / Kế toán)*.
+   - **Tổng công nợ hiện tại:** Cho biết ngay tổng tiền **khách đang nợ mình** và tổng tiền **mình đang nợ nhà cung cấp**. Bấm *Chi tiết* để xem từng người.
+   - **Cảnh báo Tồn kho thấp:** Báo số lượng mặt hàng sắp hết (tồn kho bằng hoặc thấp hơn mức tối thiểu đã đặt).
+   - **Kết nối Máy chủ LAN:** Cho biết có bao nhiêu máy tính trong cửa hàng đang mở phần mềm làm việc cùng lúc.
+3. **Biểu đồ Doanh thu & Lợi nhuận (`3`):**
+   - Bấm **`7 ngày`** hoặc **`30 ngày`** ở góc phải để xem xu hướng bán hàng theo tuần hoặc theo tháng.
+   - Rê chuột vào từng cột trên biểu đồ để xem chính xác doanh thu và số đơn hàng của ngày hôm đó.
+4. **Cảnh báo Kho & Bảng xếp hạng (`4`):**
+   - **Cảnh báo tồn kho thấp:** Liệt kê đích danh các sản phẩm sắp hết (`Tồn hiện tại / Mức tối thiểu`) để bộ phận kho kịp thời gọi hàng nhập thêm.
+   - **Top 5 Khách hàng công nợ cao & Top 5 Hàng bán chạy:** Giúp chủ cửa hàng nắm bắt khách nợ nhiều cần nhắc thu tiền và các mặt hàng bán chạy nhất trong 30 ngày qua.
+   - **Máy trạm LAN đang kết nối:** Hiển thị tên từng máy tính và nhân viên nào đang đăng nhập làm việc.
+</Steps>
