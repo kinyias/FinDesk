@@ -12,6 +12,34 @@ interface KnowledgeChunk {
 	content: string;
 }
 
+interface ModelCandidate {
+	id: string;
+	supportsReasoningEffort: boolean;
+}
+
+const MODEL_FALLBACK_CHAIN: ModelCandidate[] = [
+	{ id: 'openai/gpt-oss-120b', supportsReasoningEffort: true },
+	{ id: 'qwen/qwen3.8-27b', supportsReasoningEffort: true },
+	{ id: 'openai/gpt-oss-20b', supportsReasoningEffort: true },
+	{ id: 'allam-2-7b', supportsReasoningEffort: false },
+];
+
+// Ghi nhớ tạm thời các model vừa bị 429/5xx để bỏ qua ngay trong thời gian chờ hồi quota
+const modelCooldownUntil = new Map<string, number>();
+
+function parseRetryAfterMs(retryAfterHeader: string | null): number {
+	if (!retryAfterHeader) return 60_000;
+	const seconds = Number(retryAfterHeader);
+	if (Number.isFinite(seconds) && seconds > 0) {
+		return Math.min(Math.max(seconds * 1000, 5_000), 300_000);
+	}
+	return 60_000;
+}
+
+function isRetryableStatus(status: number): boolean {
+	return status === 429 || status === 408 || status === 500 || status === 502 || status === 503 || status === 504;
+}
+
 function normalizeVi(text: string): string {
 	return text
 		.toLowerCase()
@@ -57,13 +85,80 @@ function retrieveTopChunks(query: string, topK = 3): KnowledgeChunk[] {
 		.slice(0, topK)
 		.map((s) => s.chunk);
 
-	// Loại bỏ link trùng URL trong danh sách nguồn tham khảo
 	const seenUrls = new Set<string>();
 	return filtered.filter((c) => {
 		if (seenUrls.has(c.url)) return false;
 		seenUrls.add(c.url);
 		return true;
 	});
+}
+
+async function callGroqModel(
+	candidate: ModelCandidate,
+	apiKey: string,
+	messages: Array<{ role: string; content: string }>,
+): Promise<{ ok: true; answer: string; model: string } | { ok: false; status: number; retryable: boolean; retryAfterMs: number; message: string }> {
+	const payload: Record<string, unknown> = {
+		model: candidate.id,
+		messages,
+		temperature: 0.3,
+		max_completion_tokens: 2048,
+		top_p: 1,
+		stream: false,
+	};
+	if (candidate.supportsReasoningEffort) {
+		payload.reasoning_effort = 'low';
+	}
+
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), 20_000);
+
+	try {
+		const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+			method: 'POST',
+			headers: {
+				'Content-Type': 'application/json',
+				Authorization: `Bearer ${apiKey}`,
+			},
+			body: JSON.stringify(payload),
+			signal: controller.signal,
+		});
+
+		if (!res.ok) {
+			const errText = await res.text().catch(() => '');
+			return {
+				ok: false,
+				status: res.status,
+				retryable: isRetryableStatus(res.status),
+				retryAfterMs: parseRetryAfterMs(res.headers.get('retry-after')),
+				message: errText || `HTTP ${res.status}`,
+			};
+		}
+
+		const data = await res.json();
+		const answer = data?.choices?.[0]?.message?.content?.trim();
+		if (!answer) {
+			return {
+				ok: false,
+				status: 502,
+				retryable: true,
+				retryAfterMs: 10_000,
+				message: 'Empty completion content',
+			};
+		}
+
+		return { ok: true, answer, model: candidate.id };
+	} catch (err) {
+		return {
+			ok: false,
+			status: 504,
+			retryable: true,
+			retryAfterMs: 15_000,
+			message: err instanceof Error ? err.message : 'Network error',
+		};
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 export const POST: APIRoute = async ({ request }) => {
@@ -120,50 +215,51 @@ ${contextText}`;
 		{ role: 'user', content: question },
 	];
 
-	try {
-		const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json',
-				Authorization: `Bearer ${apiKey}`,
-			},
-			body: JSON.stringify({
-				model: 'openai/gpt-oss-120b',
-				messages,
-				temperature: 0.3,
-				max_completion_tokens: 2048,
-				top_p: 1,
-				stream: false,
-				reasoning_effort: 'low',
-			}),
-		});
+	const now = Date.now();
+	const activeModels = MODEL_FALLBACK_CHAIN.filter(
+		(m) => (modelCooldownUntil.get(m.id) ?? 0) <= now,
+	);
+	// Nếu tất cả đều đang cooldown, thử lại toàn bộ từ đầu theo thứ tự ưu tiên
+	const candidates = activeModels.length > 0 ? activeModels : MODEL_FALLBACK_CHAIN;
 
-		if (!groqRes.ok) {
-			const errText = await groqRes.text();
+	let lastErrorStatus = 502;
+	let lastErrorMsg = '';
+
+	for (const candidate of candidates) {
+		const result = await callGroqModel(candidate, apiKey, messages);
+		if (result.ok) {
 			return new Response(
-				JSON.stringify({ error: `Lỗi từ Groq API (${groqRes.status}): ${errText}` }),
-				{ status: 502, headers: { 'Content-Type': 'application/json' } },
+				JSON.stringify({
+					answer: result.answer,
+					model: result.model,
+					sources: relevantChunks.map((c) => ({ title: c.title, url: c.url })),
+				}),
+				{ status: 200, headers: { 'Content-Type': 'application/json' } },
 			);
 		}
 
-		const data = await groqRes.json();
-		const answer =
-			data?.choices?.[0]?.message?.content?.trim() ||
-			'Xin lỗi, mình chưa tạo được câu trả lời. Bạn thử hỏi lại nhé.';
+		lastErrorStatus = result.status;
+		lastErrorMsg = result.message;
 
-		return new Response(
-			JSON.stringify({
-				answer,
-				sources: relevantChunks.map((c) => ({ title: c.title, url: c.url })),
-			}),
-			{ status: 200, headers: { 'Content-Type': 'application/json' } },
-		);
-	} catch (err) {
-		return new Response(
-			JSON.stringify({
-				error: `Không thể kết nối Groq API: ${err instanceof Error ? err.message : 'Lỗi mạng'}`,
-			}),
-			{ status: 500, headers: { 'Content-Type': 'application/json' } },
-		);
+		if (result.retryable) {
+			modelCooldownUntil.set(candidate.id, Date.now() + result.retryAfterMs);
+			console.warn(
+				`[RAG Fallback] Model ${candidate.id} failed (${result.status}), cooling down ${Math.round(result.retryAfterMs / 1000)}s`,
+			);
+			continue;
+		}
+
+		// Lỗi không phải rate-limit/server (ví dụ 401 key sai) -> dừng ngay
+		break;
 	}
+
+	const userFriendlyError =
+		lastErrorStatus === 429
+			? 'Hệ thống AI đang có nhiều người hỏi cùng lúc, bạn vui lòng thử lại sau vài giây nhé.'
+			: `Không thể nhận phản hồi từ trợ lý AI (${lastErrorStatus}): ${lastErrorMsg}`;
+
+	return new Response(JSON.stringify({ error: userFriendlyError }), {
+		status: lastErrorStatus === 429 ? 429 : 502,
+		headers: { 'Content-Type': 'application/json' },
+	});
 };
