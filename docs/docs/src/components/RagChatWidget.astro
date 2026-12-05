@@ -54,7 +54,7 @@
 		position: fixed;
 		right: 20px;
 		bottom: 20px;
-		z-index: 9999;
+		z-index: 99999;
 		font-family: var(--sl-font, system-ui, sans-serif);
 	}
 
@@ -319,6 +319,11 @@
 </style>
 
 <script>
+	const ragRoot = document.getElementById('findesk-rag-root');
+	if (ragRoot && ragRoot.parentElement !== document.body) {
+		document.body.appendChild(ragRoot);
+	}
+
 	const toggleBtn = document.getElementById('findesk-rag-toggle');
 	const closeBtn = document.getElementById('findesk-rag-close');
 	const panel = document.getElementById('findesk-rag-panel');
