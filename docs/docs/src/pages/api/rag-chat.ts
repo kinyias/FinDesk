@@ -23,7 +23,7 @@ function normalizeVi(text: string): string {
 		.trim();
 }
 
-function retrieveTopChunks(query: string, topK = 4): KnowledgeChunk[] {
+function retrieveTopChunks(query: string, topK = 3): KnowledgeChunk[] {
 	const normQuery = normalizeVi(query);
 	const tokens = normQuery.split(' ').filter((t) => t.length >= 2);
 	const chunks = knowledgeBase as KnowledgeChunk[];
@@ -35,10 +35,10 @@ function retrieveTopChunks(query: string, topK = 4): KnowledgeChunk[] {
 
 		let score = 0;
 		for (const kw of normKeywords) {
-			if (normQuery.includes(kw)) score += 6;
+			if (normQuery.includes(kw)) score += 8;
 		}
 		for (const tok of tokens) {
-			if (normTitle.includes(tok)) score += 3;
+			if (normTitle.includes(tok)) score += 3.5;
 			if (normKeywords.some((k) => k.includes(tok))) score += 2.5;
 			if (normContent.includes(tok)) score += 1;
 		}
@@ -46,8 +46,24 @@ function retrieveTopChunks(query: string, topK = 4): KnowledgeChunk[] {
 	});
 
 	scored.sort((a, b) => b.score - a.score);
-	const top = scored.filter((s) => s.score > 0).slice(0, topK).map((s) => s.chunk);
-	return top.length > 0 ? top : chunks.slice(0, 3);
+	const maxScore = scored[0]?.score ?? 0;
+	if (maxScore <= 0) {
+		return chunks.slice(0, 2);
+	}
+
+	const threshold = Math.max(3, maxScore * 0.45);
+	const filtered = scored
+		.filter((s) => s.score >= threshold)
+		.slice(0, topK)
+		.map((s) => s.chunk);
+
+	// Loại bỏ link trùng URL trong danh sách nguồn tham khảo
+	const seenUrls = new Set<string>();
+	return filtered.filter((c) => {
+		if (seenUrls.has(c.url)) return false;
+		seenUrls.add(c.url);
+		return true;
+	});
 }
 
 export const POST: APIRoute = async ({ request }) => {
@@ -77,19 +93,19 @@ export const POST: APIRoute = async ({ request }) => {
 		});
 	}
 
-	const relevantChunks = retrieveTopChunks(question, 4);
+	const relevantChunks = retrieveTopChunks(question, 3);
 	const contextText = relevantChunks
-		.map(
-			(c, i) =>
-				`[Tài liệu ${i + 1}: ${c.title} (${c.url})]\n${c.content}`,
-		)
+		.map((c, i) => `[Tài liệu ${i + 1}: ${c.title}]\n${c.content}`)
 		.join('\n\n');
 
-	const systemPrompt = `Bạn là Trợ lý AI hướng dẫn sử dụng phần mềm Kế toán & Bán hàng FinDesk.
-Nhiệm vụ của bạn là trả lời câu hỏi của người dùng (chủ cửa hàng, kế toán, thu ngân, thủ kho) một cách:
-- Dễ hiểu, thân thiện, thực tế, tránh thuật ngữ lập trình phức tạp.
-- Trình bày rõ ràng theo từng bước (1, 2, 3...) hoặc gạch đầu dòng ngắn gọn.
-- Chỉ dựa trên tài liệu được cung cấp bên dưới. Nếu tài liệu không đề cập, hãy nói rõ và gợi ý người dùng liên hệ quản trị viên.
+	const systemPrompt = `Bạn là Trợ lý AI hướng dẫn sử dụng phần mềm Kế toán & Bán hàng FinDesk dành cho người dùng cuối (chủ cửa hàng, kế toán, thu ngân, thủ kho).
+
+Quy tắc trả lời BẮT BUỘC:
+1. Trình bày NGẮN GỌN, RÕ RÀNG, dễ đọc trong khung chat nhỏ.
+2. Chỉ dùng định dạng đơn giản: tiêu đề nhỏ (###), danh sách đánh số (1. 2. 3.), gạch đầu dòng (-) và **in đậm** tên nút bấm hoặc mục menu.
+3. KHÔNG dùng bảng Markdown (|...|), KHÔNG dùng đường kẻ ngang (---), KHÔNG lặp lại tóm tắt dài dòng ở cuối.
+4. Tránh thuật ngữ lập trình phức tạp; giải thích bằng ngôn ngữ thao tác thực tế trên phần mềm.
+5. Chỉ trả lời dựa trên TÀI LIỆU THAM KHẢO dưới đây. Nếu thiếu thông tin, nói rõ và gợi ý liên hệ quản trị viên.
 
 TÀI LIỆU THAM KHẢO:
 ${contextText}`;
@@ -114,11 +130,11 @@ ${contextText}`;
 			body: JSON.stringify({
 				model: 'openai/gpt-oss-120b',
 				messages,
-				temperature: 0.4,
-				max_completion_tokens: 1024,
+				temperature: 0.3,
+				max_completion_tokens: 2048,
 				top_p: 1,
 				stream: false,
-				reasoning_effort: 'medium',
+				reasoning_effort: 'low',
 			}),
 		});
 
