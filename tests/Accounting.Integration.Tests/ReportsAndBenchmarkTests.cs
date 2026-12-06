@@ -334,6 +334,68 @@ public sealed class ReportsAndBenchmarkTests(
     }
 
     [Fact]
+    public async Task SetOpeningStock_CostOnlyAndBackdatedUpdates_PreserveXntSummaryStockCardAndMacReplay()
+    {
+        using HttpClient adminClient = factory.CreateClient();
+        AuthResponse adminAuth = await LoginAsync(adminClient, "admin", "Admin@123");
+        adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAuth.AccessToken);
+
+        string tag = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        DateTimeOffset dOpen1 = new(2026, 8, 1, 9, 0, 0, TimeSpan.FromHours(7));
+        DateTimeOffset dOpen2 = new(2026, 8, 2, 9, 0, 0, TimeSpan.FromHours(7));
+
+        List<UnitDto>? units = await adminClient.GetFromJsonAsync<List<UnitDto>>("/api/units", WebJsonOptions);
+        Guid unitId = units![0].Id;
+
+        PartnerDto sup = await PostJsonAsync<PartnerDto>(adminClient, "/api/partners", new CreatePartnerRequest(
+            null, $"NCC ĐK Cost {tag}", PartnerType.Supplier, $"0961{tag}", null, null, null, null, 0m, 0m));
+
+        ProductSummaryDto prod = await PostJsonAsync<ProductSummaryDto>(adminClient, "/api/products", new CreateProductRequest(
+            $"OPN-{tag}", null, $"Hàng tồn đầu kỳ {tag}", null, unitId, 200_000m, 1m, null, null, 0m, 0m));
+
+        // 1. Nhập tồn đầu kỳ lần 1: 10 @ 100.000
+        await PostJsonAsync<ProductSummaryDto>(adminClient, $"/api/products/{prod.Id}/opening-balance",
+            new SetOpeningStockRequest(10m, 100_000m, dOpen1, "Lần 1"));
+
+        // 2. Điều chỉnh lại chỉ đơn giá đầu kỳ (cost-only change): giữ nguyên SL = 10, giá = 120.000
+        ProductSummaryDto updatedOpening = await PostJsonAsync<ProductSummaryDto>(adminClient, $"/api/products/{prod.Id}/opening-balance",
+            new SetOpeningStockRequest(10m, 120_000m, dOpen2, "Cập nhật giá đầu kỳ"));
+
+        Assert.Equal(10m, updatedOpening.CurrentStock);
+        Assert.Equal(120_000m, updatedOpening.CurrentAvgCost);
+
+        // Kiểm tra XNT & Thẻ kho cho thấy tồn cuối đúng 10 @ 120.000 = 1.200.000 và chỉ còn 1 dòng Adjustment hợp lệ
+        string fromQs = Uri.EscapeDataString(dOpen1.AddHours(-1).ToString("O"));
+        string toQs = Uri.EscapeDataString(dOpen2.AddDays(5).ToString("O"));
+        InventorySummaryReportResponse? xnt = await adminClient.GetFromJsonAsync<InventorySummaryReportResponse>(
+            $"/api/reports/inventory/summary?fromDate={fromQs}&toDate={toQs}&productId={prod.Id}", WebJsonOptions);
+        Assert.NotNull(xnt);
+        Assert.True(xnt.IsReconciled);
+        InventorySummaryRowDto row = Assert.Single(xnt.Items);
+        Assert.Equal(10m, row.InQty);
+        Assert.Equal(1_200_000m, row.InValue);
+        Assert.Equal(10m, row.ClosingQty);
+        Assert.Equal(1_200_000m, row.ClosingValue);
+
+        ProductStockCardResponse? card = await adminClient.GetFromJsonAsync<ProductStockCardResponse>(
+            $"/api/reports/inventory/stock-card/{prod.Id}?fromDate={fromQs}&toDate={toQs}", WebJsonOptions);
+        Assert.NotNull(card);
+        Assert.True(card.IsReconciled);
+        Assert.Single(card.Entries);
+        Assert.Equal(1_200_000m, card.ClosingValue);
+
+        // 3. Nhập thêm lô mới sau ngày đầu kỳ (+10 @ 80.000 -> 20 @ 100.000) để kiểm chứng MAC replay khớp 100%
+        await PostJsonAsync<PurchaseInvoiceDetailDto>(adminClient, "/api/purchase-invoices/complete",
+            new SavePurchaseInvoiceRequest(
+                sup.Id, dOpen2.AddDays(1), 0m, 0m, 0m, PaymentMethod.Cash, null,
+                [new SavePurchaseInvoiceItemRequest(prod.Id, 10m, 80_000m, 0m)]));
+
+        ProductSummaryDto? afterPurchase = await adminClient.GetFromJsonAsync<ProductSummaryDto>($"/api/products/{prod.Id}", WebJsonOptions);
+        Assert.Equal(20m, afterPurchase!.CurrentStock);
+        Assert.Equal(100_000m, afterPurchase.CurrentAvgCost);
+    }
+
+    [Fact]
     public async Task ReportsPerformance_100kLedgerRows_ExecutesUnder2Seconds_WithIndexScan()
     {
         string benchTag = $"BENCH_{Guid.NewGuid():N}"[..16];

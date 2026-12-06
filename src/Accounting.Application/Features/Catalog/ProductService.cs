@@ -522,7 +522,12 @@ public sealed class ProductService(
 
             bool hasInvoiceHistory =
                 await dbContext.PurchaseInvoiceItems.AnyAsync(i => i.ProductId == id, cancellationToken) ||
-                await dbContext.SalesInvoiceItems.AnyAsync(i => i.ProductId == id, cancellationToken);
+                await dbContext.SalesInvoiceItems.AnyAsync(i => i.ProductId == id, cancellationToken) ||
+                await dbContext.PurchaseReturnItems.AnyAsync(i => i.ProductId == id, cancellationToken) ||
+                await dbContext.SalesReturnItems.AnyAsync(i => i.ProductId == id, cancellationToken) ||
+                await dbContext.InventoryTransactions.AnyAsync(
+                    t => t.ProductId == id && !t.IsVoided && t.RefType != InventoryRefType.Adjustment,
+                    cancellationToken);
 
             if (hasInvoiceHistory)
             {
@@ -532,35 +537,52 @@ public sealed class ProductService(
             }
 
             decimal targetQty = AccountingMath.RoundQuantity(request.Quantity);
-            decimal targetCost = AccountingMath.RoundUnitPrice(request.UnitCost);
-            decimal qtyDelta = AccountingMath.RoundQuantity(targetQty - product.CurrentStock);
-            DateTimeOffset txDate = request.TransactionDate ?? dateTimeProvider.UtcNow;
+            decimal targetCost = targetQty > 0m ? AccountingMath.RoundUnitPrice(request.UnitCost) : 0m;
+            DateTimeOffset txDate = (request.TransactionDate ?? dateTimeProvider.UtcNow).ToUniversalTime();
+            DateTimeOffset now = dateTimeProvider.UtcNow;
+            string actor = currentUserService.Username;
 
-            decimal currentValue = AccountingMath.RoundMoney(product.CurrentStock * product.CurrentAvgCost);
+            List<InventoryTransaction> existingOpenings = await dbContext.InventoryTransactions
+                .Where(t => t.ProductId == id && !t.IsVoided && t.RefType == InventoryRefType.Adjustment)
+                .OrderBy(t => t.TransactionDate)
+                .ThenBy(t => t.CreatedAt)
+                .ToListAsync(cancellationToken);
+
+            foreach (InventoryTransaction existing in existingOpenings)
+            {
+                await periodLockService.EnsureTransactionDateOpenAsync(
+                    existing.TransactionDate,
+                    "cập nhật tồn kho đầu kỳ",
+                    cancellationToken);
+                existing.IsVoided = true;
+            }
+
             decimal targetValue = AccountingMath.RoundMoney(targetQty * targetCost);
-            decimal totalCostChange = AccountingMath.RoundMoney(targetValue - currentValue);
 
             product.CurrentStock = targetQty;
             product.CurrentAvgCost = targetCost;
-            product.UpdatedAt = dateTimeProvider.UtcNow;
-            product.UpdatedBy = currentUserService.Username;
+            product.UpdatedAt = now;
+            product.UpdatedBy = actor;
 
-            dbContext.InventoryTransactions.Add(new InventoryTransaction
+            if (targetQty > 0m)
             {
-                ProductId = product.Id,
-                TransactionDate = txDate,
-                RefType = InventoryRefType.Adjustment,
-                RefId = product.Id,
-                RefCode = $"DK-{product.Sku}",
-                QtyChange = qtyDelta,
-                UnitCost = targetCost,
-                TotalCostChange = totalCostChange,
-                BalanceQtyAfter = targetQty,
-                AvgCostAfter = targetCost,
-                Notes = string.IsNullOrWhiteSpace(request.Notes) ? "Nhập tồn đầu kỳ" : request.Notes.Trim(),
-                CreatedAt = dateTimeProvider.UtcNow,
-                CreatedBy = currentUserService.Username
-            });
+                dbContext.InventoryTransactions.Add(new InventoryTransaction
+                {
+                    ProductId = product.Id,
+                    TransactionDate = txDate,
+                    RefType = InventoryRefType.Adjustment,
+                    RefId = product.Id,
+                    RefCode = $"DK-{product.Sku}",
+                    QtyChange = targetQty,
+                    UnitCost = targetCost,
+                    TotalCostChange = targetValue,
+                    BalanceQtyAfter = targetQty,
+                    AvgCostAfter = targetCost,
+                    Notes = string.IsNullOrWhiteSpace(request.Notes) ? "Nhập tồn đầu kỳ" : request.Notes.Trim(),
+                    CreatedAt = now,
+                    CreatedBy = actor
+                });
+            }
 
             await dbContext.SaveChangesAsync(cancellationToken);
             await dbContext.CommitTransactionAsync(cancellationToken);

@@ -60,9 +60,9 @@ public sealed class InventoryReportRepository(
                        COALESCE(SUM(CASE WHEN t."TransactionDate" < @FromUtc THEN t."QtyChange" ELSE 0 END), 0) AS "DeltaOpenQty",
                        COALESCE(SUM(CASE WHEN t."TransactionDate" < @FromUtc THEN t."TotalCostChange" ELSE 0 END), 0) AS "DeltaOpenValue",
                        COALESCE(SUM(CASE WHEN t."TransactionDate" >= @FromUtc AND t."TransactionDate" <= @ToUtc AND t."QtyChange" > 0 THEN t."QtyChange" ELSE 0 END), 0) AS "InQty",
-                       COALESCE(SUM(CASE WHEN t."TransactionDate" >= @FromUtc AND t."TransactionDate" <= @ToUtc AND t."QtyChange" > 0 THEN t."TotalCostChange" ELSE 0 END), 0) AS "InValue",
+                       COALESCE(SUM(CASE WHEN t."TransactionDate" >= @FromUtc AND t."TransactionDate" <= @ToUtc AND t."TotalCostChange" > 0 THEN t."TotalCostChange" ELSE 0 END), 0) AS "InValue",
                        COALESCE(SUM(CASE WHEN t."TransactionDate" >= @FromUtc AND t."TransactionDate" <= @ToUtc AND t."QtyChange" < 0 THEN -t."QtyChange" ELSE 0 END), 0) AS "OutQty",
-                       COALESCE(SUM(CASE WHEN t."TransactionDate" >= @FromUtc AND t."TransactionDate" <= @ToUtc AND t."QtyChange" < 0 THEN -t."TotalCostChange" ELSE 0 END), 0) AS "OutValue"
+                       COALESCE(SUM(CASE WHEN t."TransactionDate" >= @FromUtc AND t."TransactionDate" <= @ToUtc AND t."TotalCostChange" < 0 THEN -t."TotalCostChange" ELSE 0 END), 0) AS "OutValue"
                 FROM "InventoryTransactions" t
                 WHERE t."IsVoided" = false
                   AND t."TransactionDate" >= @DeltaFromUtc
@@ -117,15 +117,17 @@ public sealed class InventoryReportRepository(
             decimal outQty = AccountingMath.RoundQuantity(r.OutQty);
             decimal closeQty = AccountingMath.RoundQuantity(openQty + inQty - outQty);
 
-            if (filter.OnlyWithActivity && openQty == 0m && inQty == 0m && outQty == 0m && closeQty == 0m)
-            {
-                continue;
-            }
-
             decimal openVal = AccountingMath.RoundMoney(r.OpeningValue);
             decimal inVal = AccountingMath.RoundMoney(r.InValue);
             decimal outVal = AccountingMath.RoundMoney(r.OutValue);
             decimal closeVal = AccountingMath.RoundMoney(openVal + inVal - outVal);
+
+            if (filter.OnlyWithActivity &&
+                openQty == 0m && inQty == 0m && outQty == 0m && closeQty == 0m &&
+                openVal == 0m && inVal == 0m && outVal == 0m && closeVal == 0m)
+            {
+                continue;
+            }
 
             items.Add(new InventorySummaryRowDto(
                 r.ProductId,
@@ -292,11 +294,18 @@ public sealed class InventoryReportRepository(
             if (qtyChange > 0m)
             {
                 inQty = AccountingMath.RoundQuantity(inQty + rowIn);
-                inVal = AccountingMath.RoundMoney(inVal + costChange);
             }
             else if (qtyChange < 0m)
             {
                 outQty = AccountingMath.RoundQuantity(outQty + rowOut);
+            }
+
+            if (costChange > 0m)
+            {
+                inVal = AccountingMath.RoundMoney(inVal + costChange);
+            }
+            else if (costChange < 0m)
+            {
                 outVal = AccountingMath.RoundMoney(outVal + (-costChange));
             }
 
