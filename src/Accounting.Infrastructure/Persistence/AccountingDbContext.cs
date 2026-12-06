@@ -32,6 +32,8 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
     public DbSet<SalesInvoiceItem> SalesInvoiceItems => Set<SalesInvoiceItem>();
     public DbSet<SalesReturn> SalesReturns => Set<SalesReturn>();
     public DbSet<SalesReturnItem> SalesReturnItems => Set<SalesReturnItem>();
+    public DbSet<StocktakeVoucher> StocktakeVouchers => Set<StocktakeVoucher>();
+    public DbSet<StocktakeVoucherItem> StocktakeVoucherItems => Set<StocktakeVoucherItem>();
     public DbSet<CashVoucher> CashVouchers => Set<CashVoucher>();
     public DbSet<CashVoucherAllocation> CashVoucherAllocations => Set<CashVoucherAllocation>();
 

@@ -212,6 +212,7 @@ export function FinDeskLayout() {
     { key: '/purchases', label: 'Nhập hàng (PN)', onClick: () => navigate('/purchases') },
     { key: '/sales-invoices', label: 'Hóa đơn bán hàng (HD)', onClick: () => navigate('/sales-invoices') },
     { key: '/returns', label: 'Trả hàng nhập / bán', onClick: () => navigate('/returns') },
+    { key: '/stocktakes', label: 'Kiểm kê kho (KK)', onClick: () => navigate('/stocktakes') },
   ];
 
   const partnerMenu: MenuProps['items'] = [
@@ -348,7 +349,10 @@ export function FinDeskLayout() {
               <button
                 type="button"
                 className={navBtnClass(
-                  isActive('/purchases') || isActive('/sales-invoices') || isActive('/returns'),
+                  isActive('/purchases') ||
+                    isActive('/sales-invoices') ||
+                    isActive('/returns') ||
+                    isActive('/stocktakes'),
                 )}
               >
                 <SwapOutlined />

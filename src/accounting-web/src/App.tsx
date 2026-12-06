@@ -23,6 +23,8 @@ import { PosPage } from './features/sales/PosPage';
 import { SalesInvoicesPage } from './features/sales/SalesInvoicesPage';
 import { SalesReturnEditorPage } from './features/sales/SalesReturnEditorPage';
 import { SettingsPage } from './features/settings/SettingsPage';
+import { StocktakeEditorPage } from './features/stocktakes/StocktakeEditorPage';
+import { StocktakesPage } from './features/stocktakes/StocktakesPage';
 import { FinDeskLayout } from './layouts/FinDeskLayout';
 import { useAppConfigStore } from './stores/useAppConfigStore';
 
@@ -66,6 +68,11 @@ function AppRoutes() {
           <Route path="/returns/sales/new" element={<SalesReturnEditorPage />} />
           <Route element={<RoleGuard allowedRoles={['Admin', 'Accountant']} requireCostPermission />}>
             <Route path="/returns/purchases/new" element={<PurchaseReturnEditorPage />} />
+          </Route>
+          <Route path="/stocktakes" element={<StocktakesPage />} />
+          <Route element={<RoleGuard allowedRoles={['Admin', 'Accountant']} requireCostPermission />}>
+            <Route path="/stocktakes/new" element={<StocktakeEditorPage />} />
+            <Route path="/stocktakes/:id/edit" element={<StocktakeEditorPage />} />
           </Route>
           <Route path="/partners/customers" element={<PartnersPage defaultMode="Customer" />} />
           <Route path="/partners/suppliers" element={<PartnersPage defaultMode="Supplier" />} />

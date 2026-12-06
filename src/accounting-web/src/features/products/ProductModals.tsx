@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
   Button,
+  DatePicker,
   Form,
   Input,
   InputNumber,
@@ -29,6 +30,7 @@ import {
   PlusOutlined,
   RollbackOutlined,
 } from '@ant-design/icons';
+import dayjs, { type Dayjs } from 'dayjs';
 import { apiEndpoints } from '../../api/endpoints';
 import { getApiErrorMessage } from '../../api/httpClient';
 import { CurrencyInput } from '../../components/CurrencyInput';
@@ -43,7 +45,7 @@ import type {
   UnitDto,
   UpdateProductRequest,
 } from '../../types/api';
-import { formatQty, formatVnd } from '../../utils/formatters';
+import { formatQty, formatUnitPrice, formatVnd } from '../../utils/formatters';
 
 interface TreeSelectOption {
   value: string;
@@ -322,6 +324,178 @@ export function OpeningStockModal({ product, onClose }: OpeningStockModalProps) 
           <Input />
         </Form.Item>
       </Form>
+    </Modal>
+  );
+}
+
+export interface AdjustStockModalProps {
+  product: ProductSummaryDto | null;
+  canViewCost: boolean;
+  onClose: () => void;
+}
+
+export function AdjustStockModal({ product, canViewCost, onClose }: AdjustStockModalProps) {
+  const queryClient = useQueryClient();
+  const [form] = Form.useForm<{
+    actualQty: number;
+    unitCost?: number;
+    transactionDate?: Dayjs;
+    notes?: string;
+  }>();
+
+  const watchedActualQty = Form.useWatch('actualQty', form);
+  const currentStock = product?.currentStock ?? 0;
+  const currentAvgCost = product?.currentAvgCost ?? 0;
+  const varianceQty =
+    typeof watchedActualQty === 'number' && Number.isFinite(watchedActualQty)
+      ? Number((watchedActualQty - currentStock).toFixed(4))
+      : 0;
+
+  useEffect(() => {
+    if (product) {
+      form.setFieldsValue({
+        actualQty: product.currentStock,
+        unitCost: product.currentAvgCost ?? 0,
+        transactionDate: dayjs(),
+        notes: 'Kiểm kê điều chỉnh tồn kho',
+      });
+    }
+  }, [product, form]);
+
+  const mutation = useMutation({
+    mutationFn: (vals: {
+      actualQty: number;
+      unitCost?: number;
+      transactionDate?: Dayjs;
+      notes?: string;
+    }) =>
+      apiEndpoints.adjustProductStock(product!.id, {
+        actualQty: vals.actualQty,
+        unitCost: varianceQty > 0 ? vals.unitCost : undefined,
+        transactionDate: vals.transactionDate ? vals.transactionDate.toISOString() : undefined,
+        notes: vals.notes,
+      }),
+    onSuccess: (res) => {
+      void queryClient.invalidateQueries({ queryKey: ['products'] });
+      void queryClient.invalidateQueries({ queryKey: ['products-quick-search'] });
+      void queryClient.invalidateQueries({ queryKey: ['stocktakes'] });
+      void queryClient.invalidateQueries({ queryKey: ['inventory-summary-report'] });
+      void queryClient.invalidateQueries({ queryKey: ['product-stock-card'] });
+      message.success(`Đã lập phiếu kiểm kê ${res.stocktakeVoucher.code} và cập nhật tồn kho.`);
+      onClose();
+    },
+    onError: (err) => message.error(getApiErrorMessage(err)),
+  });
+
+  return (
+    <Modal
+      title={product ? `Điều chỉnh tồn kho — ${product.sku}` : 'Điều chỉnh tồn kho'}
+      open={Boolean(product)}
+      onCancel={onClose}
+      onOk={() => form.submit()}
+      confirmLoading={mutation.isPending}
+      okButtonProps={{ disabled: varianceQty === 0 }}
+      okText="Xác nhận điều chỉnh"
+      cancelText="Hủy"
+      width={520}
+    >
+      {product && (
+        <div className="space-y-3 pt-1">
+          <div className="rounded-md border border-slate-200 bg-slate-50 p-3 text-xs space-y-1.5">
+            <div className="font-semibold text-slate-800">{product.name}</div>
+            <div className="flex flex-wrap gap-x-5 gap-y-1 text-slate-600">
+              <span>
+                Tồn sổ sách hiện tại:{' '}
+                <strong className="text-slate-900 tabular-nums">
+                  {formatQty(currentStock)} {product.unitName}
+                </strong>
+              </span>
+              {canViewCost && (
+                <span>
+                  Giá vốn bình quân:{' '}
+                  <strong className="text-slate-900 tabular-nums">
+                    {formatUnitPrice(currentAvgCost)}
+                  </strong>
+                </span>
+              )}
+            </div>
+          </div>
+
+          <Form
+            form={form}
+            layout="vertical"
+            onFinish={(vals) => mutation.mutate(vals)}
+            className="pt-1"
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
+              <Form.Item
+                name="actualQty"
+                label="Số lượng thực tế kiểm kê"
+                rules={[{ required: true, message: 'Nhập số lượng thực tế' }]}
+              >
+                <InputNumber<number> min={0} precision={4} className="w-full tabular-nums" />
+              </Form.Item>
+
+              <Form.Item label="Chênh lệch">
+                <div className="h-8 px-2.5 rounded border border-slate-200 bg-slate-50 flex items-center justify-between text-xs">
+                  {varianceQty > 0 ? (
+                    <>
+                      <span className="font-bold text-emerald-700 tabular-nums">
+                        +{formatQty(varianceQty)} {product.unitName}
+                      </span>
+                      <Tag color="green" className="m-0 text-[11px]">
+                        Kiểm kê thừa
+                      </Tag>
+                    </>
+                  ) : varianceQty < 0 ? (
+                    <>
+                      <span className="font-bold text-amber-700 tabular-nums">
+                        {formatQty(varianceQty)} {product.unitName}
+                      </span>
+                      <Tag color="orange" className="m-0 text-[11px]">
+                        Kiểm kê thiếu
+                      </Tag>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-slate-500 tabular-nums">0</span>
+                      <Tag className="m-0 text-[11px]">Khớp sổ</Tag>
+                    </>
+                  )}
+                </div>
+              </Form.Item>
+            </div>
+
+            {canViewCost && varianceQty > 0 && (
+              <Form.Item
+                name="unitCost"
+                label="Đơn giá vốn nhập điều chỉnh"
+                rules={[{ required: true, message: 'Nhập đơn giá vốn điều chỉnh' }]}
+                extra="Mặc định lấy bằng giá vốn bình quân hiện tại để giữ nguyên MAC; chỉnh nếu cần tính lại MAC theo lô thừa."
+              >
+                <CurrencyInput />
+              </Form.Item>
+            )}
+
+            {canViewCost && varianceQty < 0 && (
+              <Alert
+                type="info"
+                showIcon
+                className="mb-3 text-xs"
+                message={`Xuất giảm kho theo giá vốn bình quân hiện tại (${formatUnitPrice(currentAvgCost)}). Không làm thay đổi MAC.`}
+              />
+            )}
+
+            <Form.Item name="transactionDate" label="Thời điểm kiểm kê">
+              <DatePicker showTime format="DD/MM/YYYY HH:mm" className="w-full" />
+            </Form.Item>
+
+            <Form.Item name="notes" label="Lý do / Ghi chú phiếu kiểm kê">
+              <Input placeholder="VD: Kiểm kê định kỳ, hao hụt, hư hỏng..." />
+            </Form.Item>
+          </Form>
+        </div>
+      )}
     </Modal>
   );
 }

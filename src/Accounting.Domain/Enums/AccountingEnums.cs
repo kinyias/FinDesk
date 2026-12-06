@@ -45,7 +45,8 @@ public enum InventoryRefType
     CancelSale = 4,
     PurchaseReturn = 5,
     SalesReturn = 6,
-    Adjustment = 7
+    Adjustment = 7,
+    Stocktake = 8
 }
 
 public enum DebtType

@@ -1,5 +1,7 @@
 import { httpClient } from './httpClient';
 import type {
+  AdjustProductStockRequest,
+  AdjustProductStockResult,
   AuditArchiveExecutionResultDto,
   AuditArchivePreviewResponse,
   AuditArchiveSettingsDto,
@@ -62,6 +64,9 @@ import type {
   SalesInvoiceListResponse,
   SalesReturnDetailDto,
   SalesReturnListResponse,
+  SaveStocktakeRequest,
+  StocktakeDetailDto,
+  StocktakeListResponse,
   SystemSettingDto,
   UnitDto,
   UpdateAuditArchiveSettingsRequest,
@@ -154,6 +159,9 @@ export const apiEndpoints = {
 
   setProductOpeningStock: async (id: string, payload: { quantity: number; unitCost: number; notes?: string | null }) =>
     (await httpClient.post<ProductSummaryDto>(`/api/products/${id}/opening-balance`, payload)).data,
+
+  adjustProductStock: async (id: string, payload: AdjustProductStockRequest) =>
+    (await httpClient.post<AdjustProductStockResult>(`/api/products/${id}/adjust-stock`, payload)).data,
 
   downloadProductImportTemplate: async () => {
     const res = await httpClient.get<Blob>('/api/products/import-template', { responseType: 'blob' });
@@ -634,4 +642,39 @@ export const apiEndpoints = {
     );
     saveBlobAsFile(res.data, fileName);
   },
+
+  // Stocktakes (Kiểm kê / Điều chỉnh kho)
+  getStocktakes: async (params?: {
+    fromDate?: string;
+    toDate?: string;
+    status?: InvoiceStatus;
+    search?: string;
+    page?: number;
+    pageSize?: number;
+  }) => (await httpClient.get<StocktakeListResponse>('/api/stocktakes', { params })).data,
+
+  getStocktakeById: async (id: string) =>
+    (await httpClient.get<StocktakeDetailDto>(`/api/stocktakes/${id}`)).data,
+
+  createStocktakeDraft: async (payload: SaveStocktakeRequest) =>
+    (await httpClient.post<StocktakeDetailDto>('/api/stocktakes', payload)).data,
+
+  updateStocktakeDraft: async (id: string, payload: SaveStocktakeRequest) =>
+    (await httpClient.put<StocktakeDetailDto>(`/api/stocktakes/${id}`, payload)).data,
+
+  deleteStocktake: async (id: string) => {
+    await httpClient.delete(`/api/stocktakes/${id}`);
+  },
+
+  completeStocktake: async (id: string) =>
+    (await httpClient.post<StocktakeDetailDto>(`/api/stocktakes/${id}/complete`, {})).data,
+
+  createAndCompleteStocktake: async (payload: SaveStocktakeRequest) =>
+    (await httpClient.post<StocktakeDetailDto>('/api/stocktakes/complete', payload)).data,
+
+  updateAndCompleteStocktake: async (id: string, payload: SaveStocktakeRequest) =>
+    (await httpClient.post<StocktakeDetailDto>(`/api/stocktakes/${id}/save-and-complete`, payload)).data,
+
+  cancelStocktake: async (id: string, cancelReason: string) =>
+    (await httpClient.post<StocktakeDetailDto>(`/api/stocktakes/${id}/cancel`, { cancelReason })).data,
 };

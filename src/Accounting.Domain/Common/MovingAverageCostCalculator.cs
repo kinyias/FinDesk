@@ -286,7 +286,7 @@ public static class MovingAverageCostCalculator
 
             bool isOutboundSaleOrNegAdj =
                 entry.RefType == InventoryRefType.Sale ||
-                (entry.RefType == InventoryRefType.Adjustment && qtyChange < 0m);
+                (entry.RefType is InventoryRefType.Adjustment or InventoryRefType.Stocktake && qtyChange < 0m);
 
             bool isBatchCostReversal =
                 entry.RefType is InventoryRefType.PurchaseReturn or InventoryRefType.CancelPurchase;

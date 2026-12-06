@@ -317,3 +317,53 @@ public sealed class SalesReturnItemConfiguration : IEntityTypeConfiguration<Sale
             .IncludeProperties(x => new { x.ProductId, x.Quantity, x.UnitCostSnapshot, x.TotalLineAmount });
     }
 }
+
+public sealed class StocktakeVoucherConfiguration : IEntityTypeConfiguration<StocktakeVoucher>
+{
+    public void Configure(EntityTypeBuilder<StocktakeVoucher> builder)
+    {
+        builder.ToTable("StocktakeVouchers");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.Code).HasMaxLength(32).IsRequired();
+        builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(x => x.Notes).HasMaxLength(1000);
+        builder.Property(x => x.CancelReason).HasMaxLength(500);
+        builder.Property(x => x.CancelledBy).HasMaxLength(100);
+        builder.Property(x => x.CreatedBy).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.UpdatedBy).HasMaxLength(100);
+        builder.Property(x => x.RowVersion).IsRowVersion();
+
+        builder.HasIndex(x => x.Code).IsUnique();
+        builder.HasIndex(x => new { x.Status, x.StocktakeDate });
+        builder.HasIndex(x => x.StocktakeDate);
+    }
+}
+
+public sealed class StocktakeVoucherItemConfiguration : IEntityTypeConfiguration<StocktakeVoucherItem>
+{
+    public void Configure(EntityTypeBuilder<StocktakeVoucherItem> builder)
+    {
+        builder.ToTable("StocktakeVoucherItems");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.SystemQty).HasPrecision(18, 4);
+        builder.Property(x => x.ActualQty).HasPrecision(18, 4);
+        builder.Property(x => x.VarianceQty).HasPrecision(18, 4);
+        builder.Property(x => x.UnitCost).HasPrecision(18, 4);
+        builder.Property(x => x.VarianceValue).HasPrecision(18, 2);
+        builder.Property(x => x.Notes).HasMaxLength(500);
+
+        builder.HasOne(x => x.StocktakeVoucher)
+            .WithMany(x => x.Items)
+            .HasForeignKey(x => x.StocktakeVoucherId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne(x => x.Product)
+            .WithMany()
+            .HasForeignKey(x => x.ProductId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(x => new { x.StocktakeVoucherId, x.ProductId }).IsUnique();
+    }
+}

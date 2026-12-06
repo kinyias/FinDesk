@@ -3,6 +3,7 @@ using Accounting.Application.Features.Auth;
 using Accounting.Application.Features.Cashbook;
 using Accounting.Application.Features.Catalog;
 using Accounting.Application.Features.Documents;
+using Accounting.Application.Features.Inventory;
 using Accounting.Application.Features.Partners;
 using Accounting.Application.Features.Purchases;
 using Accounting.Application.Features.Sales;
@@ -35,6 +36,7 @@ public static class DependencyInjection
         services.AddScoped<ISalesInvoiceService, SalesInvoiceService>();
         services.AddScoped<ISalesReturnService, SalesReturnService>();
         services.AddScoped<ISalesInvoiceReadService, SalesInvoiceReadService>();
+        services.AddScoped<IStocktakeService, StocktakeService>();
 
         return services;
     }

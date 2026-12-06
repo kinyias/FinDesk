@@ -187,6 +187,8 @@ export function formatAuditEntityLabel(entityName: string | null | undefined): s
       return 'Phiếu trả hàng nhập';
     case 'SalesReturn':
       return 'Khách trả hàng';
+    case 'StocktakeVoucher':
+      return 'Phiếu kiểm kê kho';
     case 'CashVoucher':
       return 'Phiếu thu / chi Sổ quỹ';
     case 'PeriodLock':

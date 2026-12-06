@@ -911,6 +911,119 @@ namespace Accounting.Infrastructure.Persistence.Migrations
                     b.ToTable("SalesReturnItems", (string)null);
                 });
 
+            modelBuilder.Entity("Accounting.Domain.Entities.Documents.StocktakeVoucher", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CancelledBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset>("StocktakeDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.HasIndex("StocktakeDate");
+
+                    b.HasIndex("Status", "StocktakeDate");
+
+                    b.ToTable("StocktakeVouchers", (string)null);
+                });
+
+            modelBuilder.Entity("Accounting.Domain.Entities.Documents.StocktakeVoucherItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("ActualQty")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("StocktakeVoucherId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("SystemQty")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal>("VarianceQty")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal>("VarianceValue")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("StocktakeVoucherId", "ProductId")
+                        .IsUnique();
+
+                    b.ToTable("StocktakeVoucherItems", (string)null);
+                });
+
             modelBuilder.Entity("Accounting.Domain.Entities.Ledgers.DebtTransaction", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1788,6 +1901,25 @@ namespace Accounting.Infrastructure.Persistence.Migrations
                     b.Navigation("SalesReturn");
                 });
 
+            modelBuilder.Entity("Accounting.Domain.Entities.Documents.StocktakeVoucherItem", b =>
+                {
+                    b.HasOne("Accounting.Domain.Entities.Catalog.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Accounting.Domain.Entities.Documents.StocktakeVoucher", "StocktakeVoucher")
+                        .WithMany("Items")
+                        .HasForeignKey("StocktakeVoucherId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+
+                    b.Navigation("StocktakeVoucher");
+                });
+
             modelBuilder.Entity("Accounting.Domain.Entities.Ledgers.DebtTransaction", b =>
                 {
                     b.HasOne("Accounting.Domain.Entities.Partners.Partner", "Partner")
@@ -1924,6 +2056,11 @@ namespace Accounting.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("Accounting.Domain.Entities.Documents.SalesReturn", b =>
+                {
+                    b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("Accounting.Domain.Entities.Documents.StocktakeVoucher", b =>
                 {
                     b.Navigation("Items");
                 });

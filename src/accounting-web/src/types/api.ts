@@ -847,7 +847,8 @@ export type InventoryRefType =
   | 'CancelSale'
   | 'PurchaseReturn'
   | 'SalesReturn'
-  | 'Adjustment';
+  | 'Adjustment'
+  | 'Stocktake';
 
 export interface DebtSummaryRowDto {
   partnerId: string;
@@ -1235,4 +1236,89 @@ export interface RestoreExecutionResultDto {
   migrationId: string | null;
   verifiedUsersCount: number;
   message: string;
+}
+
+export interface StocktakeSummaryDto {
+  id: string;
+  code: string;
+  stocktakeDate: string;
+  status: InvoiceStatus;
+  itemCount: number;
+  increaseItemCount: number;
+  decreaseItemCount: number;
+  matchedItemCount: number;
+  totalIncreaseQty: number;
+  totalDecreaseQty: number;
+  totalIncreaseValue?: number | null;
+  totalDecreaseValue?: number | null;
+  netVarianceValue?: number | null;
+  notes: string | null;
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface StocktakeListResponse {
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  items: StocktakeSummaryDto[];
+}
+
+export interface StocktakeItemDto {
+  id: string;
+  productId: string;
+  productSku: string;
+  productName: string;
+  unitName: string;
+  systemQty: number;
+  actualQty: number;
+  varianceQty: number;
+  unitCost?: number | null;
+  varianceValue?: number | null;
+  notes: string | null;
+}
+
+export interface StocktakeDetailDto {
+  id: string;
+  code: string;
+  stocktakeDate: string;
+  status: InvoiceStatus;
+  totalIncreaseQty: number;
+  totalDecreaseQty: number;
+  totalIncreaseValue?: number | null;
+  totalDecreaseValue?: number | null;
+  netVarianceValue?: number | null;
+  notes: string | null;
+  cancelReason: string | null;
+  cancelledAt: string | null;
+  cancelledBy: string | null;
+  createdAt: string;
+  createdBy: string;
+  items: StocktakeItemDto[];
+}
+
+export interface SaveStocktakeItemRequest {
+  productId: string;
+  actualQty: number;
+  unitCost?: number | null;
+  notes?: string | null;
+}
+
+export interface SaveStocktakeRequest {
+  stocktakeDate: string;
+  notes?: string | null;
+  items: SaveStocktakeItemRequest[];
+}
+
+export interface AdjustProductStockRequest {
+  actualQty: number;
+  unitCost?: number | null;
+  transactionDate?: string | null;
+  notes?: string | null;
+}
+
+export interface AdjustProductStockResult {
+  product: ProductSummaryDto;
+  stocktakeVoucher: StocktakeDetailDto;
+  updatedStocks: ProductStockDto[];
 }

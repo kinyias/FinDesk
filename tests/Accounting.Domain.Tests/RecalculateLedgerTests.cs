@@ -161,4 +161,54 @@ public sealed class RecalculateLedgerTests
         Assert.Equal(0m, zeroResult.FinalAvgCost);
         Assert.Equal(0m, zeroResult.Steps.Sum(s => s.TotalCostChange));
     }
+
+    [Fact]
+    public void ReplayLedger_StocktakeNegativeAndPositive_PreservesOrRecomputesMacCorrectly()
+    {
+        DateTimeOffset t0 = new(2026, 4, 1, 9, 0, 0, TimeSpan.FromHours(7));
+        Guid pn1 = Guid.NewGuid();
+        Guid kkDec = Guid.NewGuid();
+        Guid kkIncSame = Guid.NewGuid();
+        Guid kkIncDiff = Guid.NewGuid();
+
+        // 1. Nhập 10 @ 100.000 -> Tồn = 10, MAC = 100.000
+        // 2. Kiểm kê giảm 3 (hao hụt) -> xuất theo MAC 100.000 -> Tồn = 7, MAC giữ nguyên 100.000
+        // 3. Kiểm kê tăng 3 với đơn giá = MAC hiện tại (100.000) -> Tồn = 10, MAC giữ nguyên 100.000
+        // 4. Kiểm kê tăng 10 với đơn giá lô mới 120.000 -> Tồn = 20, MAC mới = (10*100k + 10*120k)/20 = 110.000
+        var entries = new List<MovingAverageCostCalculator.LedgerReplayEntry>
+        {
+            new(Guid.NewGuid(), InventoryRefType.Purchase, pn1, 10m, 100_000m, 1_000_000m, t0, t0),
+            new(Guid.NewGuid(), InventoryRefType.Stocktake, kkDec, -3m, 0m, 0m, t0.AddHours(1), t0.AddHours(1)),
+            new(Guid.NewGuid(), InventoryRefType.Stocktake, kkIncSame, 3m, 100_000m, 300_000m, t0.AddHours(2), t0.AddHours(2)),
+            new(Guid.NewGuid(), InventoryRefType.Stocktake, kkIncDiff, 10m, 120_000m, 1_200_000m, t0.AddHours(3), t0.AddHours(3))
+        };
+
+        var result = MovingAverageCostCalculator.ReplayLedger(0m, 0m, entries, allowNegativeStock: false);
+
+        Assert.Equal(20m, result.FinalStock);
+        Assert.Equal(110_000m, result.FinalAvgCost);
+
+        var decStep = result.Steps.First(s => s.RefId == kkDec);
+        Assert.Equal(100_000m, decStep.UnitCost);
+        Assert.Equal(-300_000m, decStep.TotalCostChange);
+        Assert.Equal(7m, decStep.BalanceQtyAfter);
+        Assert.Equal(100_000m, decStep.AvgCostAfter);
+
+        var incSameStep = result.Steps.First(s => s.RefId == kkIncSame);
+        Assert.Equal(10m, incSameStep.BalanceQtyAfter);
+        Assert.Equal(100_000m, incSameStep.AvgCostAfter);
+    }
+
+    [Fact]
+    public void ReplayLedger_StocktakeNegativeBelowZero_ThrowsWhenNegativeStockDisallowed()
+    {
+        DateTimeOffset t0 = new(2026, 4, 2, 9, 0, 0, TimeSpan.FromHours(7));
+        var entries = new List<MovingAverageCostCalculator.LedgerReplayEntry>
+        {
+            new(Guid.NewGuid(), InventoryRefType.Stocktake, Guid.NewGuid(), -5m, 0m, 0m, t0, t0)
+        };
+
+        Assert.Throws<InvalidOperationException>(() =>
+            MovingAverageCostCalculator.ReplayLedger(3m, 50_000m, entries, allowNegativeStock: false));
+    }
 }

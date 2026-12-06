@@ -15,6 +15,7 @@ import type { DataNode } from 'antd/es/tree';
 import type { ColumnsType } from 'antd/es/table';
 import {
   AppstoreAddOutlined,
+  AuditOutlined,
   DeleteOutlined,
   EditOutlined,
   InboxOutlined,
@@ -33,6 +34,7 @@ import { useAuthStore } from '../../stores/useAuthStore';
 import type { CategoryTreeNodeDto, ProductSummaryDto } from '../../types/api';
 import { formatQty, formatVnd } from '../../utils/formatters';
 import {
+  AdjustStockModal,
   OpeningStockModal,
   ProductFormModal,
   ProductImportModal,
@@ -66,6 +68,7 @@ export function ProductsPage() {
   const [formModalOpen, setFormModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<ProductSummaryDto | null>(null);
   const [openingStockProduct, setOpeningStockProduct] = useState<ProductSummaryDto | null>(null);
+  const [adjustStockProduct, setAdjustStockProduct] = useState<ProductSummaryDto | null>(null);
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [taxonomyOpen, setTaxonomyOpen] = useState(false);
 
@@ -423,6 +426,15 @@ export function ProductsPage() {
                   >
                     Nhập tồn đầu kỳ
                   </Button>
+                  <Button
+                    size="small"
+                    type="primary"
+                    ghost
+                    icon={<AuditOutlined />}
+                    onClick={() => setAdjustStockProduct(record)}
+                  >
+                    Điều chỉnh tồn kho
+                  </Button>
                   <Popconfirm
                     title="Xóa / Ngừng kinh doanh sản phẩm này?"
                     description="Nếu đã có giao dịch, sản phẩm sẽ chuyển sang Ngừng bán."
@@ -454,6 +466,12 @@ export function ProductsPage() {
       <OpeningStockModal
         product={openingStockProduct}
         onClose={() => setOpeningStockProduct(null)}
+      />
+
+      <AdjustStockModal
+        product={adjustStockProduct}
+        canViewCost={canViewCost}
+        onClose={() => setAdjustStockProduct(null)}
       />
 
       <ProductImportModal

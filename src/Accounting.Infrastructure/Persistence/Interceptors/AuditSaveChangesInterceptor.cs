@@ -26,6 +26,7 @@ public sealed class AuditSaveChangesInterceptor(
         nameof(SalesInvoice),
         nameof(PurchaseReturn),
         nameof(SalesReturn),
+        nameof(StocktakeVoucher),
         nameof(CashVoucher),
         nameof(PeriodLock),
         nameof(SystemSetting),
@@ -65,6 +66,7 @@ public sealed class AuditSaveChangesInterceptor(
         nameof(SalesInvoice),
         nameof(PurchaseReturn),
         nameof(SalesReturn),
+        nameof(StocktakeVoucher),
         nameof(CashVoucher),
         nameof(PeriodLock)
     ];

@@ -382,6 +382,7 @@ public sealed class InventoryReportRepository(
         InventoryRefType.PurchaseReturn => "Trả hàng nhập NCC",
         InventoryRefType.SalesReturn => "Khách trả hàng bán",
         InventoryRefType.Adjustment => "Tồn đầu / Điều chỉnh",
+        InventoryRefType.Stocktake => "Kiểm kê / Điều chỉnh kho",
         _ => refType.ToString()
     };
 

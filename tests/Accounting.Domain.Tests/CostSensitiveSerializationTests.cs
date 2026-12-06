@@ -2,7 +2,9 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Accounting.Application.Features.Catalog;
 using Accounting.Application.Features.Documents;
+using Accounting.Application.Features.Inventory;
 using Accounting.Application.Security;
+using Accounting.Domain.Enums;
 using Xunit;
 
 namespace Accounting.Domain.Tests;
@@ -88,6 +90,48 @@ public sealed class CostSensitiveSerializationTests
         Assert.Contains("\"unitCostSnapshot\":175500.25", privilegedInvoiceJson, StringComparison.Ordinal);
         Assert.Contains("\"profit\":68999.5", privilegedInvoiceJson, StringComparison.Ordinal);
         Assert.Contains("\"netUnitCost\":175500.25", privilegedPurchaseJson, StringComparison.Ordinal);
+
+        StocktakeDetailDto stocktake = new(
+            Guid.NewGuid(),
+            "KK-202612-0001",
+            DateTimeOffset.UtcNow,
+            InvoiceStatus.Completed,
+            2m,
+            1m,
+            200_000m,
+            100_000m,
+            100_000m,
+            null,
+            null,
+            null,
+            null,
+            DateTimeOffset.UtcNow,
+            "admin",
+            [
+                new StocktakeItemDto(
+                    Guid.NewGuid(),
+                    product.Id,
+                    product.Sku,
+                    product.Name,
+                    "Cây",
+                    10m,
+                    12m,
+                    2m,
+                    100_000m,
+                    200_000m,
+                    null)
+            ]);
+
+        string restrictedStocktakeJson = JsonSerializer.Serialize(stocktake, restrictedOptions);
+        Assert.DoesNotContain("unitCost", restrictedStocktakeJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("varianceValue", restrictedStocktakeJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("totalIncreaseValue", restrictedStocktakeJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("totalDecreaseValue", restrictedStocktakeJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("netVarianceValue", restrictedStocktakeJson, StringComparison.OrdinalIgnoreCase);
+
+        string privilegedStocktakeJson = JsonSerializer.Serialize(stocktake, privilegedOptions);
+        Assert.Contains("\"netVarianceValue\":100000", privilegedStocktakeJson, StringComparison.Ordinal);
+        Assert.Contains("\"unitCost\":100000", privilegedStocktakeJson, StringComparison.Ordinal);
     }
 
     private static JsonSerializerOptions CreateOptions(bool canViewCost)

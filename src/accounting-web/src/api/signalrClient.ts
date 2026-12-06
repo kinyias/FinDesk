@@ -107,6 +107,9 @@ class LanSignalRClient {
         'purchase-returns',
         'sales-invoices',
         'sales-returns',
+        'stocktakes',
+        'inventory-summary-report',
+        'product-stock-card',
         'partners',
       ]);
     };

@@ -1,10 +1,13 @@
 using System.Globalization;
+using Accounting.Api.Hubs;
 using Accounting.Application.Abstractions;
 using Accounting.Application.Common.Exceptions;
 using Accounting.Application.Features.Catalog;
+using Accounting.Application.Features.Inventory;
 using Accounting.Application.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 
 namespace Accounting.Api.Controllers;
 
@@ -15,7 +18,9 @@ public sealed class ProductsController(
     IProductReadService productReadService,
     IProductService productService,
     IProductExcelService productExcelService,
-    ICurrentUserService currentUserService) : ControllerBase
+    IStocktakeService stocktakeService,
+    ICurrentUserService currentUserService,
+    IHubContext<LanSyncHub> hubContext) : ControllerBase
 {
     private const string XlsxContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -95,6 +100,22 @@ public sealed class ProductsController(
         CancellationToken cancellationToken)
     {
         return Ok(await productService.SetOpeningStockAsync(id, request, cancellationToken));
+    }
+
+    [HttpPost("{id:guid}/adjust-stock")]
+    [Authorize(Policy = PolicyNames.RequireAdminOrAccountant)]
+    public async Task<ActionResult<AdjustProductStockResult>> AdjustStock(
+        Guid id,
+        [FromBody] AdjustProductStockRequest request,
+        CancellationToken cancellationToken)
+    {
+        AdjustProductStockResult result = await stocktakeService.AdjustProductStockAsync(id, request, cancellationToken);
+        if (result.UpdatedStocks.Count > 0)
+        {
+            await hubContext.Clients.All.SendAsync("StockUpdated", result.UpdatedStocks, cancellationToken);
+        }
+
+        return Ok(result);
     }
 
     [HttpGet("import-template")]

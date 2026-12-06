@@ -191,3 +191,33 @@ public sealed class SalesReturnItem : BaseEntity
     public decimal TotalLineAmount { get; set; }
     public string? Notes { get; set; }
 }
+
+public sealed class StocktakeVoucher : AuditableEntity, IConcurrencyToken
+{
+    public string Code { get; set; } = string.Empty;
+    public DateTimeOffset StocktakeDate { get; set; } = DateTimeOffset.UtcNow;
+
+    public InvoiceStatus Status { get; set; } = InvoiceStatus.Draft;
+    public string? Notes { get; set; }
+    public string? CancelReason { get; set; }
+    public DateTimeOffset? CancelledAt { get; set; }
+    public string? CancelledBy { get; set; }
+    public uint RowVersion { get; set; }
+
+    public ICollection<StocktakeVoucherItem> Items { get; set; } = [];
+}
+
+public sealed class StocktakeVoucherItem : BaseEntity
+{
+    public Guid StocktakeVoucherId { get; set; }
+    public StocktakeVoucher? StocktakeVoucher { get; set; }
+    public Guid ProductId { get; set; }
+    public Product? Product { get; set; }
+
+    public decimal SystemQty { get; set; }
+    public decimal ActualQty { get; set; }
+    public decimal VarianceQty { get; set; }
+    public decimal UnitCost { get; set; }
+    public decimal VarianceValue { get; set; }
+    public string? Notes { get; set; }
+}
