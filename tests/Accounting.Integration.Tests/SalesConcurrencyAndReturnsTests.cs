@@ -323,6 +323,12 @@ public sealed class SalesConcurrencyAndReturnsTests(FinDeskWebApplicationFactory
             PartnerDto? customerAfterReturn = await adminClient.GetFromJsonAsync<PartnerDto>($"/api/partners/{customer.Id}", WebJsonOptions);
             Assert.Equal(300_000m, customerAfterReturn!.CurrentReceivable);
 
+            SalesInvoiceDetailDto? hd1AfterReturn = await adminClient.GetFromJsonAsync<SalesInvoiceDetailDto>(
+                $"/api/sales-invoices/{hd1.Id}", WebJsonOptions);
+            Assert.NotNull(hd1AfterReturn);
+            Assert.Equal(200_000m, hd1AfterReturn.ReturnCreditAmount);
+            Assert.Equal(300_000m, hd1AfterReturn.NewDebt);
+
             ProductSummaryDto? prodAfterReturn = await adminClient.GetFromJsonAsync<ProductSummaryDto>($"/api/products/{product.Id}", WebJsonOptions);
             Assert.Equal(11m, prodAfterReturn!.CurrentStock); // 9 + 2 = 11
 

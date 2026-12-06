@@ -14,11 +14,10 @@ export interface SalesInvoiceTemplateProps {
  */
 export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTemplateProps) {
   const isK80 = paperSize === 'K80';
-  const invoiceRemaining = Math.max(0, data.totalAmount - data.paidAmount);
-  const qrTransferAmount = data.newDebt > 0 ? data.newDebt : invoiceRemaining > 0 ? invoiceRemaining : data.totalAmount;
+  const qrTransferAmount = data.newDebt > 0 ? data.newDebt : 0;
 
   const qrData =
-    data.bankBin && data.bankAccount
+    qrTransferAmount > 0 && data.bankBin && data.bankAccount
       ? createVietQrSvgData({
           bankBin: data.bankBin,
           accountNumber: data.bankAccount,
@@ -239,6 +238,12 @@ export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTem
               <td>Khách đã trả:</td>
               <td className="fd-text-right">{formatVnd(data.paidAmount)}</td>
             </tr>
+            {(data.returnCreditAmount ?? 0) > 0 && (
+              <tr>
+                <td>Trừ trả hàng:</td>
+                <td className="fd-text-right">-{formatVnd(data.returnCreditAmount)}</td>
+              </tr>
+            )}
             <tr>
               <td>Nợ cũ:</td>
               <td className="fd-text-right">{formatVnd(data.oldDebt)}</td>

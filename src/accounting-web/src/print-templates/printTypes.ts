@@ -84,6 +84,7 @@ export interface SalesInvoicePrintData {
   paidAmount: number;
   oldDebt: number;
   newDebt: number;
+  returnCreditAmount?: number;
   notes: string | null;
   createdBy: string;
   items: SalesInvoicePrintItemData[];
@@ -154,6 +155,7 @@ export function toSalesInvoicePrintData(
     paidAmount: invoice.paidAmount,
     oldDebt: invoice.oldDebt,
     newDebt: invoice.newDebt,
+    returnCreditAmount: invoice.returnCreditAmount ?? 0,
     notes: invoice.notes,
     createdBy: invoice.createdBy,
     items: invoice.items.map((item, idx) => ({

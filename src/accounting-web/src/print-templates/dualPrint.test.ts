@@ -247,4 +247,28 @@ describe('Dual Print HTML/CSS, Delivery Note isolation, VietQR & Money-to-words'
     expect(info.bankBin).toBe('970422');
     expect(info.bankAccount).toBe('88889999');
   });
+
+  it('omits VietQR on settled or credit-balance invoices and renders return credit deduction row', () => {
+    const settled = makeSensitiveInvoice(1);
+    settled.paidAmount = settled.totalAmount;
+    settled.oldDebt = 0;
+    settled.newDebt = 0;
+    const settledHtml = renderSalesInvoiceDocumentHtml(settled, sampleCompany, 'A4');
+    expect(settledHtml).not.toContain('QUÉT MÃ VIETQR');
+    expect(settledHtml).not.toContain('<svg');
+
+    const creditBalance = makeSensitiveInvoice(1);
+    creditBalance.paidAmount = 0;
+    creditBalance.oldDebt = -2_000_000;
+    creditBalance.newDebt = -819_754;
+    const creditHtml = renderSalesInvoiceDocumentHtml(creditBalance, sampleCompany, 'K80');
+    expect(creditHtml).not.toContain('QUÉT MÃ VIETQR');
+    expect(creditHtml).not.toContain('<svg');
+
+    const withReturn = makeSensitiveInvoice(1);
+    withReturn.returnCreditAmount = 200_000;
+    const returnHtml = renderSalesInvoiceDocumentHtml(withReturn, sampleCompany, 'A4');
+    expect(returnHtml).toContain('Trừ trả hàng:');
+    expect(returnHtml).toContain('-200.000 ₫');
+  });
 });

@@ -1327,6 +1327,12 @@ public sealed class SalesInvoiceService(
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException($"Không tìm thấy hóa đơn bán hàng với ID '{id}'.");
 
+        decimal returnCreditAmount = Math.Max(0m, AccountingMath.RoundMoney(
+            await dbContext.SalesReturns
+                .AsNoTracking()
+                .Where(sr => sr.SalesInvoiceId == id && sr.Status == InvoiceStatus.Completed)
+                .SumAsync(sr => (decimal?)(sr.TotalAmount - sr.RefundedAmount), cancellationToken) ?? 0m));
+
         DebtTransaction? invoiceDebtTx = await dbContext.DebtTransactions
             .AsNoTracking()
             .Where(d => d.RefId == invoice.Id && d.RefType == DebtRefType.SalesInvoice)
@@ -1337,9 +1343,7 @@ public sealed class SalesInvoiceService(
         if (invoiceDebtTx is not null)
         {
             oldDebt = AccountingMath.RoundMoney(invoiceDebtTx.BalanceAfter - invoiceDebtTx.AmountChange);
-            newDebt = invoice.Status == InvoiceStatus.Cancelled
-                ? invoice.CustomerCurrentReceivable
-                : AccountingMath.RoundMoney(oldDebt + invoice.TotalAmount - invoice.PaidAmount);
+            newDebt = invoice.CustomerCurrentReceivable;
         }
         else if (invoice.Status == InvoiceStatus.Draft)
         {
@@ -1349,7 +1353,7 @@ public sealed class SalesInvoiceService(
         else
         {
             oldDebt = 0m;
-            newDebt = AccountingMath.RoundMoney(Math.Max(0m, invoice.TotalAmount - invoice.PaidAmount));
+            newDebt = AccountingMath.RoundMoney(Math.Max(0m, invoice.TotalAmount - invoice.PaidAmount - returnCreditAmount));
         }
 
         var directVouchers = await dbContext.CashVouchers
@@ -1431,12 +1435,6 @@ public sealed class SalesInvoiceService(
             ? AccountingMath.RoundMoney(
                 invoice.TotalAmount - items.Sum(i => i.Quantity * (i.UnitCostSnapshot ?? 0m)))
             : null;
-
-        decimal returnCreditAmount = Math.Max(0m, AccountingMath.RoundMoney(
-            await dbContext.SalesReturns
-                .AsNoTracking()
-                .Where(sr => sr.SalesInvoiceId == id && sr.Status == InvoiceStatus.Completed)
-                .SumAsync(sr => (decimal?)(sr.TotalAmount - sr.RefundedAmount), cancellationToken) ?? 0m));
 
         return new SalesInvoiceDetailDto(
             invoice.Id,
