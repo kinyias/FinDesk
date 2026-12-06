@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
   Button,
@@ -15,6 +15,7 @@ import {
   Table,
   Tabs,
   Tag,
+  Tooltip,
   TreeSelect,
   Upload,
   message,
@@ -26,6 +27,7 @@ import {
   DownloadOutlined,
   InboxOutlined,
   PlusOutlined,
+  RollbackOutlined,
 } from '@ant-design/icons';
 import { apiEndpoints } from '../../api/endpoints';
 import { getApiErrorMessage } from '../../api/httpClient';
@@ -543,6 +545,40 @@ export function TaxonomyManagerModal({
   const [catName, setCatName] = useState('');
   const [catParentId, setCatParentId] = useState<string | undefined>(undefined);
   const [unitName, setUnitName] = useState('');
+  const [showInactive, setShowInactive] = useState(false);
+
+  const allCategoriesQuery = useQuery({
+    queryKey: ['categories', 'all-including-inactive'],
+    queryFn: () => apiEndpoints.getCategories(true),
+    enabled: open && showInactive,
+  });
+
+  const allUnitsQuery = useQuery({
+    queryKey: ['units', 'all-including-inactive'],
+    queryFn: () => apiEndpoints.getUnits(true),
+    enabled: open && showInactive,
+  });
+
+  const displayedCategories = useMemo(() => {
+    if (!showInactive) {
+      return categories;
+    }
+    const source = allCategoriesQuery.data ?? categories;
+    return [...source].sort((a, b) => Number(b.isActive) - Number(a.isActive));
+  }, [showInactive, allCategoriesQuery.data, categories]);
+
+  const displayedUnits = useMemo(() => {
+    if (!showInactive) {
+      return units;
+    }
+    const source = allUnitsQuery.data ?? units;
+    return [...source].sort((a, b) => Number(b.isActive) - Number(a.isActive));
+  }, [showInactive, allUnitsQuery.data, units]);
+
+  const categoryById = useMemo(
+    () => new Map(displayedCategories.map((c) => [c.id, c])),
+    [displayedCategories],
+  );
 
   const createCatMutation = useMutation({
     mutationFn: () =>
@@ -560,6 +596,22 @@ export function TaxonomyManagerModal({
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['categories'] });
       message.success('Đã xóa nhóm hàng.');
+    },
+    onError: (err) => message.error(getApiErrorMessage(err)),
+  });
+
+  const restoreCatMutation = useMutation({
+    mutationFn: (cat: CategoryDto) =>
+      apiEndpoints.updateCategory(cat.id, {
+        name: cat.name,
+        parentId: cat.parentId,
+        description: cat.description,
+        sortOrder: cat.sortOrder,
+        isActive: true,
+      }),
+    onSuccess: (restored) => {
+      void queryClient.invalidateQueries({ queryKey: ['categories'] });
+      message.success(`Đã khôi phục nhóm hàng "${restored.name}".`);
     },
     onError: (err) => message.error(getApiErrorMessage(err)),
   });
@@ -583,19 +635,39 @@ export function TaxonomyManagerModal({
     onError: (err) => message.error(getApiErrorMessage(err)),
   });
 
+  const restoreUnitMutation = useMutation({
+    mutationFn: (unit: UnitDto) =>
+      apiEndpoints.updateUnit(unit.id, {
+        name: unit.name,
+        description: unit.description,
+        isActive: true,
+      }),
+    onSuccess: (restored) => {
+      void queryClient.invalidateQueries({ queryKey: ['units'] });
+      message.success(`Đã khôi phục đơn vị tính "${restored.name}".`);
+    },
+    onError: (err) => message.error(getApiErrorMessage(err)),
+  });
+
   return (
     <Modal
       title="Quản lý Nhóm hàng (tối đa 3 cấp) & Đơn vị tính"
       open={open}
       onCancel={onClose}
       footer={<Button onClick={onClose}>Đóng</Button>}
-      width={680}
+      width={740}
     >
       <Tabs
+        tabBarExtraContent={
+          <Space size={6}>
+            <span className="text-xs text-slate-600">Hiện mục đã ẩn</span>
+            <Switch size="small" checked={showInactive} onChange={setShowInactive} />
+          </Space>
+        }
         items={[
           {
             key: 'categories',
-            label: `Nhóm hàng (${categories.length})`,
+            label: `Nhóm hàng (${displayedCategories.length})`,
             children: (
               <div className="space-y-3">
                 <div className="flex flex-wrap gap-2">
@@ -632,19 +704,89 @@ export function TaxonomyManagerModal({
                   rowKey="id"
                   pagination={false}
                   scroll={{ y: 240 }}
-                  dataSource={categories}
+                  loading={showInactive && allCategoriesQuery.isFetching}
+                  dataSource={displayedCategories}
                   columns={[
-                    { title: 'Tên nhóm', dataIndex: 'name' },
+                    {
+                      title: 'Tên nhóm',
+                      dataIndex: 'name',
+                      render: (name: string, r) => (
+                        <span className={r.isActive ? undefined : 'text-slate-400'}>{name}</span>
+                      ),
+                    },
                     { title: 'Nhóm cha', dataIndex: 'parentName', render: (v: string | null) => v || '—' },
                     { title: 'Số SP', dataIndex: 'productCount', width: 70, align: 'right' },
+                    ...(showInactive
+                      ? [
+                          {
+                            title: 'Trạng thái',
+                            dataIndex: 'isActive',
+                            width: 95,
+                            render: (active: boolean) =>
+                              active ? (
+                                <Tag color="green" className="m-0">
+                                  Đang dùng
+                                </Tag>
+                              ) : (
+                                <Tag color="default" className="m-0">
+                                  Đã ẩn
+                                </Tag>
+                              ),
+                          },
+                        ]
+                      : []),
                     {
                       title: '',
-                      width: 60,
-                      render: (_, r) => (
-                        <Popconfirm title="Xóa nhóm hàng này?" onConfirm={() => deleteCatMutation.mutate(r.id)}>
-                          <Button size="small" type="text" danger icon={<DeleteOutlined />} />
-                        </Popconfirm>
-                      ),
+                      width: 110,
+                      align: 'right',
+                      render: (_, r) => {
+                        if (r.isActive) {
+                          return (
+                            <Popconfirm
+                              title="Xóa nhóm hàng này?"
+                              description="Nếu đã có sản phẩm, nhóm sẽ chuyển sang trạng thái Đã ẩn."
+                              onConfirm={() => deleteCatMutation.mutate(r.id)}
+                            >
+                              <Button size="small" type="text" danger icon={<DeleteOutlined />} />
+                            </Popconfirm>
+                          );
+                        }
+
+                        const parent = r.parentId ? categoryById.get(r.parentId) : undefined;
+                        if (parent && !parent.isActive) {
+                          return (
+                            <Tooltip title={`Cần khôi phục nhóm cha "${parent.name}" trước`}>
+                              <Button
+                                size="small"
+                                type="link"
+                                icon={<RollbackOutlined />}
+                                disabled
+                              >
+                                Khôi phục
+                              </Button>
+                            </Tooltip>
+                          );
+                        }
+
+                        return (
+                          <Popconfirm
+                            title={`Khôi phục nhóm hàng "${r.name}"?`}
+                            onConfirm={() => restoreCatMutation.mutate(r)}
+                          >
+                            <Button
+                              size="small"
+                              type="link"
+                              icon={<RollbackOutlined />}
+                              loading={
+                                restoreCatMutation.isPending &&
+                                restoreCatMutation.variables?.id === r.id
+                              }
+                            >
+                              Khôi phục
+                            </Button>
+                          </Popconfirm>
+                        );
+                      },
                     },
                   ]}
                 />
@@ -653,7 +795,7 @@ export function TaxonomyManagerModal({
           },
           {
             key: 'units',
-            label: `Đơn vị tính (${units.length})`,
+            label: `Đơn vị tính (${displayedUnits.length})`,
             children: (
               <div className="space-y-3">
                 <div className="flex gap-2">
@@ -678,18 +820,67 @@ export function TaxonomyManagerModal({
                   rowKey="id"
                   pagination={false}
                   scroll={{ y: 240 }}
-                  dataSource={units}
+                  loading={showInactive && allUnitsQuery.isFetching}
+                  dataSource={displayedUnits}
                   columns={[
-                    { title: 'Đơn vị tính', dataIndex: 'name' },
+                    {
+                      title: 'Đơn vị tính',
+                      dataIndex: 'name',
+                      render: (name: string, r) => (
+                        <span className={r.isActive ? undefined : 'text-slate-400'}>{name}</span>
+                      ),
+                    },
                     { title: 'Số SP', dataIndex: 'productCount', width: 70, align: 'right' },
+                    ...(showInactive
+                      ? [
+                          {
+                            title: 'Trạng thái',
+                            dataIndex: 'isActive',
+                            width: 95,
+                            render: (active: boolean) =>
+                              active ? (
+                                <Tag color="green" className="m-0">
+                                  Đang dùng
+                                </Tag>
+                              ) : (
+                                <Tag color="default" className="m-0">
+                                  Đã ẩn
+                                </Tag>
+                              ),
+                          },
+                        ]
+                      : []),
                     {
                       title: '',
-                      width: 60,
-                      render: (_, r) => (
-                        <Popconfirm title="Xóa đơn vị tính này?" onConfirm={() => deleteUnitMutation.mutate(r.id)}>
-                          <Button size="small" type="text" danger icon={<DeleteOutlined />} />
-                        </Popconfirm>
-                      ),
+                      width: 110,
+                      align: 'right',
+                      render: (_, r) =>
+                        r.isActive ? (
+                          <Popconfirm
+                            title="Xóa đơn vị tính này?"
+                            description="Nếu đã gắn với sản phẩm, ĐVT sẽ chuyển sang trạng thái Đã ẩn."
+                            onConfirm={() => deleteUnitMutation.mutate(r.id)}
+                          >
+                            <Button size="small" type="text" danger icon={<DeleteOutlined />} />
+                          </Popconfirm>
+                        ) : (
+                          <Popconfirm
+                            title={`Khôi phục đơn vị tính "${r.name}"?`}
+                            onConfirm={() => restoreUnitMutation.mutate(r)}
+                          >
+                            <Button
+                              size="small"
+                              type="link"
+                              icon={<RollbackOutlined />}
+                              loading={
+                                restoreUnitMutation.isPending &&
+                                restoreUnitMutation.variables?.id === r.id
+                              }
+                            >
+                              Khôi phục
+                            </Button>
+                          </Popconfirm>
+                        ),
                     },
                   ]}
                 />

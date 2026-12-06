@@ -210,6 +210,13 @@ public sealed class CategoryService(
             Category parent = allCategories.FirstOrDefault(c => c.Id == request.ParentId.Value)
                 ?? throw new NotFoundException($"Không tìm thấy nhóm hàng cha '{request.ParentId.Value}'.");
 
+            if (request.IsActive && !parent.IsActive)
+            {
+                throw new BusinessRuleException(
+                    $"Không thể khôi phục nhóm hàng khi nhóm cha '{parent.Name}' đang bị ẩn. Vui lòng khôi phục nhóm cha trước.",
+                    "CATEGORY_PARENT_INACTIVE");
+            }
+
             if (IsDescendant(request.ParentId.Value, id, allCategories))
             {
                 throw new BusinessRuleException("Không thể chuyển nhóm hàng vào bên dưới nhóm con của chính nó.", "CATEGORY_CYCLE");
