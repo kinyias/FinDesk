@@ -10,6 +10,7 @@ using Accounting.Application.Features.Catalog;
 using Accounting.Application.Features.Partners;
 using Accounting.Application.Features.Users;
 using Accounting.Domain.Enums;
+using Accounting.Infrastructure.Excel;
 using ClosedXML.Excel;
 using Xunit;
 using Xunit.Abstractions;
@@ -250,6 +251,70 @@ public sealed class CatalogAndBenchmarkTests(
             .ToList();
         Assert.DoesNotContain("Giá vốn TB", exportedHeaders);
         Assert.Contains("Giá bán", exportedHeaders);
+    }
+
+    [Fact]
+    public async Task ExcelImport_ParsesVietnameseAndInvariantDecimalFormatsAccurately()
+    {
+        Assert.True(ProductExcelService.TryParseExcelDecimal("150.000", out decimal d1) && d1 == 150_000m);
+        Assert.True(ProductExcelService.TryParseExcelDecimal("1.250.000", out decimal d2) && d2 == 1_250_000m);
+        Assert.True(ProductExcelService.TryParseExcelDecimal("1.250.000,5", out decimal d3) && d3 == 1_250_000.5m);
+        Assert.True(ProductExcelService.TryParseExcelDecimal("2,5", out decimal d4) && d4 == 2.5m);
+        Assert.True(ProductExcelService.TryParseExcelDecimal("12.5", out decimal d5) && d5 == 12.5m);
+        Assert.True(ProductExcelService.TryParseExcelDecimal("1,250,000.50", out decimal d6) && d6 == 1_250_000.5m);
+        Assert.True(ProductExcelService.TryParseExcelDecimal("12.3456", out decimal d7) && d7 == 12.3456m);
+        Assert.True(ProductExcelService.TryParseExcelDecimal("150.000 đ", out decimal d8) && d8 == 150_000m);
+        Assert.False(ProductExcelService.TryParseExcelDecimal("abc", out _));
+
+        using HttpClient client = factory.CreateClient();
+        AuthResponse adminAuth = await LoginAsync(client, "admin", "Admin@123");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAuth.AccessToken);
+
+        string tag = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        using XLWorkbook wb = new();
+        IXLWorksheet sheet = wb.Worksheets.Add("HangHoa");
+        // Row 2: Text cells định dạng Việt Nam ("150.000", "100.000,5", "2,5", "0,5")
+        sheet.Cell(2, 1).Value = $"VN-{tag}-1";
+        sheet.Cell(2, 2).Value = string.Empty;
+        sheet.Cell(2, 3).Value = $"Sản phẩm text VN {tag}";
+        sheet.Cell(2, 4).Value = "Nhóm VN";
+        sheet.Cell(2, 5).Value = "Cái";
+        sheet.Cell(2, 6).SetValue("150.000");
+        sheet.Cell(2, 7).SetValue("100.000,5");
+        sheet.Cell(2, 8).SetValue("2,5");
+        sheet.Cell(2, 9).SetValue("0,5");
+
+        // Row 3: Text cells định dạng dấu chấm thập phân ("12.5", "1,250,000.50")
+        sheet.Cell(3, 1).Value = $"VN-{tag}-2";
+        sheet.Cell(3, 2).Value = string.Empty;
+        sheet.Cell(3, 3).Value = $"Sản phẩm text EN {tag}";
+        sheet.Cell(3, 4).Value = "Nhóm VN";
+        sheet.Cell(3, 5).Value = "Cái";
+        sheet.Cell(3, 6).SetValue("1,250,000.50");
+        sheet.Cell(3, 7).SetValue("1.250.000");
+        sheet.Cell(3, 8).SetValue("12.3456");
+        sheet.Cell(3, 9).SetValue("1.5");
+
+        using MemoryStream ms = new();
+        wb.SaveAs(ms);
+
+        using MultipartFormDataContent previewForm = CreateExcelMultipart(ms.ToArray(), "vn_formats.xlsx");
+        HttpResponseMessage previewResp = await client.PostAsync("/api/products/import/preview", previewForm);
+        previewResp.EnsureSuccessStatusCode();
+        ProductImportPreviewResponse? preview = await previewResp.Content.ReadFromJsonAsync<ProductImportPreviewResponse>(WebJsonOptions);
+        Assert.NotNull(preview);
+        Assert.Equal(2, preview.ValidCount);
+        Assert.Equal(0, preview.ErrorCount);
+
+        Assert.Equal(150_000m, preview.Rows[0].DefaultSalePrice);
+        Assert.Equal(100_000.5m, preview.Rows[0].OpeningCost);
+        Assert.Equal(2.5m, preview.Rows[0].OpeningStock);
+        Assert.Equal(0.5m, preview.Rows[0].MinStock);
+
+        Assert.Equal(1_250_000.5m, preview.Rows[1].DefaultSalePrice);
+        Assert.Equal(1_250_000m, preview.Rows[1].OpeningCost);
+        Assert.Equal(12.3456m, preview.Rows[1].OpeningStock);
+        Assert.Equal(1.5m, preview.Rows[1].MinStock);
     }
 
     private static byte[] BuildGeneratedWorkbook(string batchTag, int startIndex, int count)

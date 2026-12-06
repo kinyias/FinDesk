@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Accounting.Application.Abstractions;
 using Accounting.Application.Common;
 using Accounting.Application.Common.Exceptions;
@@ -778,17 +779,103 @@ public sealed class ProductExcelService(
             return new ParsedDecimalValue(true, defaultValue);
         }
 
-        if (decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal inv))
+        return TryParseExcelDecimal(raw, out decimal parsed)
+            ? new ParsedDecimalValue(true, parsed)
+            : new ParsedDecimalValue(false, 0m);
+    }
+
+    public static bool TryParseExcelDecimal(string? raw, out decimal value)
+    {
+        value = 0m;
+        if (string.IsNullOrWhiteSpace(raw))
         {
-            return new ParsedDecimalValue(true, inv);
+            return false;
         }
 
-        if (decimal.TryParse(raw, NumberStyles.Number, CultureInfo.GetCultureInfo("vi-VN"), out decimal vn))
+        string cleaned = raw
+            .Replace('\u00A0', ' ')
+            .Trim();
+
+        cleaned = Regex.Replace(cleaned, @"(?:\s*(?:vnd|₫|đ)\s*)+$", string.Empty, RegexOptions.IgnoreCase);
+        cleaned = Regex.Replace(cleaned, @"^(?:\s*(?:vnd|₫|đ)\s*)+", string.Empty, RegexOptions.IgnoreCase);
+        cleaned = cleaned.Replace(" ", string.Empty, StringComparison.Ordinal).Trim();
+
+        if (string.IsNullOrEmpty(cleaned))
         {
-            return new ParsedDecimalValue(true, vn);
+            return false;
         }
 
-        return new ParsedDecimalValue(false, 0m);
+        bool isNegative = cleaned.StartsWith('-');
+        string unsigned = (isNegative || cleaned.StartsWith('+')) ? cleaned[1..] : cleaned;
+        if (string.IsNullOrEmpty(unsigned) || !unsigned.All(c => char.IsAsciiDigit(c) || c is '.' or ','))
+        {
+            return false;
+        }
+
+        string normalizedSigned = isNegative ? "-" + unsigned : unsigned;
+        bool hasDot = unsigned.Contains('.');
+        bool hasComma = unsigned.Contains(',');
+
+        if (hasDot && hasComma)
+        {
+            int lastDot = unsigned.LastIndexOf('.');
+            int lastComma = unsigned.LastIndexOf(',');
+            CultureInfo culture = lastDot > lastComma
+                ? CultureInfo.InvariantCulture
+                : CultureInfo.GetCultureInfo("vi-VN");
+            return decimal.TryParse(
+                normalizedSigned,
+                NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowThousands,
+                culture,
+                out value);
+        }
+
+        if (hasDot)
+        {
+            // Mẫu phân cách hàng nghìn VN (VD: "150.000", "1.250.000") -> vi-VN
+            if (Regex.IsMatch(unsigned, @"^\d{1,3}(\.\d{3})+$"))
+            {
+                return decimal.TryParse(
+                    normalizedSigned,
+                    NumberStyles.AllowLeadingSign | NumberStyles.AllowThousands,
+                    CultureInfo.GetCultureInfo("vi-VN"),
+                    out value);
+            }
+
+            // Số thập phân dùng dấu chấm (VD: "12.5", "12.3456") -> InvariantCulture
+            return decimal.TryParse(
+                normalizedSigned,
+                NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture,
+                out value);
+        }
+
+        if (hasComma)
+        {
+            // Nhiều cụm dấu phẩy (VD: "1,250,000") hoặc 2-3 chữ số đầu kèm cụm 3 số (VD: "150,000") -> hàng nghìn
+            if (Regex.IsMatch(unsigned, @"^\d{1,3}(,\d{3}){2,}$") ||
+                Regex.IsMatch(unsigned, @"^\d{2,3},\d{3}$"))
+            {
+                return decimal.TryParse(
+                    normalizedSigned,
+                    NumberStyles.AllowLeadingSign | NumberStyles.AllowThousands,
+                    CultureInfo.InvariantCulture,
+                    out value);
+            }
+
+            // Số thập phân dấu phẩy kiểu Việt Nam (VD: "2,5", "12,75") -> vi-VN
+            return decimal.TryParse(
+                normalizedSigned,
+                NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.GetCultureInfo("vi-VN"),
+                out value);
+        }
+
+        return decimal.TryParse(
+            normalizedSigned,
+            NumberStyles.AllowLeadingSign,
+            CultureInfo.InvariantCulture,
+            out value);
     }
 
     private readonly record struct ParsedDecimalValue(bool IsValid, decimal Value);
