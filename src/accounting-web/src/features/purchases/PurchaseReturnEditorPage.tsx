@@ -30,6 +30,7 @@ import {
   formatQty,
   formatUnitPrice,
   formatVnd,
+  roundMoney,
 } from '../../utils/formatters';
 
 interface ReturnGridLine extends ReturnablePurchaseItemDto {
@@ -80,13 +81,15 @@ export function PurchaseReturnEditorPage() {
 
   const totalReturnAmount = useMemo(
     () =>
-      lines.reduce((acc, item) => {
-        if (item.returnQty <= 0) {
-          return acc;
-        }
-        const cost = item.netUnitCost ?? 0;
-        return acc + Math.round(item.returnQty * cost);
-      }, 0),
+      roundMoney(
+        lines.reduce((acc, item) => {
+          if (item.returnQty <= 0) {
+            return acc;
+          }
+          const cost = item.netUnitCost ?? 0;
+          return acc + roundMoney(item.returnQty * cost);
+        }, 0),
+      ),
     [lines],
   );
 
@@ -224,7 +227,7 @@ export function PurchaseReturnEditorPage() {
       width: 130,
       align: 'right',
       render: (_, record) => {
-        const lineAmt = Math.round((record.returnQty || 0) * (record.netUnitCost ?? 0));
+        const lineAmt = roundMoney((record.returnQty || 0) * (record.netUnitCost ?? 0));
         return (
           <span className="tabular-nums font-semibold text-[#0070F4]">
             {formatVnd(lineAmt)}
@@ -376,6 +379,7 @@ export function PurchaseReturnEditorPage() {
                   <div className="w-36">
                     <CurrencyInput
                       size="small"
+                      allowDecimal
                       value={refundedAmount}
                       onChange={(val) => setRefundedAmount(val ?? 0)}
                     />

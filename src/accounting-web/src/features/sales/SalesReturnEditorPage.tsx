@@ -27,6 +27,7 @@ import {
   formatQty,
   formatUnitPrice,
   formatVnd,
+  roundMoney,
 } from '../../utils/formatters';
 
 interface ReturnGridLine extends ReturnableSalesItemDto {
@@ -77,12 +78,14 @@ export function SalesReturnEditorPage() {
 
   const totalReturnAmount = useMemo(
     () =>
-      lines.reduce((acc, item) => {
-        if (item.returnQty <= 0) {
-          return acc;
-        }
-        return acc + Math.round(item.returnQty * item.netReturnUnitPrice);
-      }, 0),
+      roundMoney(
+        lines.reduce((acc, item) => {
+          if (item.returnQty <= 0) {
+            return acc;
+          }
+          return acc + roundMoney(item.returnQty * item.netReturnUnitPrice);
+        }, 0),
+      ),
     [lines],
   );
 
@@ -124,11 +127,17 @@ export function SalesReturnEditorPage() {
       return;
     }
 
+    const roundedRefund = roundMoney(refundedAmount);
+    if (roundedRefund > totalReturnAmount) {
+      void message.warning('Số tiền chi hoàn lại khách không được lớn hơn tổng giá trị hàng trả lại.');
+      return;
+    }
+
     createMutation.mutate({
       customerId: info.customerId,
       salesInvoiceId: info.salesInvoiceId,
       returnDate: returnDate.toISOString(),
-      refundedAmount,
+      refundedAmount: roundedRefund,
       paymentMethod,
       notes: notes.trim() || null,
       items: activeLines.map((line) => ({
@@ -226,7 +235,7 @@ export function SalesReturnEditorPage() {
       align: 'right',
       render: (_: unknown, r) => (
         <span className="font-semibold text-slate-900 tabular-nums">
-          {formatVnd(Math.round(r.returnQty * r.netReturnUnitPrice))}
+          {formatVnd(roundMoney(r.returnQty * r.netReturnUnitPrice))}
         </span>
       ),
     },
@@ -352,6 +361,7 @@ export function SalesReturnEditorPage() {
                 </Button>
               </div>
               <CurrencyInput
+                allowDecimal
                 value={refundedAmount}
                 max={totalReturnAmount}
                 onChange={(val) => setRefundedAmount(val ?? 0)}
@@ -359,7 +369,7 @@ export function SalesReturnEditorPage() {
               <div className="text-[11px] text-slate-500 mt-1">
                 Phần còn lại (
                 <strong className="tabular-nums">
-                  {formatVnd(Math.max(0, totalReturnAmount - refundedAmount))}
+                  {formatVnd(Math.max(0, roundMoney(totalReturnAmount - refundedAmount)))}
                 </strong>
                 ) sẽ cấn trừ trực tiếp giảm công nợ khách hàng.
               </div>

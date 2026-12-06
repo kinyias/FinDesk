@@ -103,4 +103,32 @@ describe('usePosStore & POS calculations', () => {
     expect(state.tabs[0].items[0].currentStock).toBe(0);
     expect(state.tabs[1].items[0].currentStock).toBe(0);
   });
+
+  it('preserves 2-decimal money rounding for fractional quantities and prices matching backend NUMERIC(18,2)', () => {
+    const store = usePosStore.getState();
+    const tabId = store.activeTabId;
+    store.resetTab(tabId);
+
+    store.addOrIncrementProduct(
+      tabId,
+      { ...sampleProduct, id: 'prod-frac', defaultSalePrice: 10_001 },
+      0.5,
+    );
+
+    let tab = usePosStore.getState().tabs.find((t) => t.tabId === tabId)!;
+    // 0.5 * 10001 = 5000.5 (not rounded to 5001)
+    expect(computeLineTotal(tab.items[0])).toBe(5000.5);
+
+    store.updateCartItem(tabId, tab.items[0].lineKey, {
+      quantity: 1.5,
+      unitPrice: 33.33,
+    });
+    tab = usePosStore.getState().tabs.find((t) => t.tabId === tabId)!;
+    // 1.5 * 33.33 = 49.995 -> 50.00
+    expect(computeLineTotal(tab.items[0])).toBe(50);
+
+    const totals = computeOrderTotals(tab);
+    expect(totals.totalAmount).toBe(50);
+    expect(totals.effectivePaid).toBe(50);
+  });
 });

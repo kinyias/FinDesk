@@ -31,6 +31,18 @@ export interface FormatVndOptions {
 }
 
 /**
+ * Làm tròn tiền tệ theo chuẩn kế toán backend (NUMERIC(18, 2), away-from-zero 2 chữ số thập phân).
+ */
+export function roundMoney(value: number): number {
+  if (!Number.isFinite(value) || value === 0) {
+    return 0;
+  }
+  const sign = value < 0 ? -1 : 1;
+  const rounded = sign * (Math.round(Math.abs(value) * 100 + 1e-8) / 100);
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+/**
  * Định dạng tiền tệ VNĐ theo chuẩn Việt Nam (dấu chấm phân cách hàng nghìn, không có .00 thừa).
  * Ví dụ: 1250000 -> "1.250.000 ₫" hoặc "1.250.000"
  */

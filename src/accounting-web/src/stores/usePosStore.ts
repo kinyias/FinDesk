@@ -8,6 +8,7 @@ import type {
   SalesInvoiceCreatedEventDto,
   SalesInvoiceDetailDto,
 } from '../types/api';
+import { roundMoney } from '../utils/formatters';
 
 const memoryStorage: StateStorage = {
   getItem: () => null,
@@ -65,7 +66,7 @@ export interface PosOrderTab {
 }
 
 export function computeLineGross(item: Pick<PosCartItem, 'quantity' | 'unitPrice'>): number {
-  return Math.round(item.quantity * item.unitPrice);
+  return roundMoney(item.quantity * item.unitPrice);
 }
 
 export function computeLineDiscountVnd(
@@ -77,30 +78,30 @@ export function computeLineDiscountVnd(
   }
   const raw =
     item.discountMode === 'percent'
-      ? Math.round((gross * Math.min(100, item.discountValue)) / 100)
-      : Math.round(item.discountValue);
+      ? roundMoney((gross * Math.min(100, item.discountValue)) / 100)
+      : roundMoney(item.discountValue);
   return Math.max(0, Math.min(gross, raw));
 }
 
 export function computeLineTotal(item: PosCartItem): number {
-  return Math.max(0, computeLineGross(item) - computeLineDiscountVnd(item));
+  return Math.max(0, roundMoney(computeLineGross(item) - computeLineDiscountVnd(item)));
 }
 
 export function computeOrderTotals(tab: PosOrderTab) {
-  const subTotal = tab.items.reduce((acc, item) => acc + computeLineTotal(item), 0);
+  const subTotal = roundMoney(tab.items.reduce((acc, item) => acc + computeLineTotal(item), 0));
   const rawInvoiceDiscount =
     tab.discountValue <= 0
       ? 0
       : tab.discountMode === 'percent'
-        ? Math.round((subTotal * Math.min(100, tab.discountValue)) / 100)
-        : Math.round(tab.discountValue);
+        ? roundMoney((subTotal * Math.min(100, tab.discountValue)) / 100)
+        : roundMoney(tab.discountValue);
   const invoiceDiscount = Math.max(0, Math.min(subTotal, rawInvoiceDiscount));
-  const totalAmount = Math.max(0, subTotal - invoiceDiscount);
-  const effectivePaid = tab.paidAmountTouched ? tab.paidAmount : totalAmount;
+  const totalAmount = Math.max(0, roundMoney(subTotal - invoiceDiscount));
+  const effectivePaid = tab.paidAmountTouched ? roundMoney(tab.paidAmount) : totalAmount;
   const appliedToInvoice = Math.min(totalAmount, Math.max(0, effectivePaid));
-  const changeAmount = Math.max(0, effectivePaid - totalAmount);
-  const invoiceRemaining = Math.max(0, totalAmount - appliedToInvoice);
-  const newDebt = tab.oldDebt + invoiceRemaining;
+  const changeAmount = Math.max(0, roundMoney(effectivePaid - totalAmount));
+  const invoiceRemaining = Math.max(0, roundMoney(totalAmount - appliedToInvoice));
+  const newDebt = roundMoney(tab.oldDebt + invoiceRemaining);
   const totalQuantity = tab.items.reduce((acc, item) => acc + item.quantity, 0);
 
   return {

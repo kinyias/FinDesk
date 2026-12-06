@@ -27,7 +27,7 @@ import type {
   PartnerDto,
   PaymentMethod,
 } from '../../types/api';
-import { formatDateTime, formatVnd } from '../../utils/formatters';
+import { formatDateTime, formatVnd, roundMoney } from '../../utils/formatters';
 
 export interface DebtSettlementModalProps {
   partner: PartnerDto | null;
@@ -70,7 +70,7 @@ export function DebtSettlementModal({
     setDebtType(defaultType);
     const defaultDebt =
       defaultType === 'Receivable' ? partner.currentReceivable : (partner.currentPayable ?? 0);
-    setAmount(Math.max(0, Math.round(defaultDebt)));
+    setAmount(Math.max(0, roundMoney(defaultDebt)));
     setPaymentMethod('Cash');
     setVoucherDate(dayjs());
     setDescription(
@@ -91,10 +91,10 @@ export function DebtSettlementModal({
     invoices: OpenDebtInvoiceDto[],
     totalAmount: number,
   ): EditableAllocationRow[] => {
-    let remainingBudget = Math.max(0, Math.round(totalAmount));
+    let remainingBudget = Math.max(0, roundMoney(totalAmount));
     return invoices.map((inv) => {
-      const take = Math.min(remainingBudget, Math.max(0, inv.remainingAmount));
-      remainingBudget = Math.max(0, remainingBudget - take);
+      const take = roundMoney(Math.min(remainingBudget, Math.max(0, inv.remainingAmount)));
+      remainingBudget = Math.max(0, roundMoney(remainingBudget - take));
       return {
         ...inv,
         selected: take > 0,
@@ -119,7 +119,7 @@ export function DebtSettlementModal({
   }, [openInvoicesQuery.data, autoFifo, amount]);
 
   const totalAllocated = useMemo(
-    () => rows.reduce((acc, r) => acc + (r.selected ? r.allocatedAmount : 0), 0),
+    () => roundMoney(rows.reduce((acc, r) => acc + (r.selected ? r.allocatedAmount : 0), 0)),
     [rows],
   );
 
@@ -170,7 +170,7 @@ export function DebtSettlementModal({
         const allocated = checked ? r.remainingAmount : 0;
         return { ...r, selected: checked, allocatedAmount: allocated };
       });
-      const sum = next.reduce((acc, x) => acc + (x.selected ? x.allocatedAmount : 0), 0);
+      const sum = roundMoney(next.reduce((acc, x) => acc + (x.selected ? x.allocatedAmount : 0), 0));
       setAmount(sum);
       return next;
     });
@@ -181,10 +181,10 @@ export function DebtSettlementModal({
     setRows((prev) => {
       const next = prev.map((r) => {
         if (r.invoiceId !== invoiceId) return r;
-        const clamped = Math.max(0, Math.min(r.remainingAmount, Math.round(val)));
+        const clamped = Math.max(0, Math.min(r.remainingAmount, roundMoney(val)));
         return { ...r, selected: clamped > 0, allocatedAmount: clamped };
       });
-      const sum = next.reduce((acc, x) => acc + (x.selected ? x.allocatedAmount : 0), 0);
+      const sum = roundMoney(next.reduce((acc, x) => acc + (x.selected ? x.allocatedAmount : 0), 0));
       setAmount(sum);
       return next;
     });
@@ -258,6 +258,7 @@ export function DebtSettlementModal({
       render: (_: unknown, r) => (
         <CurrencyInput
           size="small"
+          allowDecimal
           min={0}
           max={r.remainingAmount}
           value={r.allocatedAmount}
@@ -267,7 +268,7 @@ export function DebtSettlementModal({
     },
   ];
 
-  const unallocatedAmount = Math.max(0, amount - totalAllocated);
+  const unallocatedAmount = Math.max(0, roundMoney(amount - totalAllocated));
 
   return (
     <Modal
@@ -301,7 +302,7 @@ export function DebtSettlementModal({
                   setDebtType(next);
                   const d =
                     next === 'Receivable' ? partner.currentReceivable : (partner.currentPayable ?? 0);
-                  setAmount(Math.max(0, Math.round(d)));
+                  setAmount(Math.max(0, roundMoney(d)));
                   setAutoFifo(true);
                 }}
               >
@@ -328,6 +329,7 @@ export function DebtSettlementModal({
               <div className="text-slate-500">Số tiền thanh toán kỳ này</div>
               <CurrencyInput
                 size="small"
+                allowDecimal
                 className="mt-0.5"
                 min={0}
                 value={amount}
@@ -340,7 +342,7 @@ export function DebtSettlementModal({
                 type="link"
                 className="px-0 h-auto"
                 onClick={() => {
-                  setAmount(Math.max(0, Math.round(currentDebt)));
+                  setAmount(Math.max(0, roundMoney(currentDebt)));
                   setAutoFifo(true);
                 }}
               >
@@ -349,7 +351,7 @@ export function DebtSettlementModal({
               <div className="text-[11px] text-slate-500">
                 Còn lại sau TT:{' '}
                 <strong className="tabular-nums text-slate-800">
-                  {formatVnd(Math.max(0, currentDebt - amount))}
+                  {formatVnd(Math.max(0, roundMoney(currentDebt - amount)))}
                 </strong>
               </div>
             </div>

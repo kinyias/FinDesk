@@ -932,6 +932,7 @@ export function PosPage() {
                           <td className="py-2 px-2.5 align-top">
                             <CurrencyInput
                               size="small"
+                              allowDecimal
                               value={line.unitPrice}
                               onChange={(val) =>
                                 updateCartItem(activeTab.tabId, line.lineKey, {
@@ -960,6 +961,7 @@ export function PosPage() {
                               {line.discountMode === 'vnd' ? (
                                 <CurrencyInput
                                   size="small"
+                                  allowDecimal
                                   showCurrencySymbol={false}
                                   value={line.discountValue}
                                   onChange={(val) =>
@@ -1159,6 +1161,7 @@ export function PosPage() {
                 {activeTab.discountMode === 'vnd' ? (
                   <CurrencyInput
                     size="small"
+                    allowDecimal
                     value={activeTab.discountValue}
                     onChange={(val) =>
                       updateTabFields(activeTab.tabId, { discountValue: val ?? 0 })
@@ -1242,6 +1245,7 @@ export function PosPage() {
               </div>
               <CurrencyInput
                 size="middle"
+                allowDecimal
                 value={totals.effectivePaid}
                 onChange={(val) =>
                   updateTabFields(activeTab.tabId, {

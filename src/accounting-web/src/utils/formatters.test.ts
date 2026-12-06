@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { extractHostLabel, formatCompactVnd, formatQty, formatServerDisplayLabel, formatVnd } from './formatters';
+import {
+  extractHostLabel,
+  formatCompactVnd,
+  formatQty,
+  formatServerDisplayLabel,
+  formatVnd,
+  roundMoney,
+} from './formatters';
 
 describe('Vietnamese currency & quantity formatters', () => {
   it('formats VND with dot thousand separators and no .00 suffix', () => {
@@ -31,5 +38,15 @@ describe('Vietnamese currency & quantity formatters', () => {
     expect(formatCompactVnd(450_000)).toBe('450 K');
     expect(formatCompactVnd(-500)).toBe('-500');
     expect(formatCompactVnd(null)).toBe('0');
+  });
+
+  it('rounds money to 2 decimals away from zero matching backend AccountingMath.RoundMoney', () => {
+    expect(roundMoney(1000.5)).toBe(1000.5);
+    expect(roundMoney(49.995)).toBe(50);
+    expect(roundMoney(19.995)).toBe(20);
+    expect(roundMoney(100.494)).toBe(100.49);
+    expect(roundMoney(-19.995)).toBe(-20);
+    expect(roundMoney(0)).toBe(0);
+    expect(roundMoney(Number.NaN)).toBe(0);
   });
 });

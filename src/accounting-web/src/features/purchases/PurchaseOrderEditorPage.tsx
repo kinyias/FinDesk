@@ -375,6 +375,7 @@ export function PurchaseOrderEditorPage() {
       render: (_, record) => (
         <CurrencyInput
           size="small"
+          allowDecimal
           showCurrencySymbol={false}
           value={record.discountAmount}
           onChange={(val) => updateLine(record.rowKey, { discountAmount: val ?? 0 })}
@@ -611,6 +612,7 @@ export function PurchaseOrderEditorPage() {
                   <div className="w-40">
                     <CurrencyInput
                       size="small"
+                      allowDecimal
                       value={invoiceDiscount}
                       onChange={(val) => setInvoiceDiscount(val ?? 0)}
                     />
@@ -626,6 +628,7 @@ export function PurchaseOrderEditorPage() {
                   <div className="w-40">
                     <CurrencyInput
                       size="small"
+                      allowDecimal
                       value={extraCost}
                       onChange={(val) => setExtraCost(val ?? 0)}
                     />
@@ -657,6 +660,7 @@ export function PurchaseOrderEditorPage() {
                     <div className="w-36">
                       <CurrencyInput
                         size="small"
+                        allowDecimal
                         value={paidAmount}
                         onChange={(val) => setPaidAmount(val ?? 0)}
                       />
