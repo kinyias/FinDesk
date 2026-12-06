@@ -341,6 +341,100 @@ public sealed class CashbookAndDebtSettlementTests(FinDeskWebApplicationFactory 
         Assert.Empty(openPurchasesAfter.OpenInvoices);
     }
 
+    [Fact]
+    public async Task ManualRefundVoucher_IsBlocked_AndCancellingSystemRefundVoucherReversesReturnAndDebt()
+    {
+        using HttpClient client = factory.CreateClient();
+        AuthResponse adminAuth = await LoginAsync(client, "admin", "Admin@123");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAuth.AccessToken);
+
+        string tag = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        DateTimeOffset d1 = new(2026, 7, 15, 9, 0, 0, TimeSpan.FromHours(7));
+
+        // 1. Chặn lập thủ công phiếu thu/chi thuộc hạng mục SalesRefund hoặc PurchaseRefund
+        HttpResponseMessage manualSalesRefundResp = await client.PostAsJsonAsync("/api/cash-vouchers",
+            new CreateCashVoucherRequest(
+                VoucherType.Payment,
+                VoucherCategory.SalesRefund,
+                null,
+                50_000m,
+                PaymentMethod.Cash,
+                d1,
+                "Thử lập SalesRefund thủ công"),
+            WebJsonOptions);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, manualSalesRefundResp.StatusCode);
+
+        HttpResponseMessage manualPurchaseRefundResp = await client.PostAsJsonAsync("/api/cash-vouchers",
+            new CreateCashVoucherRequest(
+                VoucherType.Receipt,
+                VoucherCategory.PurchaseRefund,
+                null,
+                50_000m,
+                PaymentMethod.Cash,
+                d1,
+                "Thử lập PurchaseRefund thủ công"),
+            WebJsonOptions);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, manualPurchaseRefundResp.StatusCode);
+
+        // 2. Tạo dữ liệu Nhập + Bán + Trả hàng bán hoàn 120k + Trả hàng nhập hoàn 80k
+        List<UnitDto>? units = await client.GetFromJsonAsync<List<UnitDto>>("/api/units", WebJsonOptions);
+        Guid unitId = units![0].Id;
+
+        PartnerDto supplier = await PostJsonAsync<PartnerDto>(client, "/api/partners", new CreatePartnerRequest(
+            null, $"NCC Hoàn {tag}", PartnerType.Supplier, $"0981{tag}", null, null, null, null, 0m, 0m));
+
+        PartnerDto customer = await PostJsonAsync<PartnerDto>(client, "/api/partners", new CreatePartnerRequest(
+            null, $"KH Hoàn {tag}", PartnerType.Customer, $"0982{tag}", null, null, null, null, 0m, 0m));
+
+        ProductSummaryDto product = await PostJsonAsync<ProductSummaryDto>(client, "/api/products", new CreateProductRequest(
+            $"RF-{tag}", null, $"Sản phẩm hoàn trả {tag}", null, unitId, 200_000m, 1m, null, null, 0m, 0m));
+
+        PurchaseInvoiceDetailDto pn = await PostJsonAsync<PurchaseInvoiceDetailDto>(client, "/api/purchase-invoices/complete",
+            new SavePurchaseInvoiceRequest(
+                supplier.Id, d1, 0m, 0m, 0m, PaymentMethod.Cash, "PN test refund",
+                [new SavePurchaseInvoiceItemRequest(product.Id, 10m, 100_000m, 0m)])); // Payable = 1.000.000
+
+        SalesInvoiceDetailDto hd = await PostJsonAsync<SalesInvoiceDetailDto>(client, "/api/sales-invoices/complete",
+            new SaveSalesInvoiceRequest(
+                customer.Id, d1.AddHours(1), null, null, null, 0m, 0m, PaymentMethod.Cash, "HD test refund",
+                [new SaveSalesInvoiceItemRequest(product.Id, 5m, 200_000m, 0m)])); // Receivable = 1.000.000
+
+        // Khách trả 1 cái (200k), hoàn tiền 120k -> Nợ KH giảm 200k rồi +120k = 920.000
+        SalesReturnDetailDto sr = await PostJsonAsync<SalesReturnDetailDto>(client, "/api/sales-returns",
+            new CreateSalesReturnRequest(
+                customer.Id, hd.Id, d1.AddHours(2), RefundedAmount: 120_000m, PaymentMethod.Cash, "Trả bán có hoàn tiền",
+                [new CreateSalesReturnItemRequest(product.Id, hd.Items[0].Id, 1m)]));
+
+        Guid salesRefundVoucherId = Assert.Single(sr.RefundVouchers).Id;
+
+        // Trả NCC 2 cái (200k), NCC hoàn tiền 80k -> Nợ NCC giảm 200k rồi +80k = 880.000
+        PurchaseReturnDetailDto pr = await PostJsonAsync<PurchaseReturnDetailDto>(client, "/api/purchase-returns",
+            new CreatePurchaseReturnRequest(
+                supplier.Id, pn.Id, d1.AddHours(3), RefundedAmount: 80_000m, PaymentMethod.Cash, "Trả nhập có hoàn tiền",
+                [new CreatePurchaseReturnItemRequest(product.Id, pn.Items[0].Id, 2m)]));
+
+        Guid purchaseRefundVoucherId = Assert.Single(pr.RefundVouchers).Id;
+
+        // 3. Hủy cả 2 phiếu thu/chi hoàn tiền -> hoàn tác RefundedAmount về 0 và đưa công nợ về 800.000
+        CashVoucherDto cancelledSrVoucher = await PostJsonAsync<CashVoucherDto>(
+            client, $"/api/cash-vouchers/{salesRefundVoucherId}/cancel", new CancelCashVoucherRequest("Hủy chi hoàn tiền khách"));
+        Assert.Equal(InvoiceStatus.Cancelled, cancelledSrVoucher.Status);
+
+        CashVoucherDto cancelledPrVoucher = await PostJsonAsync<CashVoucherDto>(
+            client, $"/api/cash-vouchers/{purchaseRefundVoucherId}/cancel", new CancelCashVoucherRequest("Hủy thu NCC hoàn tiền"));
+        Assert.Equal(InvoiceStatus.Cancelled, cancelledPrVoucher.Status);
+
+        SalesReturnDetailDto? srAfter = await client.GetFromJsonAsync<SalesReturnDetailDto>($"/api/sales-returns/{sr.Id}", WebJsonOptions);
+        PurchaseReturnDetailDto? prAfter = await client.GetFromJsonAsync<PurchaseReturnDetailDto>($"/api/purchase-returns/{pr.Id}", WebJsonOptions);
+        Assert.Equal(0m, srAfter!.RefundedAmount);
+        Assert.Equal(0m, prAfter!.RefundedAmount);
+
+        PartnerDto? customerAfter = await client.GetFromJsonAsync<PartnerDto>($"/api/partners/{customer.Id}", WebJsonOptions);
+        PartnerDto? supplierAfter = await client.GetFromJsonAsync<PartnerDto>($"/api/partners/{supplier.Id}", WebJsonOptions);
+        Assert.Equal(800_000m, customerAfter!.CurrentReceivable);
+        Assert.Equal(800_000m, supplierAfter!.CurrentPayable);
+    }
+
     private static async Task<AuthResponse> LoginAsync(HttpClient client, string username, string password)
     {
         HttpResponseMessage resp = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(username, password));

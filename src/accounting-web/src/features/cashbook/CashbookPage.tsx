@@ -189,13 +189,11 @@ export function CashbookPage() {
       ? [
           { value: 'CustomerDebtCollection', label: 'Thu nợ khách hàng' },
           { value: 'OtherIncome', label: 'Thu nhập khác' },
-          { value: 'PurchaseRefund', label: 'NCC hoàn tiền trả hàng' },
         ]
       : [
           { value: 'OperatingExpense', label: 'Chi phí vận hành (điện, lương, thuê kho...)' },
           { value: 'SupplierDebtPayment', label: 'Trả nợ nhà cung cấp' },
           { value: 'OtherExpense', label: 'Chi phí khác' },
-          { value: 'SalesRefund', label: 'Chi hoàn tiền khách trả hàng' },
         ];
 
   const columns: ColumnsType<CashVoucherDto> = [

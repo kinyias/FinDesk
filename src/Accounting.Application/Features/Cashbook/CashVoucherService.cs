@@ -445,6 +445,13 @@ public sealed class CashVoucherService(
     {
         await createValidator.ValidateAndThrowAsync(request, cancellationToken);
         ValidateVoucherCategory(request.VoucherType, request.Category);
+        if (request.Category is VoucherCategory.SalesRefund or VoucherCategory.PurchaseRefund)
+        {
+            throw new BusinessRuleException(
+                "Phiếu hoàn tiền trả hàng chỉ được tạo tự động từ nghiệp vụ Trả hàng bán / Trả hàng nhập.",
+                "MANUAL_REFUND_VOUCHER_FORBIDDEN");
+        }
+
         await periodLockService.EnsureTransactionDateOpenAsync(request.VoucherDate, "lập phiếu thu/chi", cancellationToken);
 
         bool isDebtSettlement = request.Category is VoucherCategory.CustomerDebtCollection or VoucherCategory.SupplierDebtPayment;
@@ -595,7 +602,6 @@ public sealed class CashVoucherService(
         try
         {
             CashVoucher voucher = await dbContext.CashVouchers
-                .Include(v => v.Partner)
                 .Include(v => v.Allocations)
                 .FirstOrDefaultAsync(v => v.Id == id, cancellationToken)
                 ?? throw new NotFoundException($"Không tìm thấy phiếu thu/chi với ID '{id}'.");
@@ -610,6 +616,15 @@ public sealed class CashVoucherService(
             await periodLockService.EnsureTransactionDateOpenAsync(now, "hủy phiếu thu/chi", cancellationToken);
             string actor = currentUserService.Username;
 
+            Partner? partner = null;
+            if (voucher.PartnerId.HasValue)
+            {
+                await dbContext.LockPartnersForUpdateAsync([voucher.PartnerId.Value], cancellationToken);
+                partner = await dbContext.Partners
+                    .FirstOrDefaultAsync(p => p.Id == voucher.PartnerId.Value, cancellationToken);
+                voucher.Partner = partner;
+            }
+
             voucher.Status = InvoiceStatus.Cancelled;
             voucher.CancelReason = request.CancelReason.Trim();
             voucher.CancelledAt = now;
@@ -619,16 +634,11 @@ public sealed class CashVoucherService(
 
             await RevertAllocatedInvoicePaidAmountsAsync(voucher, now, actor, cancellationToken);
 
-            if (voucher.PartnerId.HasValue &&
-                voucher.Category is VoucherCategory.CustomerDebtCollection or VoucherCategory.SupplierDebtPayment)
+            if (partner is not null)
             {
-                await dbContext.LockPartnersForUpdateAsync([voucher.PartnerId.Value], cancellationToken);
-                Partner? partner = await dbContext.Partners
-                    .FirstOrDefaultAsync(p => p.Id == voucher.PartnerId.Value, cancellationToken);
-
-                if (partner is not null)
+                switch (voucher.Category)
                 {
-                    if (voucher.Category == VoucherCategory.CustomerDebtCollection)
+                    case VoucherCategory.CustomerDebtCollection:
                     {
                         decimal restored = AccountingMath.RoundMoney(partner.CurrentReceivable + voucher.Amount);
                         partner.CurrentReceivable = restored;
@@ -646,8 +656,11 @@ public sealed class CashVoucherService(
                             CreatedAt = now,
                             CreatedBy = actor
                         });
+                        partner.UpdatedAt = now;
+                        partner.UpdatedBy = actor;
+                        break;
                     }
-                    else
+                    case VoucherCategory.SupplierDebtPayment:
                     {
                         decimal restored = AccountingMath.RoundMoney(partner.CurrentPayable + voucher.Amount);
                         partner.CurrentPayable = restored;
@@ -665,10 +678,54 @@ public sealed class CashVoucherService(
                             CreatedAt = now,
                             CreatedBy = actor
                         });
+                        partner.UpdatedAt = now;
+                        partner.UpdatedBy = actor;
+                        break;
                     }
-
-                    partner.UpdatedAt = now;
-                    partner.UpdatedBy = actor;
+                    case VoucherCategory.SalesRefund:
+                    {
+                        decimal adjustedReceivable = AccountingMath.RoundMoney(partner.CurrentReceivable - voucher.Amount);
+                        partner.CurrentReceivable = adjustedReceivable;
+                        dbContext.DebtTransactions.Add(new DebtTransaction
+                        {
+                            PartnerId = partner.Id,
+                            DebtType = DebtType.Receivable,
+                            TransactionDate = voucher.VoucherDate,
+                            RefType = DebtRefType.Adjustment,
+                            RefId = voucher.Id,
+                            RefCode = $"HUY-{voucher.Code}",
+                            AmountChange = -voucher.Amount,
+                            BalanceAfter = adjustedReceivable,
+                            Notes = $"Hủy phiếu chi hoàn tiền khách trả hàng {voucher.Code}: {voucher.CancelReason}",
+                            CreatedAt = now,
+                            CreatedBy = actor
+                        });
+                        partner.UpdatedAt = now;
+                        partner.UpdatedBy = actor;
+                        break;
+                    }
+                    case VoucherCategory.PurchaseRefund:
+                    {
+                        decimal adjustedPayable = AccountingMath.RoundMoney(partner.CurrentPayable - voucher.Amount);
+                        partner.CurrentPayable = adjustedPayable;
+                        dbContext.DebtTransactions.Add(new DebtTransaction
+                        {
+                            PartnerId = partner.Id,
+                            DebtType = DebtType.Payable,
+                            TransactionDate = voucher.VoucherDate,
+                            RefType = DebtRefType.Adjustment,
+                            RefId = voucher.Id,
+                            RefCode = $"HUY-{voucher.Code}",
+                            AmountChange = -voucher.Amount,
+                            BalanceAfter = adjustedPayable,
+                            Notes = $"Hủy phiếu thu NCC hoàn tiền trả hàng {voucher.Code}: {voucher.CancelReason}",
+                            CreatedAt = now,
+                            CreatedBy = actor
+                        });
+                        partner.UpdatedAt = now;
+                        partner.UpdatedBy = actor;
+                        break;
+                    }
                 }
             }
 
@@ -1007,6 +1064,28 @@ public sealed class CashVoucherService(
                 inv.PaidAmount = Math.Max(0m, AccountingMath.RoundMoney(inv.PaidAmount - voucher.Amount));
                 inv.UpdatedAt = now;
                 inv.UpdatedBy = actor;
+            }
+        }
+        else if (voucher.Category == VoucherCategory.SalesRefund)
+        {
+            SalesReturn? sr = await dbContext.SalesReturns
+                .FirstOrDefaultAsync(r => r.Id == voucher.ReferenceInvoiceId.Value && r.Status == InvoiceStatus.Completed, cancellationToken);
+            if (sr is not null)
+            {
+                sr.RefundedAmount = Math.Max(0m, AccountingMath.RoundMoney(sr.RefundedAmount - voucher.Amount));
+                sr.UpdatedAt = now;
+                sr.UpdatedBy = actor;
+            }
+        }
+        else if (voucher.Category == VoucherCategory.PurchaseRefund)
+        {
+            PurchaseReturn? pr = await dbContext.PurchaseReturns
+                .FirstOrDefaultAsync(r => r.Id == voucher.ReferenceInvoiceId.Value && r.Status == InvoiceStatus.Completed, cancellationToken);
+            if (pr is not null)
+            {
+                pr.RefundedAmount = Math.Max(0m, AccountingMath.RoundMoney(pr.RefundedAmount - voucher.Amount));
+                pr.UpdatedAt = now;
+                pr.UpdatedBy = actor;
             }
         }
     }
