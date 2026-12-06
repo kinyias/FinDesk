@@ -535,7 +535,14 @@ public sealed class SalesInvoiceService(
             }
 
             PaymentMethod paymentMethod = request?.PaymentMethod ?? PaymentMethod.Cash;
-            DateTimeOffset paymentDate = request?.PaymentDate ?? invoice.InvoiceDate;
+            DateTimeOffset paymentDate = (request?.PaymentDate ?? invoice.InvoiceDate).ToUniversalTime();
+            if (paidAmount > 0m || request?.PaymentDate.HasValue == true)
+            {
+                await periodLockService.EnsureTransactionDateOpenAsync(
+                    paymentDate,
+                    "ghi nhận thu tiền hóa đơn bán hàng",
+                    cancellationToken);
+            }
 
             SalesCommitOutcome outcome = await CompleteInTransactionAsync(
                 invoice,

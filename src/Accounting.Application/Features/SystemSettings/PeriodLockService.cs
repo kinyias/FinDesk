@@ -145,6 +145,13 @@ public sealed class PeriodLockService(
                     "PERIOD_LOCK_UNCHANGED");
             }
 
+            if (prevLockDate.HasValue && request.LockDate < prevLockDate.Value)
+            {
+                throw new BusinessRuleException(
+                    $"Không thể lùi ngày khóa sổ về trước mốc khóa hiện tại ({prevLockDate.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}). Vui lòng sử dụng chức năng Mở khóa kỳ kèm lý do.",
+                    "PERIOD_LOCK_BACKWARD_NOT_ALLOWED");
+            }
+
             foreach (PeriodLock prev in activeLocks)
             {
                 prev.IsActive = false;

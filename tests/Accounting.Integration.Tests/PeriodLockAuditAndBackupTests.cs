@@ -191,6 +191,91 @@ public sealed class PeriodLockAuditAndBackupTests(FinDeskWebApplicationFactory f
     }
 
     [Fact]
+    public async Task PeriodLock_BlocksBackdatedPaymentOnComplete_OpeningBalancesOnCreate_AndBackwardLockMove()
+    {
+        using HttpClient adminClient = factory.CreateClient();
+        AuthResponse adminAuth = await LoginAsync(adminClient, "admin", "Admin@123");
+        adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAuth.AccessToken);
+
+        string tag = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        DateOnly todayVn = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)).DateTime);
+
+        List<UnitDto>? units = await adminClient.GetFromJsonAsync<List<UnitDto>>("/api/units", WebJsonOptions);
+        Guid unitId = units![0].Id;
+
+        PartnerDto sup = await PostJsonAsync<PartnerDto>(adminClient, "/api/partners", new CreatePartnerRequest(
+            null, $"NCC PayLock {tag}", PartnerType.Supplier, $"0922{tag}", null, null, null, null, 0m, 0m));
+        PartnerDto cust = await PostJsonAsync<PartnerDto>(adminClient, "/api/partners", new CreatePartnerRequest(
+            null, $"KH PayLock {tag}", PartnerType.Customer, $"0923{tag}", null, null, null, null, 0m, 0m));
+        ProductSummaryDto prod = await PostJsonAsync<ProductSummaryDto>(adminClient, "/api/products", new CreateProductRequest(
+            $"PLK-{tag}", null, $"Hàng pay lock {tag}", null, unitId, 120_000m, 1m, null, null, 10m, 50_000m));
+
+        DateOnly lockMinus5 = todayVn.AddDays(-5);
+        DateTimeOffset openInvoiceDate = new(todayVn.AddDays(-1).ToDateTime(new TimeOnly(10, 0)), TimeSpan.FromHours(7));
+        DateTimeOffset lockedPaymentDate = new(todayVn.AddDays(-6).ToDateTime(new TimeOnly(10, 0)), TimeSpan.FromHours(7));
+
+        PurchaseInvoiceDetailDto draftPurchase = await PostJsonAsync<PurchaseInvoiceDetailDto>(adminClient, "/api/purchase-invoices",
+            new SavePurchaseInvoiceRequest(
+                sup.Id, openInvoiceDate, 0m, 0m, 0m, PaymentMethod.Cash, null,
+                [new SavePurchaseInvoiceItemRequest(prod.Id, 2m, 50_000m, 0m)]));
+
+        SalesInvoiceDetailDto draftSale = await PostJsonAsync<SalesInvoiceDetailDto>(adminClient, "/api/sales-invoices",
+            new SaveSalesInvoiceRequest(
+                cust.Id, openInvoiceDate, null, null, null, 0m, 0m, PaymentMethod.Cash, null,
+                [new SaveSalesInvoiceItemRequest(prod.Id, 2m, 120_000m, 0m)]));
+
+        try
+        {
+            // 1. Khóa sổ tại today-5 -> hoàn tất phiếu nháp có InvoiceDate ở kỳ mở (today-1) nhưng PaymentDate ở kỳ khóa (today-6) phải bị chặn!
+            await PostJsonAsync<PeriodLockDto>(adminClient, "/api/period-locks/lock",
+                new CreatePeriodLockRequest(lockMinus5, $"Lock T-5 {tag}"));
+
+            await AssertPeriodLockedAsync(adminClient.PostAsJsonAsync($"/api/purchase-invoices/{draftPurchase.Id}/complete",
+                new CompletePurchaseInvoiceRequest(50_000m, PaymentMethod.Cash, lockedPaymentDate), WebJsonOptions));
+
+            await AssertPeriodLockedAsync(adminClient.PostAsJsonAsync($"/api/sales-invoices/{draftSale.Id}/complete",
+                new CompleteSalesInvoiceRequest(100_000m, PaymentMethod.Cash, lockedPaymentDate), WebJsonOptions));
+
+            // 2. Khóa tiến lên todayVn -> không được phép lùi mốc khóa sổ về todayVn - 1 nếu không gọi Mở khóa kỳ
+            await PostJsonAsync<PeriodLockDto>(adminClient, "/api/period-locks/lock",
+                new CreatePeriodLockRequest(todayVn, $"Lock Today {tag}"));
+
+            HttpResponseMessage backwardResp = await adminClient.PostAsJsonAsync(
+                "/api/period-locks/lock",
+                new CreatePeriodLockRequest(todayVn.AddDays(-1), "Thử lùi mốc khóa"),
+                WebJsonOptions);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, backwardResp.StatusCode);
+            string backwardBody = await backwardResp.Content.ReadAsStringAsync();
+            Assert.Contains("PERIOD_LOCK_BACKWARD_NOT_ALLOWED", backwardBody, StringComparison.Ordinal);
+
+            // 3. Khi todayVn đang khóa: tạo Product có OpeningStock > 0 hoặc Partner có OpeningReceivable > 0 phải bị chặn PERIOD_LOCKED;
+            //    tạo mới với số dư đầu kỳ = 0 vẫn được phép!
+            await AssertPeriodLockedAsync(adminClient.PostAsJsonAsync("/api/products",
+                new CreateProductRequest($"OPB-{tag}", null, $"SP ĐK bị khóa {tag}", null, unitId, 100_000m, 0m, null, null, 5m, 50_000m),
+                WebJsonOptions));
+
+            await AssertPeriodLockedAsync(adminClient.PostAsJsonAsync("/api/partners",
+                new CreatePartnerRequest(null, $"KH ĐK bị khóa {tag}", PartnerType.Customer, $"0924{tag}", null, null, null, null, 200_000m, 0m),
+                WebJsonOptions));
+
+            ProductSummaryDto zeroOpeningProd = await PostJsonAsync<ProductSummaryDto>(adminClient, "/api/products",
+                new CreateProductRequest($"OPZ-{tag}", null, $"SP ĐK 0 {tag}", null, unitId, 100_000m, 0m, null, null, 0m, 0m));
+            Assert.Equal(0m, zeroOpeningProd.CurrentStock);
+        }
+        finally
+        {
+            PeriodLockStatusDto? statusNow = await adminClient.GetFromJsonAsync<PeriodLockStatusDto>("/api/period-locks", WebJsonOptions);
+            if (statusNow?.ActiveLock is not null)
+            {
+                await PostJsonAsync<PeriodLockDto>(
+                    adminClient,
+                    "/api/period-locks/unlock",
+                    new UnlockPeriodRequest($"Mở khóa kết thúc test mở rộng {tag}"));
+            }
+        }
+    }
+
+    [Fact]
     public async Task AuditLogInterceptor_RecordsBeforeAfterAndMachineName_ForPriceChangeSettingsAndPeriodLocks_AndRestrictsToAdmin()
     {
         using HttpClient adminClient = factory.CreateClient();

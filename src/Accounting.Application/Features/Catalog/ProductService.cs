@@ -301,6 +301,13 @@ public sealed class ProductService(
         string name = request.Name.Trim();
         decimal openingQty = AccountingMath.RoundQuantity(request.OpeningStock);
         decimal openingCost = AccountingMath.RoundUnitPrice(request.OpeningCost);
+        if (openingQty > 0m)
+        {
+            await periodLockService.EnsureTransactionDateOpenAsync(
+                now,
+                "tạo hàng hóa có tồn kho đầu kỳ",
+                cancellationToken);
+        }
 
         Product? product = null;
         await using IAsyncDisposable tx = await dbContext.BeginTransactionAsync(cancellationToken);

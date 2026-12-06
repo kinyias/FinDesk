@@ -532,7 +532,14 @@ public sealed class PurchaseInvoiceService(
             }
 
             PaymentMethod paymentMethod = request?.PaymentMethod ?? PaymentMethod.Cash;
-            DateTimeOffset paymentDate = request?.PaymentDate ?? invoice.InvoiceDate;
+            DateTimeOffset paymentDate = (request?.PaymentDate ?? invoice.InvoiceDate).ToUniversalTime();
+            if (paidAmount > 0m || request?.PaymentDate.HasValue == true)
+            {
+                await periodLockService.EnsureTransactionDateOpenAsync(
+                    paymentDate,
+                    "ghi nhận thanh toán phiếu nhập",
+                    cancellationToken);
+            }
 
             IReadOnlyList<PurchaseStockUpdateDto> updatedStocks = await CompleteInTransactionAsync(
                 invoice,
@@ -943,6 +950,7 @@ public sealed class PurchaseInvoiceService(
         decimal finalPayable = payableAfterInvoice;
 
         // Nếu có thanh toán ngay -> tự sinh Phiếu chi (PC-YYYYMM-0001) & ghi giảm công nợ phải trả
+        DateTimeOffset paymentDateUtc = paymentDate.ToUniversalTime();
         if (invoice.PaidAmount > 0m)
         {
             string voucherCode = await GenerateNextPaymentVoucherCodeAsync(paymentDate, cancellationToken);
@@ -956,7 +964,7 @@ public sealed class PurchaseInvoiceService(
                 ReferenceInvoiceCode = invoice.Code,
                 Amount = invoice.PaidAmount,
                 PaymentMethod = paymentMethod,
-                VoucherDate = paymentDate,
+                VoucherDate = paymentDateUtc,
                 Description = $"Chi tiền trả NCC cho phiếu nhập {invoice.Code}",
                 Status = InvoiceStatus.Completed,
                 CreatedAt = now,
@@ -969,7 +977,7 @@ public sealed class PurchaseInvoiceService(
             {
                 PartnerId = supplier.Id,
                 DebtType = DebtType.Payable,
-                TransactionDate = paymentDate,
+                TransactionDate = paymentDateUtc,
                 RefType = DebtRefType.CashVoucher,
                 RefId = voucher.Id,
                 RefCode = voucher.Code,

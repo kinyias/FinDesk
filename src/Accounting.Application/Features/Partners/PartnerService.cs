@@ -306,6 +306,14 @@ public sealed class PartnerService(
         }
 
         DateTimeOffset now = dateTimeProvider.UtcNow;
+        if (openingReceivable > 0m || openingPayable > 0m)
+        {
+            await periodLockService.EnsureTransactionDateOpenAsync(
+                now,
+                "tạo đối tác có công nợ đầu kỳ",
+                cancellationToken);
+        }
+
         string name = request.Name.Trim();
 
         Partner? partner = null;

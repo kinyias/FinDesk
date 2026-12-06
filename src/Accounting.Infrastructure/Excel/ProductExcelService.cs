@@ -5,6 +5,7 @@ using Accounting.Application.Common;
 using Accounting.Application.Common.Exceptions;
 using Accounting.Application.Features.Catalog;
 using Accounting.Application.Features.Partners;
+using Accounting.Application.Features.SystemSettings;
 using Accounting.Domain.Common;
 using Accounting.Domain.Entities.Catalog;
 using Accounting.Domain.Enums;
@@ -23,6 +24,7 @@ public sealed class ProductExcelService(
     IPartnerService partnerService,
     ICurrentUserService currentUserService,
     IDateTimeProvider dateTimeProvider,
+    IPeriodLockService periodLockService,
     IConfiguration configuration) : IProductExcelService
 {
     public byte[] GenerateImportTemplate()
@@ -124,6 +126,14 @@ public sealed class ProductExcelService(
             ?? throw new InvalidOperationException("Thiếu ConnectionStrings:DefaultConnection.");
 
         DateTimeOffset now = dateTimeProvider.UtcNow;
+        if (validated.Any(r => AccountingMath.RoundQuantity(r.OpeningStock) > 0m))
+        {
+            await periodLockService.EnsureTransactionDateOpenAsync(
+                now,
+                "import hàng hóa có tồn kho đầu kỳ",
+                cancellationToken);
+        }
+
         string actor = currentUserService.Username;
 
         // Nạp danh mục & ĐVT hiện có để resolve hoặc tạo mới
