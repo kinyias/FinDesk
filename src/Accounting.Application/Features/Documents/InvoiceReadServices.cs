@@ -2,6 +2,7 @@ using Accounting.Application.Abstractions;
 using Accounting.Application.Common.Exceptions;
 using Accounting.Application.Security;
 using Accounting.Domain.Common;
+using Accounting.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace Accounting.Application.Features.Documents;
@@ -73,28 +74,38 @@ public sealed class SalesInvoiceReadService(
                 x.Discount,
                 x.TotalAmount,
                 x.PaidAmount,
-                Status = x.Status.ToString(),
-                Items = x.Items.Select(i => new
-                {
-                    i.Id,
-                    i.ProductId,
-                    ProductSku = i.Product != null ? i.Product.Sku : string.Empty,
-                    ProductName = i.Product != null ? i.Product.Name : string.Empty,
-                    i.Quantity,
-                    i.UnitPrice,
-                    i.DiscountAmount,
-                    i.TotalLineAmount,
-                    UnitCostSnapshot = canViewCost ? i.UnitCostSnapshot : (decimal?)null,
-                    i.Notes
-                }).ToList()
+                x.Status,
+                Items = x.Items
+                    .OrderBy(i => i.Id)
+                    .Select(i => new
+                    {
+                        i.Id,
+                        i.ProductId,
+                        ProductSku = i.Product != null ? i.Product.Sku : string.Empty,
+                        ProductName = i.Product != null ? i.Product.Name : string.Empty,
+                        i.Quantity,
+                        i.UnitPrice,
+                        i.DiscountAmount,
+                        i.TotalLineAmount,
+                        UnitCostSnapshot = canViewCost ? i.UnitCostSnapshot : (decimal?)null,
+                        i.Notes
+                    }).ToList()
             })
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException($"Không tìm thấy hóa đơn bán hàng với ID '{id}'.");
 
-        List<SalesInvoiceItemReadDto> items = invoice.Items.Select(i =>
+        bool computeProfit = canViewCost && invoice.Status == InvoiceStatus.Completed;
+        IReadOnlyList<decimal> itemDiscounts = computeProfit && invoice.Items.Count > 0
+            ? AccountingMath.AllocateProportionally(
+                invoice.Discount,
+                invoice.Items.Select(i => i.TotalLineAmount).ToList(),
+                AccountingMath.MoneyScale)
+            : [];
+
+        List<SalesInvoiceItemReadDto> items = invoice.Items.Select((i, idx) =>
         {
-            decimal? lineProfit = canViewCost && i.UnitCostSnapshot.HasValue
-                ? AccountingMath.RoundMoney(i.TotalLineAmount - (i.Quantity * i.UnitCostSnapshot.Value))
+            decimal? lineProfit = computeProfit && i.UnitCostSnapshot.HasValue
+                ? AccountingMath.RoundMoney((i.TotalLineAmount - itemDiscounts[idx]) - (i.Quantity * i.UnitCostSnapshot.Value))
                 : null;
 
             return new SalesInvoiceItemReadDto(
@@ -111,7 +122,7 @@ public sealed class SalesInvoiceReadService(
                 i.Notes);
         }).ToList();
 
-        decimal? invoiceProfit = canViewCost
+        decimal? invoiceProfit = computeProfit
             ? AccountingMath.RoundMoney(
                 invoice.TotalAmount - items.Sum(i => i.Quantity * (i.UnitCostSnapshot ?? 0m)))
             : null;
@@ -126,7 +137,7 @@ public sealed class SalesInvoiceReadService(
             invoice.Discount,
             invoice.TotalAmount,
             invoice.PaidAmount,
-            invoice.Status,
+            invoice.Status.ToString(),
             invoiceProfit,
             items);
     }

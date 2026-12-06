@@ -30,7 +30,16 @@ public sealed class InventoryReportRepository(
         DateTimeOffset deltaFromUtc = snapshot?.CutoffUtc ?? new DateTimeOffset(1000, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
         const string sql = """
-            WITH product_scope AS (
+            WITH RECURSIVE cat_tree AS (
+                SELECT c."Id"
+                FROM "Categories" c
+                WHERE c."Id" = CAST(@CategoryId AS uuid)
+                UNION ALL
+                SELECT c."Id"
+                FROM "Categories" c
+                INNER JOIN cat_tree ct ON c."ParentId" = ct."Id"
+            ),
+            product_scope AS (
                 SELECT p."Id" AS "ProductId",
                        p."Sku",
                        p."Name" AS "ProductName",
@@ -40,7 +49,7 @@ public sealed class InventoryReportRepository(
                 FROM "Products" p
                 INNER JOIN "Units" u ON p."UnitId" = u."Id"
                 LEFT JOIN "Categories" c ON p."CategoryId" = c."Id"
-                WHERE (CAST(@CategoryId AS uuid) IS NULL OR p."CategoryId" = CAST(@CategoryId AS uuid))
+                WHERE (CAST(@CategoryId AS uuid) IS NULL OR p."CategoryId" IN (SELECT "Id" FROM cat_tree))
                   AND (CAST(@ProductId AS uuid) IS NULL OR p."Id" = CAST(@ProductId AS uuid))
                   AND (
                       CAST(@SearchContains AS text) IS NULL

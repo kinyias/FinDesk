@@ -1408,10 +1408,18 @@ public sealed class SalesInvoiceService(
                 v.Description))
             .ToList();
 
-        List<SalesInvoiceItemDetailDto> items = invoice.Items.Select(i =>
+        bool computeProfit = canViewCost && invoice.Status == InvoiceStatus.Completed;
+        IReadOnlyList<decimal> itemDiscounts = computeProfit && invoice.Items.Count > 0
+            ? AccountingMath.AllocateProportionally(
+                invoice.Discount,
+                invoice.Items.Select(i => i.TotalLineAmount).ToList(),
+                AccountingMath.MoneyScale)
+            : [];
+
+        List<SalesInvoiceItemDetailDto> items = invoice.Items.Select((i, idx) =>
         {
-            decimal? lineProfit = canViewCost && i.UnitCostSnapshot.HasValue
-                ? AccountingMath.RoundMoney(i.TotalLineAmount - (i.Quantity * i.UnitCostSnapshot.Value))
+            decimal? lineProfit = computeProfit && i.UnitCostSnapshot.HasValue
+                ? AccountingMath.RoundMoney((i.TotalLineAmount - itemDiscounts[idx]) - (i.Quantity * i.UnitCostSnapshot.Value))
                 : null;
 
             return new SalesInvoiceItemDetailDto(
@@ -1431,7 +1439,7 @@ public sealed class SalesInvoiceService(
                 i.CurrentStock);
         }).ToList();
 
-        decimal? invoiceProfit = canViewCost
+        decimal? invoiceProfit = computeProfit
             ? AccountingMath.RoundMoney(
                 invoice.TotalAmount - items.Sum(i => i.Quantity * (i.UnitCostSnapshot ?? 0m)))
             : null;

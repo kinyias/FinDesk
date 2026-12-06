@@ -129,8 +129,7 @@ public sealed class DashboardOverviewRepository(
                 """
                 SELECT COALESCE(SUM("CurrentReceivable"), 0) AS "TotalReceivables",
                        COALESCE(SUM("CurrentPayable"), 0) AS "TotalPayables"
-                FROM "Partners"
-                WHERE "IsActive" = true;
+                FROM "Partners";
                 """,
                 cancellationToken: cancellationToken));
 
@@ -172,8 +171,7 @@ public sealed class DashboardOverviewRepository(
                        p."Phone",
                        p."CurrentReceivable"
                 FROM "Partners" p
-                WHERE p."IsActive" = true
-                  AND p."CurrentReceivable" > 0
+                WHERE p."CurrentReceivable" > 0
                 ORDER BY p."CurrentReceivable" DESC, p."Code" ASC
                 LIMIT 5;
                 """,
@@ -182,21 +180,52 @@ public sealed class DashboardOverviewRepository(
         List<TopSellingProductDto> topSellingProducts = (await conn.QueryAsync<TopSellingProductDto>(
             new CommandDefinition(
                 """
+                WITH net_sales AS (
+                    SELECT sii."ProductId",
+                           SUM(sii."Quantity") AS "Qty",
+                           SUM(
+                               CASE WHEN si."SubTotal" > 0
+                                   THEN sii."TotalLineAmount" * (si."SubTotal" - si."Discount") / si."SubTotal"
+                                   ELSE sii."TotalLineAmount"
+                               END
+                           ) AS "Amount"
+                    FROM "SalesInvoiceItems" sii
+                    INNER JOIN "SalesInvoices" si ON sii."SalesInvoiceId" = si."Id"
+                    WHERE si."Status" = 'Completed'
+                      AND si."InvoiceDate" >= @FromUtc
+                      AND si."InvoiceDate" <= @ToUtc
+                    GROUP BY sii."ProductId"
+                ),
+                net_returns AS (
+                    SELECT sri."ProductId",
+                           SUM(sri."Quantity") AS "Qty",
+                           SUM(sri."TotalLineAmount") AS "Amount"
+                    FROM "SalesReturnItems" sri
+                    INNER JOIN "SalesReturns" sr ON sri."SalesReturnId" = sr."Id"
+                    WHERE sr."Status" = 'Completed'
+                      AND sr."ReturnDate" >= @FromUtc
+                      AND sr."ReturnDate" <= @ToUtc
+                    GROUP BY sri."ProductId"
+                ),
+                prod_keys AS (
+                    SELECT "ProductId" FROM net_sales
+                    UNION
+                    SELECT "ProductId" FROM net_returns
+                )
                 SELECT p."Id" AS "ProductId",
                        p."Sku",
                        p."Name" AS "ProductName",
                        u."Name" AS "UnitName",
-                       COALESCE(SUM(sii."Quantity"), 0) AS "QuantitySold",
-                       COALESCE(SUM(sii."TotalLineAmount"), 0) AS "Revenue"
-                FROM "SalesInvoiceItems" sii
-                INNER JOIN "SalesInvoices" si ON sii."SalesInvoiceId" = si."Id"
-                INNER JOIN "Products" p ON sii."ProductId" = p."Id"
+                       COALESCE(ns."Qty", 0) - COALESCE(nr."Qty", 0) AS "QuantitySold",
+                       COALESCE(ns."Amount", 0) - COALESCE(nr."Amount", 0) AS "Revenue"
+                FROM prod_keys pk
+                INNER JOIN "Products" p ON pk."ProductId" = p."Id"
                 INNER JOIN "Units" u ON p."UnitId" = u."Id"
-                WHERE si."Status" = 'Completed'
-                  AND si."InvoiceDate" >= @FromUtc
-                  AND si."InvoiceDate" <= @ToUtc
-                GROUP BY p."Id", p."Sku", p."Name", u."Name"
-                ORDER BY SUM(sii."TotalLineAmount") DESC, SUM(sii."Quantity") DESC
+                LEFT JOIN net_sales ns ON ns."ProductId" = p."Id"
+                LEFT JOIN net_returns nr ON nr."ProductId" = p."Id"
+                WHERE (COALESCE(ns."Amount", 0) - COALESCE(nr."Amount", 0)) > 0
+                   OR (COALESCE(ns."Qty", 0) - COALESCE(nr."Qty", 0)) > 0
+                ORDER BY "Revenue" DESC, "QuantitySold" DESC
                 LIMIT 5;
                 """,
                 new { FromUtc = topSellingFromUtc, ToUtc = trendToUtc },

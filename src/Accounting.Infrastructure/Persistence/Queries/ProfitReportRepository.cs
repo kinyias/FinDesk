@@ -25,25 +25,25 @@ public sealed class ProfitReportRepository(
 
         await using DbConnection conn = await connectionFactory.CreateOpenConnectionAsync(cancellationToken);
 
-        List<ProfitReportRowDto> rows = filter.Dimension switch
-        {
-            ProfitReportDimension.Time => await QueryByTimeAsync(
-                conn, fromUtc, toUtc, filter.Granularity, filter.CategoryId, filter.CustomerId, cancellationToken),
-            ProfitReportDimension.Invoice => await QueryByInvoiceAsync(
-                conn, fromUtc, toUtc, filter.CustomerId, searchContains, normalizedContains, cancellationToken),
-            ProfitReportDimension.Product => await QueryByProductOrCategoryAsync(
-                conn, fromUtc, toUtc, filter.GroupProductsByCategory, filter.CategoryId, filter.CustomerId, searchContains, normalizedContains, cancellationToken),
-            ProfitReportDimension.Customer => await QueryByCustomerAsync(
-                conn, fromUtc, toUtc, filter.CustomerId, searchContains, normalizedContains, cancellationToken),
-            _ => await QueryByTimeAsync(
-                conn, fromUtc, toUtc, filter.Granularity, filter.CategoryId, filter.CustomerId, cancellationToken)
-        };
-
         // Khi không lọc thu hẹp theo Danh mục / Khách hàng / Tìm kiếm chữ, tính chính xác Chi phí hoạt động toàn kỳ
         bool includeOperatingExpenses =
             !filter.CategoryId.HasValue &&
             !filter.CustomerId.HasValue &&
             string.IsNullOrWhiteSpace(rawSearch);
+
+        List<ProfitReportRowDto> rows = filter.Dimension switch
+        {
+            ProfitReportDimension.Time => await QueryByTimeAsync(
+                conn, fromUtc, toUtc, filter.Granularity, filter.CategoryId, filter.CustomerId, includeOperatingExpenses, cancellationToken),
+            ProfitReportDimension.Invoice => await QueryByInvoiceAsync(
+                conn, fromUtc, toUtc, filter.CategoryId, filter.CustomerId, searchContains, normalizedContains, cancellationToken),
+            ProfitReportDimension.Product => await QueryByProductOrCategoryAsync(
+                conn, fromUtc, toUtc, filter.GroupProductsByCategory, filter.CategoryId, filter.CustomerId, searchContains, normalizedContains, cancellationToken),
+            ProfitReportDimension.Customer => await QueryByCustomerAsync(
+                conn, fromUtc, toUtc, filter.CategoryId, filter.CustomerId, searchContains, normalizedContains, cancellationToken),
+            _ => await QueryByTimeAsync(
+                conn, fromUtc, toUtc, filter.Granularity, filter.CategoryId, filter.CustomerId, includeOperatingExpenses, cancellationToken)
+        };
 
         decimal periodOperatingExpenses = includeOperatingExpenses
             ? AccountingMath.RoundMoney(await conn.ExecuteScalarAsync<decimal>(
@@ -60,33 +60,13 @@ public sealed class ProfitReportRepository(
                     cancellationToken: cancellationToken)))
             : 0m;
 
-        int returnCount = await conn.ExecuteScalarAsync<int>(
-            new CommandDefinition(
-                """
-                SELECT COUNT(1)
-                FROM "SalesReturns" sr
-                WHERE sr."Status" = 'Completed'
-                  AND sr."ReturnDate" >= @FromUtc
-                  AND sr."ReturnDate" <= @ToUtc
-                  AND (CAST(@CustomerId AS uuid) IS NULL OR sr."CustomerId" = CAST(@CustomerId AS uuid));
-                """,
-                new { FromUtc = fromUtc, ToUtc = toUtc, filter.CustomerId },
-                cancellationToken: cancellationToken));
+        int totalInvoiceCount = filter.Dimension == ProfitReportDimension.Product
+            ? await CountFilteredInvoicesForProductDimensionAsync(
+                conn, fromUtc, toUtc, filter.GroupProductsByCategory, filter.CategoryId, filter.CustomerId, searchContains, normalizedContains, cancellationToken)
+            : rows.Sum(r => r.DocumentCount);
 
-        int totalInvoiceCount = filter.Dimension == ProfitReportDimension.Time
-            ? rows.Sum(r => r.DocumentCount)
-            : await conn.ExecuteScalarAsync<int>(
-                new CommandDefinition(
-                    """
-                    SELECT COUNT(1)
-                    FROM "SalesInvoices" si
-                    WHERE si."Status" = 'Completed'
-                      AND si."InvoiceDate" >= @FromUtc
-                      AND si."InvoiceDate" <= @ToUtc
-                      AND (CAST(@CustomerId AS uuid) IS NULL OR si."CustomerId" = CAST(@CustomerId AS uuid));
-                    """,
-                    new { FromUtc = fromUtc, ToUtc = toUtc, filter.CustomerId },
-                    cancellationToken: cancellationToken));
+        int returnCount = await CountFilteredReturnsAsync(
+            conn, filter.Dimension, filter.GroupProductsByCategory, fromUtc, toUtc, filter.CategoryId, filter.CustomerId, searchContains, normalizedContains, cancellationToken);
 
         decimal grossSales = AccountingMath.RoundMoney(rows.Sum(r => r.GrossSales));
         decimal invoiceDiscount = AccountingMath.RoundMoney(rows.Sum(r => r.InvoiceDiscount));
@@ -133,6 +113,7 @@ public sealed class ProfitReportRepository(
         ProfitTimeGranularity granularity,
         Guid? categoryId,
         Guid? customerId,
+        bool includeOperatingExpenses,
         CancellationToken cancellationToken)
     {
         string bucketFormat = granularity == ProfitTimeGranularity.Month ? "YYYY-MM" : "YYYY-MM-DD";
@@ -175,6 +156,7 @@ public sealed class ProfitReportRepository(
             ),
             ret_item_agg AS (
                 SELECT TO_CHAR(sr."ReturnDate" AT TIME ZONE 'Asia/Ho_Chi_Minh', '{bucketFormat}') AS "Bucket",
+                       COALESCE(SUM(sri."Quantity"), 0) AS "QtyReturned",
                        COALESCE(SUM(sri."Quantity" * sri."UnitCostSnapshot"), 0) AS "ReturnedCogs"
                 FROM "SalesReturns" sr
                 INNER JOIN "SalesReturnItems" sri ON sri."SalesReturnId" = sr."Id"
@@ -188,7 +170,8 @@ public sealed class ProfitReportRepository(
                 SELECT TO_CHAR(cv."VoucherDate" AT TIME ZONE 'Asia/Ho_Chi_Minh', '{bucketFormat}') AS "Bucket",
                        COALESCE(SUM(cv."Amount"), 0) AS "OperatingExpenses"
                 FROM "CashVouchers" cv
-                WHERE CAST(@CustomerId AS uuid) IS NULL
+                WHERE @IncludeOperatingExpenses = true
+                  AND CAST(@CustomerId AS uuid) IS NULL
                   AND cv."Status" = 'Completed'
                   AND cv."Category" = 'OperatingExpense'
                   AND cv."VoucherDate" >= @FromUtc
@@ -204,7 +187,7 @@ public sealed class ProfitReportRepository(
             )
             SELECT b."Bucket" AS "Key",
                    COALESCE(ih."DocumentCount", 0) AS "DocumentCount",
-                   COALESCE(ii."QtySold", 0) AS "QtySold",
+                   COALESCE(ii."QtySold", 0) - COALESCE(ri."QtyReturned", 0) AS "QtySold",
                    COALESCE(ih."GrossSales", 0) AS "GrossSales",
                    COALESCE(ih."InvoiceDiscount", 0) AS "InvoiceDiscount",
                    COALESCE(rh."ReturnsAmount", 0) AS "ReturnsAmount",
@@ -221,19 +204,28 @@ public sealed class ProfitReportRepository(
             """;
 
         string categoryFilteredSql = $"""
-            WITH inv_agg AS (
+            WITH RECURSIVE cat_tree AS (
+                SELECT c."Id"
+                FROM "Categories" c
+                WHERE c."Id" = CAST(@CategoryId AS uuid)
+                UNION ALL
+                SELECT c."Id"
+                FROM "Categories" c
+                INNER JOIN cat_tree ct ON c."ParentId" = ct."Id"
+            ),
+            inv_agg AS (
                 SELECT TO_CHAR(si."InvoiceDate" AT TIME ZONE 'Asia/Ho_Chi_Minh', '{bucketFormat}') AS "Bucket",
                        COUNT(DISTINCT si."Id")::int AS "DocumentCount",
                        COALESCE(SUM(sii."Quantity"), 0) AS "QtySold",
                        COALESCE(SUM(sii."TotalLineAmount"), 0) AS "GrossSales",
                        COALESCE(SUM(
-                           CASE WHEN si."SubTotal" > 0 THEN ROUND(sii."TotalLineAmount" * si."Discount" / si."SubTotal", 2) ELSE 0 END
+                           CASE WHEN si."SubTotal" > 0 THEN (sii."TotalLineAmount" * si."Discount" / si."SubTotal") ELSE 0 END
                        ), 0) AS "InvoiceDiscount",
                        COALESCE(SUM(sii."Quantity" * sii."UnitCostSnapshot"), 0) AS "SalesCogs"
                 FROM "SalesInvoiceItems" sii
                 INNER JOIN "Products" p ON sii."ProductId" = p."Id"
                 INNER JOIN "SalesInvoices" si ON sii."SalesInvoiceId" = si."Id"
-                WHERE p."CategoryId" = @CategoryId
+                WHERE p."CategoryId" IN (SELECT "Id" FROM cat_tree)
                   AND si."Status" = 'Completed'
                   AND si."InvoiceDate" >= @FromUtc
                   AND si."InvoiceDate" <= @ToUtc
@@ -242,12 +234,13 @@ public sealed class ProfitReportRepository(
             ),
             ret_agg AS (
                 SELECT TO_CHAR(sr."ReturnDate" AT TIME ZONE 'Asia/Ho_Chi_Minh', '{bucketFormat}') AS "Bucket",
+                       COALESCE(SUM(sri."Quantity"), 0) AS "QtyReturned",
                        COALESCE(SUM(sri."TotalLineAmount"), 0) AS "ReturnsAmount",
                        COALESCE(SUM(sri."Quantity" * sri."UnitCostSnapshot"), 0) AS "ReturnedCogs"
                 FROM "SalesReturnItems" sri
                 INNER JOIN "Products" p ON sri."ProductId" = p."Id"
                 INNER JOIN "SalesReturns" sr ON sri."SalesReturnId" = sr."Id"
-                WHERE p."CategoryId" = @CategoryId
+                WHERE p."CategoryId" IN (SELECT "Id" FROM cat_tree)
                   AND sr."Status" = 'Completed'
                   AND sr."ReturnDate" >= @FromUtc
                   AND sr."ReturnDate" <= @ToUtc
@@ -261,7 +254,7 @@ public sealed class ProfitReportRepository(
             )
             SELECT b."Bucket" AS "Key",
                    COALESCE(i."DocumentCount", 0) AS "DocumentCount",
-                   COALESCE(i."QtySold", 0) AS "QtySold",
+                   COALESCE(i."QtySold", 0) - COALESCE(r."QtyReturned", 0) AS "QtySold",
                    COALESCE(i."GrossSales", 0) AS "GrossSales",
                    COALESCE(i."InvoiceDiscount", 0) AS "InvoiceDiscount",
                    COALESCE(r."ReturnsAmount", 0) AS "ReturnsAmount",
@@ -276,7 +269,7 @@ public sealed class ProfitReportRepository(
 
         string sql = categoryId.HasValue ? categoryFilteredSql : unfilteredSql;
 
-        IEnumerable<ProfitRawRow> rawRows = await conn.QueryAsync<ProfitRawRow>(
+        List<ProfitRawRow> rawRows = (await conn.QueryAsync<ProfitRawRow>(
             new CommandDefinition(
                 sql,
                 new
@@ -284,35 +277,28 @@ public sealed class ProfitReportRepository(
                     FromUtc = fromUtc,
                     ToUtc = toUtc,
                     CategoryId = categoryId,
-                    CustomerId = customerId
+                    CustomerId = customerId,
+                    IncludeOperatingExpenses = includeOperatingExpenses
                 },
-                cancellationToken: cancellationToken));
+                cancellationToken: cancellationToken))).ToList();
 
-        List<ProfitReportRowDto> result = [];
-        foreach (ProfitRawRow r in rawRows)
-        {
-            string label = FormatTimeBucketLabel(r.Key, granularity);
-            result.Add(BuildRowDto(
-                r.Key,
-                label,
-                granularity == ProfitTimeGranularity.Month ? "Tổng hợp tháng" : "Tổng hợp ngày",
-                null,
-                r));
-        }
-
-        return result;
+        string subLabel = granularity == ProfitTimeGranularity.Month ? "Tổng hợp tháng" : "Tổng hợp ngày";
+        return BuildRowsWithReconciledDiscount(
+            rawRows,
+            r => (r.Key, FormatTimeBucketLabel(r.Key, granularity), subLabel, null));
     }
 
     private static async Task<List<ProfitReportRowDto>> QueryByInvoiceAsync(
         DbConnection conn,
         DateTimeOffset fromUtc,
         DateTimeOffset toUtc,
+        Guid? categoryId,
         Guid? customerId,
         string? searchContains,
         string? normalizedContains,
         CancellationToken cancellationToken)
     {
-        const string sql = """
+        const string unfilteredSql = """
             WITH inv_scope AS (
                 SELECT si."Id" AS "InvoiceId",
                        si."Code",
@@ -344,6 +330,7 @@ public sealed class ProfitReportRepository(
             ret_items_agg AS (
                 SELECT fr."ReturnId",
                        SUM(sri."TotalLineAmount") AS "LineAmount",
+                       SUM(sri."Quantity") AS "QtyReturned",
                        SUM(sri."Quantity" * sri."UnitCostSnapshot") AS "RetCogs"
                 FROM filtered_returns fr
                 INNER JOIN "SalesReturnItems" sri ON sri."SalesReturnId" = fr."ReturnId"
@@ -352,6 +339,7 @@ public sealed class ProfitReportRepository(
             ret_by_inv AS (
                 SELECT fr."InvoiceId",
                        SUM(COALESCE(ria."LineAmount", fr."TotalAmount")) AS "ReturnsAmount",
+                       COALESCE(SUM(ria."QtyReturned"), 0) AS "QtyReturned",
                        COALESCE(SUM(ria."RetCogs"), 0) AS "ReturnedCogs",
                        MAX(fr."ReturnDate") AS "LastReturnDate"
                 FROM filtered_returns fr
@@ -363,7 +351,7 @@ public sealed class ProfitReportRepository(
                    CONCAT(p."Code", ' — ', p."Name") AS "SubLabel",
                    COALESCE(i."InvoiceDate", r."LastReturnDate") AS "DocumentDate",
                    CASE WHEN i."InvoiceId" IS NOT NULL THEN 1 ELSE 0 END AS "DocumentCount",
-                   COALESCE(i."QtySold", 0) AS "QtySold",
+                   COALESCE(i."QtySold", 0) - COALESCE(r."QtyReturned", 0) AS "QtySold",
                    COALESCE(i."SubTotal", 0) AS "GrossSales",
                    COALESCE(i."Discount", 0) AS "InvoiceDiscount",
                    COALESCE(r."ReturnsAmount", 0) AS "ReturnsAmount",
@@ -383,20 +371,108 @@ public sealed class ProfitReportRepository(
             ORDER BY COALESCE(i."InvoiceDate", r."LastReturnDate") DESC, si_meta."Code" DESC;
             """;
 
-        IEnumerable<ProfitRawRow> rawRows = await conn.QueryAsync<ProfitRawRow>(
+        const string categoryFilteredSql = """
+            WITH RECURSIVE cat_tree AS (
+                SELECT c."Id"
+                FROM "Categories" c
+                WHERE c."Id" = CAST(@CategoryId AS uuid)
+                UNION ALL
+                SELECT c."Id"
+                FROM "Categories" c
+                INNER JOIN cat_tree ct ON c."ParentId" = ct."Id"
+            ),
+            inv_scope AS (
+                SELECT si."Id" AS "InvoiceId",
+                       si."Code",
+                       si."CustomerId",
+                       si."InvoiceDate",
+                       COALESCE(SUM(sii."TotalLineAmount"), 0) AS "SubTotal",
+                       COALESCE(SUM(CASE WHEN si."SubTotal" > 0 THEN sii."TotalLineAmount" * si."Discount" / si."SubTotal" ELSE 0 END), 0) AS "Discount",
+                       COALESCE(SUM(sii."Quantity"), 0) AS "QtySold",
+                       COALESCE(SUM(sii."Quantity" * sii."UnitCostSnapshot"), 0) AS "SalesCogs"
+                FROM "SalesInvoices" si
+                INNER JOIN "SalesInvoiceItems" sii ON sii."SalesInvoiceId" = si."Id"
+                INNER JOIN "Products" pr ON sii."ProductId" = pr."Id"
+                WHERE si."Status" = 'Completed'
+                  AND si."InvoiceDate" >= @FromUtc
+                  AND si."InvoiceDate" <= @ToUtc
+                  AND (CAST(@CustomerId AS uuid) IS NULL OR si."CustomerId" = CAST(@CustomerId AS uuid))
+                  AND pr."CategoryId" IN (SELECT "Id" FROM cat_tree)
+                GROUP BY si."Id", si."Code", si."CustomerId", si."InvoiceDate"
+            ),
+            filtered_returns AS (
+                SELECT sr."Id" AS "ReturnId",
+                       sr."SalesInvoiceId" AS "InvoiceId",
+                       sr."ReturnDate"
+                FROM "SalesReturns" sr
+                WHERE sr."Status" = 'Completed'
+                  AND sr."ReturnDate" >= @FromUtc
+                  AND sr."ReturnDate" <= @ToUtc
+                  AND (CAST(@CustomerId AS uuid) IS NULL OR sr."CustomerId" = CAST(@CustomerId AS uuid))
+            ),
+            ret_items_agg AS (
+                SELECT fr."ReturnId",
+                       SUM(sri."TotalLineAmount") AS "LineAmount",
+                       SUM(sri."Quantity") AS "QtyReturned",
+                       SUM(sri."Quantity" * sri."UnitCostSnapshot") AS "RetCogs"
+                FROM filtered_returns fr
+                INNER JOIN "SalesReturnItems" sri ON sri."SalesReturnId" = fr."ReturnId"
+                INNER JOIN "Products" pr ON sri."ProductId" = pr."Id"
+                WHERE pr."CategoryId" IN (SELECT "Id" FROM cat_tree)
+                GROUP BY fr."ReturnId"
+            ),
+            ret_by_inv AS (
+                SELECT fr."InvoiceId",
+                       SUM(ria."LineAmount") AS "ReturnsAmount",
+                       COALESCE(SUM(ria."QtyReturned"), 0) AS "QtyReturned",
+                       COALESCE(SUM(ria."RetCogs"), 0) AS "ReturnedCogs",
+                       MAX(fr."ReturnDate") AS "LastReturnDate"
+                FROM filtered_returns fr
+                INNER JOIN ret_items_agg ria ON ria."ReturnId" = fr."ReturnId"
+                GROUP BY fr."InvoiceId"
+            )
+            SELECT COALESCE(i."InvoiceId", r."InvoiceId")::text AS "Key",
+                   si_meta."Code" AS "Label",
+                   CONCAT(p."Code", ' — ', p."Name") AS "SubLabel",
+                   COALESCE(i."InvoiceDate", r."LastReturnDate") AS "DocumentDate",
+                   CASE WHEN i."InvoiceId" IS NOT NULL THEN 1 ELSE 0 END AS "DocumentCount",
+                   COALESCE(i."QtySold", 0) - COALESCE(r."QtyReturned", 0) AS "QtySold",
+                   COALESCE(i."SubTotal", 0) AS "GrossSales",
+                   COALESCE(i."Discount", 0) AS "InvoiceDiscount",
+                   COALESCE(r."ReturnsAmount", 0) AS "ReturnsAmount",
+                   COALESCE(i."SalesCogs", 0) AS "SalesCogs",
+                   COALESCE(r."ReturnedCogs", 0) AS "ReturnedCogs",
+                   0::numeric AS "OperatingExpenses"
+            FROM inv_scope i
+            FULL OUTER JOIN ret_by_inv r ON r."InvoiceId" = i."InvoiceId"
+            INNER JOIN "SalesInvoices" si_meta ON si_meta."Id" = COALESCE(i."InvoiceId", r."InvoiceId")
+            INNER JOIN "Partners" p ON p."Id" = si_meta."CustomerId"
+            WHERE (
+                CAST(@SearchContains AS text) IS NULL
+                OR si_meta."Code" ILIKE @SearchContains
+                OR p."Code" ILIKE @SearchContains
+                OR p."NormalizedName" ILIKE @NormalizedContains
+            )
+            ORDER BY COALESCE(i."InvoiceDate", r."LastReturnDate") DESC, si_meta."Code" DESC;
+            """;
+
+        List<ProfitRawRow> rawRows = (await conn.QueryAsync<ProfitRawRow>(
             new CommandDefinition(
-                sql,
+                categoryId.HasValue ? categoryFilteredSql : unfilteredSql,
                 new
                 {
                     FromUtc = fromUtc,
                     ToUtc = toUtc,
+                    CategoryId = categoryId,
                     CustomerId = customerId,
                     SearchContains = searchContains,
                     NormalizedContains = normalizedContains
                 },
-                cancellationToken: cancellationToken));
+                cancellationToken: cancellationToken))).ToList();
 
-        return rawRows.Select(r => BuildRowDto(r.Key, r.Label ?? r.Key, r.SubLabel, r.DocumentDate, r)).ToList();
+        return BuildRowsWithReconciledDiscount(
+            rawRows,
+            r => (r.Key, r.Label ?? r.Key, r.SubLabel, r.DocumentDate));
     }
 
     private static async Task<List<ProfitReportRowDto>> QueryByProductOrCategoryAsync(
@@ -411,7 +487,16 @@ public sealed class ProfitReportRepository(
         CancellationToken cancellationToken)
     {
         const string productSql = """
-            WITH sales_by_prod AS (
+            WITH RECURSIVE cat_tree AS (
+                SELECT c."Id"
+                FROM "Categories" c
+                WHERE c."Id" = CAST(@CategoryId AS uuid)
+                UNION ALL
+                SELECT c."Id"
+                FROM "Categories" c
+                INNER JOIN cat_tree ct ON c."ParentId" = ct."Id"
+            ),
+            sales_by_prod AS (
                 SELECT sii."ProductId",
                        COUNT(DISTINCT si."Id")::int AS "DocCount",
                        COALESCE(SUM(sii."Quantity"), 0) AS "QtySold",
@@ -430,6 +515,7 @@ public sealed class ProfitReportRepository(
             ),
             ret_by_prod AS (
                 SELECT sri."ProductId",
+                       COALESCE(SUM(sri."Quantity"), 0) AS "QtyReturned",
                        COALESCE(SUM(sri."TotalLineAmount"), 0) AS "ReturnsAmount",
                        COALESCE(SUM(sri."Quantity" * sri."UnitCostSnapshot"), 0) AS "ReturnedCogs"
                 FROM "SalesReturnItems" sri
@@ -449,7 +535,7 @@ public sealed class ProfitReportRepository(
                    p."Name" AS "Label",
                    CONCAT(p."Sku", ' · ', COALESCE(c."Name", 'Chưa phân nhóm'), ' (', u."Name", ')') AS "SubLabel",
                    COALESCE(s."DocCount", 0) AS "DocumentCount",
-                   COALESCE(s."QtySold", 0) AS "QtySold",
+                   COALESCE(s."QtySold", 0) - COALESCE(r."QtyReturned", 0) AS "QtySold",
                    COALESCE(s."GrossSales", 0) AS "GrossSales",
                    COALESCE(s."InvoiceDiscount", 0) AS "InvoiceDiscount",
                    COALESCE(r."ReturnsAmount", 0) AS "ReturnsAmount",
@@ -462,7 +548,7 @@ public sealed class ProfitReportRepository(
             LEFT JOIN "Categories" c ON p."CategoryId" = c."Id"
             LEFT JOIN sales_by_prod s ON s."ProductId" = p."Id"
             LEFT JOIN ret_by_prod r ON r."ProductId" = p."Id"
-            WHERE (CAST(@CategoryId AS uuid) IS NULL OR p."CategoryId" = CAST(@CategoryId AS uuid))
+            WHERE (CAST(@CategoryId AS uuid) IS NULL OR p."CategoryId" IN (SELECT "Id" FROM cat_tree))
               AND (
                   CAST(@SearchContains AS text) IS NULL
                   OR p."Sku" ILIKE @SearchContains
@@ -473,7 +559,16 @@ public sealed class ProfitReportRepository(
             """;
 
         const string categorySql = """
-            WITH sales_by_cat AS (
+            WITH RECURSIVE cat_tree AS (
+                SELECT c."Id"
+                FROM "Categories" c
+                WHERE c."Id" = CAST(@CategoryId AS uuid)
+                UNION ALL
+                SELECT c."Id"
+                FROM "Categories" c
+                INNER JOIN cat_tree ct ON c."ParentId" = ct."Id"
+            ),
+            sales_by_cat AS (
                 SELECT COALESCE(p."CategoryId"::text, 'UNCATEGORIZED') AS "CatKey",
                        COALESCE(c."Name", 'Chưa phân nhóm') AS "CatName",
                        COUNT(DISTINCT si."Id")::int AS "DocCount",
@@ -490,7 +585,7 @@ public sealed class ProfitReportRepository(
                 WHERE si."Status" = 'Completed'
                   AND si."InvoiceDate" >= @FromUtc
                   AND si."InvoiceDate" <= @ToUtc
-                  AND (CAST(@CategoryId AS uuid) IS NULL OR p."CategoryId" = CAST(@CategoryId AS uuid))
+                  AND (CAST(@CategoryId AS uuid) IS NULL OR p."CategoryId" IN (SELECT "Id" FROM cat_tree))
                   AND (CAST(@CustomerId AS uuid) IS NULL OR si."CustomerId" = CAST(@CustomerId AS uuid))
                   AND (
                       CAST(@SearchContains AS text) IS NULL
@@ -503,6 +598,7 @@ public sealed class ProfitReportRepository(
             ret_by_cat AS (
                 SELECT COALESCE(p."CategoryId"::text, 'UNCATEGORIZED') AS "CatKey",
                        COALESCE(c."Name", 'Chưa phân nhóm') AS "CatName",
+                       COALESCE(SUM(sri."Quantity"), 0) AS "QtyReturned",
                        COALESCE(SUM(sri."TotalLineAmount"), 0) AS "ReturnsAmount",
                        COALESCE(SUM(sri."Quantity" * sri."UnitCostSnapshot"), 0) AS "ReturnedCogs"
                 FROM "SalesReturnItems" sri
@@ -512,7 +608,7 @@ public sealed class ProfitReportRepository(
                 WHERE sr."Status" = 'Completed'
                   AND sr."ReturnDate" >= @FromUtc
                   AND sr."ReturnDate" <= @ToUtc
-                  AND (CAST(@CategoryId AS uuid) IS NULL OR p."CategoryId" = CAST(@CategoryId AS uuid))
+                  AND (CAST(@CategoryId AS uuid) IS NULL OR p."CategoryId" IN (SELECT "Id" FROM cat_tree))
                   AND (CAST(@CustomerId AS uuid) IS NULL OR sr."CustomerId" = CAST(@CustomerId AS uuid))
                   AND (
                       CAST(@SearchContains AS text) IS NULL
@@ -526,7 +622,7 @@ public sealed class ProfitReportRepository(
                    COALESCE(s."CatName", r."CatName") AS "Label",
                    'Nhóm hàng hóa' AS "SubLabel",
                    COALESCE(s."DocCount", 0) AS "DocumentCount",
-                   COALESCE(s."QtySold", 0) AS "QtySold",
+                   COALESCE(s."QtySold", 0) - COALESCE(r."QtyReturned", 0) AS "QtySold",
                    COALESCE(s."GrossSales", 0) AS "GrossSales",
                    COALESCE(s."InvoiceDiscount", 0) AS "InvoiceDiscount",
                    COALESCE(r."ReturnsAmount", 0) AS "ReturnsAmount",
@@ -538,7 +634,7 @@ public sealed class ProfitReportRepository(
             ORDER BY (COALESCE(s."GrossSales", 0) - COALESCE(s."InvoiceDiscount", 0) - COALESCE(r."ReturnsAmount", 0) - (COALESCE(s."SalesCogs", 0) - COALESCE(r."ReturnedCogs", 0))) DESC;
             """;
 
-        IEnumerable<ProfitRawRow> rawRows = await conn.QueryAsync<ProfitRawRow>(
+        List<ProfitRawRow> rawRows = (await conn.QueryAsync<ProfitRawRow>(
             new CommandDefinition(
                 groupByCategory ? categorySql : productSql,
                 new
@@ -550,21 +646,24 @@ public sealed class ProfitReportRepository(
                     SearchContains = searchContains,
                     NormalizedContains = normalizedContains
                 },
-                cancellationToken: cancellationToken));
+                cancellationToken: cancellationToken))).ToList();
 
-        return rawRows.Select(r => BuildRowDto(r.Key, r.Label ?? r.Key, r.SubLabel, null, r)).ToList();
+        return BuildRowsWithReconciledDiscount(
+            rawRows,
+            r => (r.Key, r.Label ?? r.Key, r.SubLabel, null));
     }
 
     private static async Task<List<ProfitReportRowDto>> QueryByCustomerAsync(
         DbConnection conn,
         DateTimeOffset fromUtc,
         DateTimeOffset toUtc,
+        Guid? categoryId,
         Guid? customerId,
         string? searchContains,
         string? normalizedContains,
         CancellationToken cancellationToken)
     {
-        const string sql = """
+        const string unfilteredSql = """
             WITH filtered_sales AS (
                 SELECT si."Id",
                        si."CustomerId",
@@ -610,6 +709,7 @@ public sealed class ProfitReportRepository(
             ),
             ret_items_by_cust AS (
                 SELECT fr."CustomerId",
+                       COALESCE(SUM(sri."Quantity"), 0) AS "QtyReturned",
                        COALESCE(SUM(sri."Quantity" * sri."UnitCostSnapshot"), 0) AS "ReturnedCogs"
                 FROM filtered_returns fr
                 INNER JOIN "SalesReturnItems" sri ON sri."SalesReturnId" = fr."Id"
@@ -624,7 +724,7 @@ public sealed class ProfitReportRepository(
                    p."Name" AS "Label",
                    CONCAT(p."Code", CASE WHEN p."Phone" IS NOT NULL THEN CONCAT(' · ', p."Phone") ELSE '' END) AS "SubLabel",
                    COALESCE(sh."DocCount", 0) AS "DocumentCount",
-                   COALESCE(si."QtySold", 0) AS "QtySold",
+                   COALESCE(si."QtySold", 0) - COALESCE(ri."QtyReturned", 0) AS "QtySold",
                    COALESCE(sh."GrossSales", 0) AS "GrossSales",
                    COALESCE(sh."InvoiceDiscount", 0) AS "InvoiceDiscount",
                    COALESCE(rh."ReturnsAmount", 0) AS "ReturnsAmount",
@@ -646,20 +746,330 @@ public sealed class ProfitReportRepository(
             ORDER BY (COALESCE(sh."GrossSales", 0) - COALESCE(sh."InvoiceDiscount", 0) - COALESCE(rh."ReturnsAmount", 0) - (COALESCE(si."SalesCogs", 0) - COALESCE(ri."ReturnedCogs", 0))) DESC, p."Code";
             """;
 
-        IEnumerable<ProfitRawRow> rawRows = await conn.QueryAsync<ProfitRawRow>(
+        const string categoryFilteredSql = """
+            WITH RECURSIVE cat_tree AS (
+                SELECT c."Id"
+                FROM "Categories" c
+                WHERE c."Id" = CAST(@CategoryId AS uuid)
+                UNION ALL
+                SELECT c."Id"
+                FROM "Categories" c
+                INNER JOIN cat_tree ct ON c."ParentId" = ct."Id"
+            ),
+            sales_by_cust AS (
+                SELECT si."CustomerId",
+                       COUNT(DISTINCT si."Id")::int AS "DocCount",
+                       COALESCE(SUM(sii."Quantity"), 0) AS "QtySold",
+                       COALESCE(SUM(sii."TotalLineAmount"), 0) AS "GrossSales",
+                       COALESCE(SUM(
+                           CASE WHEN si."SubTotal" > 0 THEN (sii."TotalLineAmount" * si."Discount" / si."SubTotal") ELSE 0 END
+                       ), 0) AS "InvoiceDiscount",
+                       COALESCE(SUM(sii."Quantity" * sii."UnitCostSnapshot"), 0) AS "SalesCogs"
+                FROM "SalesInvoiceItems" sii
+                INNER JOIN "SalesInvoices" si ON sii."SalesInvoiceId" = si."Id"
+                INNER JOIN "Products" pr ON sii."ProductId" = pr."Id"
+                WHERE si."Status" = 'Completed'
+                  AND si."InvoiceDate" >= @FromUtc
+                  AND si."InvoiceDate" <= @ToUtc
+                  AND (CAST(@CustomerId AS uuid) IS NULL OR si."CustomerId" = CAST(@CustomerId AS uuid))
+                  AND pr."CategoryId" IN (SELECT "Id" FROM cat_tree)
+                GROUP BY si."CustomerId"
+            ),
+            ret_by_cust AS (
+                SELECT sr."CustomerId",
+                       COALESCE(SUM(sri."Quantity"), 0) AS "QtyReturned",
+                       COALESCE(SUM(sri."TotalLineAmount"), 0) AS "ReturnsAmount",
+                       COALESCE(SUM(sri."Quantity" * sri."UnitCostSnapshot"), 0) AS "ReturnedCogs"
+                FROM "SalesReturnItems" sri
+                INNER JOIN "SalesReturns" sr ON sri."SalesReturnId" = sr."Id"
+                INNER JOIN "Products" pr ON sri."ProductId" = pr."Id"
+                WHERE sr."Status" = 'Completed'
+                  AND sr."ReturnDate" >= @FromUtc
+                  AND sr."ReturnDate" <= @ToUtc
+                  AND (CAST(@CustomerId AS uuid) IS NULL OR sr."CustomerId" = CAST(@CustomerId AS uuid))
+                  AND pr."CategoryId" IN (SELECT "Id" FROM cat_tree)
+                GROUP BY sr."CustomerId"
+            ),
+            cust_keys AS (
+                SELECT "CustomerId" FROM sales_by_cust
+                UNION
+                SELECT "CustomerId" FROM ret_by_cust
+            )
+            SELECT p."Id"::text AS "Key",
+                   p."Name" AS "Label",
+                   CONCAT(p."Code", CASE WHEN p."Phone" IS NOT NULL THEN CONCAT(' · ', p."Phone") ELSE '' END) AS "SubLabel",
+                   COALESCE(s."DocCount", 0) AS "DocumentCount",
+                   COALESCE(s."QtySold", 0) - COALESCE(r."QtyReturned", 0) AS "QtySold",
+                   COALESCE(s."GrossSales", 0) AS "GrossSales",
+                   COALESCE(s."InvoiceDiscount", 0) AS "InvoiceDiscount",
+                   COALESCE(r."ReturnsAmount", 0) AS "ReturnsAmount",
+                   COALESCE(s."SalesCogs", 0) AS "SalesCogs",
+                   COALESCE(r."ReturnedCogs", 0) AS "ReturnedCogs",
+                   0::numeric AS "OperatingExpenses"
+            FROM cust_keys ck
+            INNER JOIN "Partners" p ON ck."CustomerId" = p."Id"
+            LEFT JOIN sales_by_cust s ON s."CustomerId" = p."Id"
+            LEFT JOIN ret_by_cust r ON r."CustomerId" = p."Id"
+            WHERE (
+                CAST(@SearchContains AS text) IS NULL
+                OR p."Code" ILIKE @SearchContains
+                OR p."NormalizedName" ILIKE @NormalizedContains
+                OR COALESCE(p."Phone", '') ILIKE @SearchContains
+            )
+            ORDER BY (COALESCE(s."GrossSales", 0) - COALESCE(s."InvoiceDiscount", 0) - COALESCE(r."ReturnsAmount", 0) - (COALESCE(s."SalesCogs", 0) - COALESCE(r."ReturnedCogs", 0))) DESC, p."Code";
+            """;
+
+        List<ProfitRawRow> rawRows = (await conn.QueryAsync<ProfitRawRow>(
+            new CommandDefinition(
+                categoryId.HasValue ? categoryFilteredSql : unfilteredSql,
+                new
+                {
+                    FromUtc = fromUtc,
+                    ToUtc = toUtc,
+                    CategoryId = categoryId,
+                    CustomerId = customerId,
+                    SearchContains = searchContains,
+                    NormalizedContains = normalizedContains
+                },
+                cancellationToken: cancellationToken))).ToList();
+
+        return BuildRowsWithReconciledDiscount(
+            rawRows,
+            r => (r.Key, r.Label ?? r.Key, r.SubLabel, null));
+    }
+
+    private static async Task<int> CountFilteredInvoicesForProductDimensionAsync(
+        DbConnection conn,
+        DateTimeOffset fromUtc,
+        DateTimeOffset toUtc,
+        bool groupByCategory,
+        Guid? categoryId,
+        Guid? customerId,
+        string? searchContains,
+        string? normalizedContains,
+        CancellationToken cancellationToken)
+    {
+        if (!categoryId.HasValue && string.IsNullOrWhiteSpace(searchContains))
+        {
+            return await conn.ExecuteScalarAsync<int>(
+                new CommandDefinition(
+                    """
+                    SELECT COUNT(1)
+                    FROM "SalesInvoices" si
+                    WHERE si."Status" = 'Completed'
+                      AND si."InvoiceDate" >= @FromUtc
+                      AND si."InvoiceDate" <= @ToUtc
+                      AND (CAST(@CustomerId AS uuid) IS NULL OR si."CustomerId" = CAST(@CustomerId AS uuid));
+                    """,
+                    new { FromUtc = fromUtc, ToUtc = toUtc, CustomerId = customerId },
+                    cancellationToken: cancellationToken));
+        }
+
+        string sql = groupByCategory
+            ? """
+              WITH RECURSIVE cat_tree AS (
+                  SELECT c."Id" FROM "Categories" c WHERE c."Id" = CAST(@CategoryId AS uuid)
+                  UNION ALL
+                  SELECT c."Id" FROM "Categories" c INNER JOIN cat_tree ct ON c."ParentId" = ct."Id"
+              )
+              SELECT COUNT(DISTINCT si."Id")::int
+              FROM "SalesInvoiceItems" sii
+              INNER JOIN "SalesInvoices" si ON sii."SalesInvoiceId" = si."Id"
+              INNER JOIN "Products" p ON sii."ProductId" = p."Id"
+              LEFT JOIN "Categories" c ON p."CategoryId" = c."Id"
+              WHERE si."Status" = 'Completed'
+                AND si."InvoiceDate" >= @FromUtc
+                AND si."InvoiceDate" <= @ToUtc
+                AND (CAST(@CustomerId AS uuid) IS NULL OR si."CustomerId" = CAST(@CustomerId AS uuid))
+                AND (CAST(@CategoryId AS uuid) IS NULL OR p."CategoryId" IN (SELECT "Id" FROM cat_tree))
+                AND (
+                    CAST(@SearchContains AS text) IS NULL
+                    OR COALESCE(c."NormalizedName", '') ILIKE @NormalizedContains
+                    OR p."Sku" ILIKE @SearchContains
+                    OR p."NormalizedName" ILIKE @NormalizedContains
+                );
+              """
+            : """
+              WITH RECURSIVE cat_tree AS (
+                  SELECT c."Id" FROM "Categories" c WHERE c."Id" = CAST(@CategoryId AS uuid)
+                  UNION ALL
+                  SELECT c."Id" FROM "Categories" c INNER JOIN cat_tree ct ON c."ParentId" = ct."Id"
+              )
+              SELECT COUNT(DISTINCT si."Id")::int
+              FROM "SalesInvoiceItems" sii
+              INNER JOIN "SalesInvoices" si ON sii."SalesInvoiceId" = si."Id"
+              INNER JOIN "Products" p ON sii."ProductId" = p."Id"
+              WHERE si."Status" = 'Completed'
+                AND si."InvoiceDate" >= @FromUtc
+                AND si."InvoiceDate" <= @ToUtc
+                AND (CAST(@CustomerId AS uuid) IS NULL OR si."CustomerId" = CAST(@CustomerId AS uuid))
+                AND (CAST(@CategoryId AS uuid) IS NULL OR p."CategoryId" IN (SELECT "Id" FROM cat_tree))
+                AND (
+                    CAST(@SearchContains AS text) IS NULL
+                    OR p."Sku" ILIKE @SearchContains
+                    OR COALESCE(p."Barcode", '') ILIKE @SearchContains
+                    OR p."NormalizedName" ILIKE @NormalizedContains
+                );
+              """;
+
+        return await conn.ExecuteScalarAsync<int>(
             new CommandDefinition(
                 sql,
                 new
                 {
                     FromUtc = fromUtc,
                     ToUtc = toUtc,
+                    CategoryId = categoryId,
                     CustomerId = customerId,
                     SearchContains = searchContains,
                     NormalizedContains = normalizedContains
                 },
                 cancellationToken: cancellationToken));
+    }
 
-        return rawRows.Select(r => BuildRowDto(r.Key, r.Label ?? r.Key, r.SubLabel, null, r)).ToList();
+    private static async Task<int> CountFilteredReturnsAsync(
+        DbConnection conn,
+        ProfitReportDimension dimension,
+        bool groupByCategory,
+        DateTimeOffset fromUtc,
+        DateTimeOffset toUtc,
+        Guid? categoryId,
+        Guid? customerId,
+        string? searchContains,
+        string? normalizedContains,
+        CancellationToken cancellationToken)
+    {
+        if (!categoryId.HasValue && string.IsNullOrWhiteSpace(searchContains))
+        {
+            return await conn.ExecuteScalarAsync<int>(
+                new CommandDefinition(
+                    """
+                    SELECT COUNT(1)
+                    FROM "SalesReturns" sr
+                    WHERE sr."Status" = 'Completed'
+                      AND sr."ReturnDate" >= @FromUtc
+                      AND sr."ReturnDate" <= @ToUtc
+                      AND (CAST(@CustomerId AS uuid) IS NULL OR sr."CustomerId" = CAST(@CustomerId AS uuid));
+                    """,
+                    new { FromUtc = fromUtc, ToUtc = toUtc, CustomerId = customerId },
+                    cancellationToken: cancellationToken));
+        }
+
+        string searchPredicate = dimension switch
+        {
+            ProfitReportDimension.Invoice => """
+                AND (
+                    CAST(@SearchContains AS text) IS NULL
+                    OR si."Code" ILIKE @SearchContains
+                    OR cust."Code" ILIKE @SearchContains
+                    OR cust."NormalizedName" ILIKE @NormalizedContains
+                )
+                """,
+            ProfitReportDimension.Customer => """
+                AND (
+                    CAST(@SearchContains AS text) IS NULL
+                    OR cust."Code" ILIKE @SearchContains
+                    OR cust."NormalizedName" ILIKE @NormalizedContains
+                    OR COALESCE(cust."Phone", '') ILIKE @SearchContains
+                )
+                """,
+            ProfitReportDimension.Product when groupByCategory => """
+                AND (
+                    CAST(@SearchContains AS text) IS NULL
+                    OR COALESCE(cat."NormalizedName", '') ILIKE @NormalizedContains
+                    OR prod."Sku" ILIKE @SearchContains
+                    OR prod."NormalizedName" ILIKE @NormalizedContains
+                )
+                """,
+            ProfitReportDimension.Product => """
+                AND (
+                    CAST(@SearchContains AS text) IS NULL
+                    OR prod."Sku" ILIKE @SearchContains
+                    OR COALESCE(prod."Barcode", '') ILIKE @SearchContains
+                    OR prod."NormalizedName" ILIKE @NormalizedContains
+                )
+                """,
+            _ => string.Empty
+        };
+
+        bool needsItemJoin = categoryId.HasValue || dimension == ProfitReportDimension.Product;
+        string sql = $"""
+            WITH RECURSIVE cat_tree AS (
+                SELECT c."Id" FROM "Categories" c WHERE c."Id" = CAST(@CategoryId AS uuid)
+                UNION ALL
+                SELECT c."Id" FROM "Categories" c INNER JOIN cat_tree ct ON c."ParentId" = ct."Id"
+            )
+            SELECT COUNT(DISTINCT sr."Id")::int
+            FROM "SalesReturns" sr
+            {(dimension == ProfitReportDimension.Invoice ? """INNER JOIN "SalesInvoices" si ON sr."SalesInvoiceId" = si."Id" """ : string.Empty)}
+            {(dimension is ProfitReportDimension.Invoice or ProfitReportDimension.Customer ? """INNER JOIN "Partners" cust ON sr."CustomerId" = cust."Id" """ : string.Empty)}
+            {(needsItemJoin ? """
+                INNER JOIN "SalesReturnItems" sri ON sri."SalesReturnId" = sr."Id"
+                INNER JOIN "Products" prod ON sri."ProductId" = prod."Id"
+                LEFT JOIN "Categories" cat ON prod."CategoryId" = cat."Id"
+                """ : string.Empty)}
+            WHERE sr."Status" = 'Completed'
+              AND sr."ReturnDate" >= @FromUtc
+              AND sr."ReturnDate" <= @ToUtc
+              AND (CAST(@CustomerId AS uuid) IS NULL OR sr."CustomerId" = CAST(@CustomerId AS uuid))
+              {(categoryId.HasValue ? """AND prod."CategoryId" IN (SELECT "Id" FROM cat_tree)""" : string.Empty)}
+              {searchPredicate};
+            """;
+
+        return await conn.ExecuteScalarAsync<int>(
+            new CommandDefinition(
+                sql,
+                new
+                {
+                    FromUtc = fromUtc,
+                    ToUtc = toUtc,
+                    CategoryId = categoryId,
+                    CustomerId = customerId,
+                    SearchContains = searchContains,
+                    NormalizedContains = normalizedContains
+                },
+                cancellationToken: cancellationToken));
+    }
+
+    private static List<ProfitReportRowDto> BuildRowsWithReconciledDiscount(
+        List<ProfitRawRow> rawRows,
+        Func<ProfitRawRow, (string Key, string Label, string? SubLabel, DateTimeOffset? DocumentDate)> metaSelector)
+    {
+        decimal targetTotalDiscount = AccountingMath.RoundMoney(rawRows.Sum(r => r.InvoiceDiscount));
+        decimal[] rowDiscounts = rawRows.Select(r => AccountingMath.RoundMoney(r.InvoiceDiscount)).ToArray();
+        decimal roundedSum = AccountingMath.RoundMoney(rowDiscounts.Sum());
+        decimal residual = AccountingMath.RoundMoney(targetTotalDiscount - roundedSum);
+
+        if (residual != 0m && rowDiscounts.Length > 0)
+        {
+            int adjustIdx = -1;
+            decimal maxPositive = 0m;
+            for (int i = 0; i < rowDiscounts.Length; i++)
+            {
+                if (rowDiscounts[i] > maxPositive)
+                {
+                    maxPositive = rowDiscounts[i];
+                    adjustIdx = i;
+                }
+            }
+
+            if (adjustIdx < 0)
+            {
+                adjustIdx = rowDiscounts.Length - 1;
+            }
+
+            rowDiscounts[adjustIdx] = AccountingMath.RoundMoney(rowDiscounts[adjustIdx] + residual);
+        }
+
+        List<ProfitReportRowDto> result = new(rawRows.Count);
+        for (int i = 0; i < rawRows.Count; i++)
+        {
+            ProfitRawRow r = rawRows[i];
+            (string key, string label, string? subLabel, DateTimeOffset? documentDate) = metaSelector(r);
+            result.Add(BuildRowDto(key, label, subLabel, documentDate, r, rowDiscounts[i]));
+        }
+
+        return result;
     }
 
     private static ProfitReportRowDto BuildRowDto(
@@ -667,10 +1077,11 @@ public sealed class ProfitReportRepository(
         string label,
         string? subLabel,
         DateTimeOffset? documentDate,
-        ProfitRawRow r)
+        ProfitRawRow r,
+        decimal reconciledInvoiceDiscount)
     {
         decimal grossSales = AccountingMath.RoundMoney(r.GrossSales);
-        decimal invoiceDiscount = AccountingMath.RoundMoney(r.InvoiceDiscount);
+        decimal invoiceDiscount = reconciledInvoiceDiscount;
         decimal returnsAmount = AccountingMath.RoundMoney(r.ReturnsAmount);
         decimal netRevenue = AccountingMath.RoundMoney(grossSales - invoiceDiscount - returnsAmount);
         decimal salesCogs = AccountingMath.RoundMoney(r.SalesCogs);

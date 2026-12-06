@@ -644,6 +644,103 @@ public sealed class LedgerReconciliationTests(
         }
     }
 
+    [Fact]
+    public async Task DashboardProfitInventoryAndInvoiceProfit_ReconcileCategoryTreesInactiveDebtReturnsAndDiscounts()
+    {
+        using HttpClient adminClient = factory.CreateClient();
+        AuthResponse adminAuth = await LoginAsync(adminClient, "admin", "Admin@123");
+        adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAuth.AccessToken);
+
+        string tag = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        DateTimeOffset txDate = now.AddMinutes(-10);
+
+        List<UnitDto>? units = await adminClient.GetFromJsonAsync<List<UnitDto>>("/api/units", WebJsonOptions);
+        Guid unitId = units![0].Id;
+
+        CategoryDto parentCat = await PostJsonAsync<CategoryDto>(adminClient, "/api/categories",
+            new CreateCategoryRequest($"Cha {tag}", null, null));
+        CategoryDto childCat = await PostJsonAsync<CategoryDto>(adminClient, "/api/categories",
+            new CreateCategoryRequest($"Con {tag}", parentCat.Id, null));
+
+        ProductSummaryDto childProd = await PostJsonAsync<ProductSummaryDto>(adminClient, "/api/products",
+            new CreateProductRequest($"REC5-{tag}", null, $"Hàng nhóm con {tag}", childCat.Id, unitId, 200_000m, 1m, null, null, 0m, 0m));
+
+        PartnerDto sup = await PostJsonAsync<PartnerDto>(adminClient, "/api/partners",
+            new CreatePartnerRequest(null, $"NCC Rec5 {tag}", PartnerType.Supplier, $"0951{tag}", null, null, null, null, 0m, 0m));
+
+        // 1 KH tạm ngừng hoạt động nhưng vẫn còn nợ rất cao -> Overview TotalReceivables & TopDebtCustomers phải tính cả KH này
+        PartnerDto inactiveCust = await PostJsonAsync<PartnerDto>(adminClient, "/api/partners",
+            new CreatePartnerRequest(null, $"KH Ẩn Nợ {tag}", PartnerType.Customer, $"0952{tag}", null, null, null, null, 999_000_000m, 0m));
+        HttpResponseMessage deactivateCustResp = await adminClient.PutAsJsonAsync($"/api/partners/{inactiveCust.Id}",
+            new UpdatePartnerRequest(inactiveCust.Code, inactiveCust.Name, PartnerType.Customer, inactiveCust.Phone, null, null, null, null, false),
+            WebJsonOptions);
+        deactivateCustResp.EnsureSuccessStatusCode();
+
+        PartnerDto activeCust = await PostJsonAsync<PartnerDto>(adminClient, "/api/partners",
+            new CreatePartnerRequest(null, $"KH Hoạt Động {tag}", PartnerType.Customer, $"0953{tag}", null, null, null, null, 0m, 0m));
+
+        // Nhập 10 @ 100k, lập Draft (kiểm tra Profit == null), sau đó tạo Completed có chiết khấu + trả 1 phần hàng
+        await PostJsonAsync<PurchaseInvoiceDetailDto>(adminClient, "/api/purchase-invoices/complete",
+            new SavePurchaseInvoiceRequest(sup.Id, txDate.AddMinutes(-5), 0m, 0m, 0m, PaymentMethod.Cash, null,
+                [new SavePurchaseInvoiceItemRequest(childProd.Id, 10m, 100_000m, 0m)]));
+
+        SalesInvoiceDetailDto draftSale = await PostJsonAsync<SalesInvoiceDetailDto>(adminClient, "/api/sales-invoices",
+            new SaveSalesInvoiceRequest(activeCust.Id, txDate, null, null, null, 0m, 0m, PaymentMethod.Cash, "Draft",
+                [new SaveSalesInvoiceItemRequest(childProd.Id, 2m, 200_000m, 0m)]));
+        Assert.Null(draftSale.Profit);
+        Assert.All(draftSale.Items, it => Assert.Null(it.Profit));
+
+        // Bán 4 @ 200k = 800k, giảm giá HĐ 80k -> Total = 720k, COGS = 400k -> Profit = 320k
+        SalesInvoiceDetailDto completedSale = await PostJsonAsync<SalesInvoiceDetailDto>(adminClient, "/api/sales-invoices/complete",
+            new SaveSalesInvoiceRequest(activeCust.Id, txDate, null, null, null, 80_000m, 0m, PaymentMethod.Cash, null,
+                [new SaveSalesInvoiceItemRequest(childProd.Id, 4m, 200_000m, 0m)]));
+        Assert.Equal(320_000m, completedSale.Profit);
+        Assert.Equal(completedSale.Profit, AccountingMath.RoundMoney(completedSale.Items.Sum(i => i.Profit ?? 0m)));
+
+        // Khách trả 1 cây (đơn giá net = 180k, COGS = 100k) -> QtySold ròng = 3, NetRevenue = 540k, NetCogs = 300k, GrossProfit = 240k
+        await PostJsonAsync<SalesReturnDetailDto>(adminClient, "/api/sales-returns",
+            new CreateSalesReturnRequest(activeCust.Id, completedSale.Id, txDate.AddMinutes(1), 0m, PaymentMethod.Cash, null,
+                [new CreateSalesReturnItemRequest(childProd.Id, completedSale.Items[0].Id, 1m)]));
+
+        // Kiểm tra Overview Dashboard gồm cả KH ngừng hoạt động và trừ chiết khấu + trả hàng trên TopSellingProducts
+        OverviewDashboardResponse? overview = await adminClient.GetFromJsonAsync<OverviewDashboardResponse>(
+            "/api/reports/overview?trendDays=7", WebJsonOptions);
+        Assert.NotNull(overview);
+        Assert.True(overview.TotalReceivables >= 999_000_000m);
+        Assert.Contains(overview.TopDebtCustomers, x => x.PartnerId == inactiveCust.Id);
+
+        // Kiểm tra lọc theo nhóm CHA (parentCat.Id) bao gồm sản phẩm nhóm CON trên cả XNT và 4 chiều Lợi nhuận
+        string fromQs = Uri.EscapeDataString(txDate.AddMinutes(-10).ToString("O", CultureInfo.InvariantCulture));
+        string toQs = Uri.EscapeDataString(now.AddMinutes(5).ToString("O", CultureInfo.InvariantCulture));
+
+        InventorySummaryReportResponse? xntParent = await adminClient.GetFromJsonAsync<InventorySummaryReportResponse>(
+            $"/api/reports/inventory/summary?fromDate={fromQs}&toDate={toQs}&categoryId={parentCat.Id}", WebJsonOptions);
+        InventorySummaryRowDto xntRow = Assert.Single(xntParent!.Items, r => r.ProductId == childProd.Id);
+        Assert.Equal(7m, xntRow.ClosingQty);
+
+        foreach (ProfitReportDimension dim in new[] { ProfitReportDimension.Time, ProfitReportDimension.Invoice, ProfitReportDimension.Product, ProfitReportDimension.Customer })
+        {
+            ProfitReportResponse? rpt = await adminClient.GetFromJsonAsync<ProfitReportResponse>(
+                $"/api/reports/profit?dimension={dim}&fromDate={fromQs}&toDate={toQs}&categoryId={parentCat.Id}", WebJsonOptions);
+            Assert.NotNull(rpt);
+            Assert.Equal(1, rpt.Summary.InvoiceCount);
+            Assert.Equal(1, rpt.Summary.ReturnCount);
+            Assert.Equal(540_000m, rpt.Summary.NetRevenue);
+            Assert.Equal(300_000m, rpt.Summary.NetCogs);
+            Assert.Equal(240_000m, rpt.Summary.GrossProfit);
+            Assert.Equal(3m, rpt.Items.Sum(x => x.QuantitySold));
+        }
+
+        // Kiểm tra Profit Time khi có search -> OperatingExpenses ở cả từng dòng và Summary phải = 0 (khớp nhau)
+        await PostJsonAsync<CashVoucherDto>(adminClient, "/api/cash-vouchers",
+            new CreateCashVoucherRequest(VoucherType.Payment, VoucherCategory.OperatingExpense, null, 55_000m, PaymentMethod.Cash, txDate, $"OpEx {tag}"));
+        ProfitReportResponse? timeWithSearch = await adminClient.GetFromJsonAsync<ProfitReportResponse>(
+            $"/api/reports/profit?dimension=Time&fromDate={fromQs}&toDate={toQs}&search=KHONGCOTRUNG_{tag}", WebJsonOptions);
+        Assert.Equal(0m, timeWithSearch!.Summary.OperatingExpenses);
+        Assert.All(timeWithSearch.Items, r => Assert.Equal(0m, r.OperatingExpenses));
+    }
+
     private static async Task<List<string>> RunExplainAnalyzeAsync(
         NpgsqlConnection conn,
         string sql,
