@@ -1,5 +1,6 @@
 using Accounting.Api.Hubs;
 using Accounting.Application.Features.Sales;
+using Accounting.Application.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
@@ -56,5 +57,20 @@ public sealed class SalesReturnsController(
         }
 
         return CreatedAtAction(nameof(GetById), new { id = result.ReturnDocument.Id }, result.ReturnDocument);
+    }
+
+    [HttpDelete("{id:guid}")]
+    [Authorize(Policy = PolicyNames.RequireAdminOrAccountant)]
+    public async Task<IActionResult> Delete(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<ProductStockDto> updatedStocks = await salesReturnService.DeleteAsync(id, cancellationToken);
+        if (updatedStocks.Count > 0)
+        {
+            await hubContext.Clients.All.SendAsync("OnStockChanged", updatedStocks, cancellationToken);
+        }
+
+        return NoContent();
     }
 }

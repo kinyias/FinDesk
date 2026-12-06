@@ -167,6 +167,10 @@ public interface IPurchaseReturnService
     Task<PurchaseReturnCompletionResult> CreateAsync(
         CreatePurchaseReturnRequest request,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<PurchaseStockUpdateDto>> DeleteAsync(
+        Guid id,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed class PurchaseReturnService(
@@ -681,6 +685,147 @@ public sealed class PurchaseReturnService(
                 .ToList();
 
             return new PurchaseReturnCompletionResult(detail, updatedStocks);
+        }
+        catch
+        {
+            await dbContext.RollbackTransactionAsync(cancellationToken);
+            throw;
+        }
+    }
+
+    public async Task<IReadOnlyList<PurchaseStockUpdateDto>> DeleteAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        if (currentUserService.Role is not (UserRole.Admin or UserRole.Accountant))
+        {
+            throw new ForbiddenException("Chỉ Quản trị viên (Admin) hoặc Kế toán mới được phép xóa phiếu trả hàng nhập.");
+        }
+
+        DateTimeOffset now = dateTimeProvider.UtcNow;
+        string actor = currentUserService.Username;
+
+        await using IAsyncDisposable tx = await dbContext.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            PurchaseReturn returnDoc = await dbContext.PurchaseReturns
+                .Include(x => x.Items)
+                .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+                ?? throw new NotFoundException($"Không tìm thấy phiếu trả hàng nhập với ID '{id}'.");
+
+            await periodLockService.EnsureTransactionDateOpenAsync(returnDoc.ReturnDate, "xóa phiếu trả hàng nhập", cancellationToken);
+            await periodLockService.EnsureTransactionDateOpenAsync(now, "xóa phiếu trả hàng nhập", cancellationToken);
+
+            List<Guid> orderedProductIds = returnDoc.Items
+                .Select(i => i.ProductId)
+                .Distinct()
+                .OrderBy(pid => pid)
+                .ToList();
+
+            if (orderedProductIds.Count > 0)
+            {
+                await dbContext.LockProductsForUpdateAsync(orderedProductIds, cancellationToken);
+            }
+            await dbContext.LockPartnersForUpdateAsync([returnDoc.SupplierId], cancellationToken);
+
+            Partner? supplier = await dbContext.Partners
+                .FirstOrDefaultAsync(p => p.Id == returnDoc.SupplierId, cancellationToken);
+
+            List<CashVoucher> linkedVouchers = await dbContext.CashVouchers
+                .Where(v => v.ReferenceInvoiceId == returnDoc.Id)
+                .ToListAsync(cancellationToken);
+
+            foreach (CashVoucher linkedVoucher in linkedVouchers)
+            {
+                await periodLockService.EnsureTransactionDateOpenAsync(
+                    linkedVoucher.VoucherDate,
+                    $"xóa phiếu thu hoàn tiền {linkedVoucher.Code} gắn phiếu trả hàng nhập",
+                    cancellationToken);
+            }
+
+            List<Guid> linkedVoucherIds = linkedVouchers.Select(v => v.Id).ToList();
+
+            List<InventoryTransaction> removedInvTxs = await dbContext.InventoryTransactions
+                .Where(t => t.RefId == returnDoc.Id && t.RefType == InventoryRefType.PurchaseReturn)
+                .ToListAsync(cancellationToken);
+
+            DateTimeOffset minInvDate = removedInvTxs.Count > 0
+                ? removedInvTxs.Select(t => t.TransactionDate.ToUniversalTime()).Append(returnDoc.ReturnDate.ToUniversalTime()).Min()
+                : returnDoc.ReturnDate.ToUniversalTime();
+
+            if (removedInvTxs.Count > 0)
+            {
+                dbContext.InventoryTransactions.RemoveRange(removedInvTxs);
+            }
+
+            List<DebtTransaction> removedDebtTxs = await dbContext.DebtTransactions
+                .Where(d =>
+                    (d.RefId == returnDoc.Id && d.RefType == DebtRefType.PurchaseReturn) ||
+                    (linkedVoucherIds.Contains(d.RefId) &&
+                     (d.RefType == DebtRefType.CashVoucher || d.RefType == DebtRefType.Adjustment)))
+                .ToListAsync(cancellationToken);
+
+            DateTimeOffset minDebtDate = removedDebtTxs.Count > 0
+                ? removedDebtTxs.Min(d => d.TransactionDate.ToUniversalTime())
+                : returnDoc.ReturnDate.ToUniversalTime();
+
+            if (removedDebtTxs.Count > 0)
+            {
+                dbContext.DebtTransactions.RemoveRange(removedDebtTxs);
+            }
+
+            if (linkedVouchers.Count > 0)
+            {
+                dbContext.CashVouchers.RemoveRange(linkedVouchers);
+            }
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            IReadOnlyList<ProductRecalculatedState> recalculated = orderedProductIds.Count > 0
+                ? await recalculateCostEngine.RecalculateProductsInTransactionAsync(orderedProductIds, minInvDate, cancellationToken)
+                : [];
+
+            if (supplier is not null && removedDebtTxs.Count > 0)
+            {
+                await PartnerDebtReconciler.ReconcileInTransactionAsync(
+                    dbContext,
+                    supplier,
+                    DebtType.Payable,
+                    minDebtDate,
+                    now,
+                    actor,
+                    cancellationToken);
+            }
+
+            dbContext.PurchaseReturns.Remove(returnDoc);
+            dbContext.AuditLogs.Add(new AuditLog
+            {
+                UserId = currentUserService.UserId,
+                UserName = actor,
+                Timestamp = now,
+                MachineName = currentUserService.MachineName,
+                EntityName = nameof(PurchaseReturn),
+                EntityId = returnDoc.Id.ToString(),
+                Action = "Delete",
+                BeforeJson = JsonSerializer.Serialize(new
+                {
+                    returnDoc.Code,
+                    returnDoc.SupplierId,
+                    returnDoc.PurchaseInvoiceId,
+                    returnDoc.ReturnDate,
+                    returnDoc.TotalAmount,
+                    returnDoc.RefundedAmount,
+                    PreviousStatus = returnDoc.Status.ToString(),
+                    DeletedRefundVoucherCodes = linkedVouchers.Select(v => v.Code).ToList()
+                }, AuditJsonOptions)
+            });
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await dbContext.CommitTransactionAsync(cancellationToken);
+
+            return recalculated
+                .Select(r => new PurchaseStockUpdateDto(r.ProductId, r.Sku, r.FinalStock))
+                .ToList();
         }
         catch
         {

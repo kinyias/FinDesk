@@ -100,4 +100,12 @@ public sealed class CashVouchersController(
     {
         return Ok(await cashVoucherService.CancelAsync(id, request, cancellationToken));
     }
+
+    [HttpDelete("{id:guid}")]
+    [Authorize(Policy = PolicyNames.RequireAdminOrAccountant)]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
+    {
+        await cashVoucherService.DeleteAsync(id, cancellationToken);
+        return NoContent();
+    }
 }

@@ -60,4 +60,19 @@ public sealed class PurchaseReturnsController(
 
         return CreatedAtAction(nameof(GetById), new { id = result.ReturnDocument.Id }, result.ReturnDocument);
     }
+
+    [HttpDelete("{id:guid}")]
+    [Authorize(Policy = PolicyNames.RequireAdminOrAccountant)]
+    public async Task<IActionResult> Delete(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<PurchaseStockUpdateDto> updatedStocks = await purchaseReturnService.DeleteAsync(id, cancellationToken);
+        if (updatedStocks.Count > 0)
+        {
+            await hubContext.Clients.All.SendAsync("StockUpdated", updatedStocks, cancellationToken);
+        }
+
+        return NoContent();
+    }
 }

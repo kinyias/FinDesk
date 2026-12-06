@@ -57,11 +57,15 @@ public sealed class SalesInvoicesController(
     }
 
     [HttpDelete("{id:guid}")]
-    public async Task<IActionResult> DeleteDraft(
+    public async Task<IActionResult> Delete(
         Guid id,
         CancellationToken cancellationToken = default)
     {
-        await salesInvoiceService.DeleteDraftAsync(id, cancellationToken);
+        IReadOnlyList<ProductStockDto> updatedStocks = await salesInvoiceService.DeleteAsync(id, cancellationToken);
+        if (updatedStocks.Count > 0)
+        {
+            await hubContext.Clients.All.SendAsync("OnStockChanged", updatedStocks, cancellationToken);
+        }
         return NoContent();
     }
 

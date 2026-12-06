@@ -142,6 +142,7 @@ public interface ICashVoucherService
     Task<PartnerOpenDebtResponse> GetOpenInvoicesAsync(Guid partnerId, DebtType debtType, CancellationToken cancellationToken = default);
     Task<CashVoucherDto> CreateAsync(CreateCashVoucherRequest request, CancellationToken cancellationToken = default);
     Task<CashVoucherDto> CancelAsync(Guid id, CancelCashVoucherRequest request, CancellationToken cancellationToken = default);
+    Task DeleteAsync(Guid id, CancellationToken cancellationToken = default);
 }
 
 public sealed class CashVoucherService(
@@ -776,6 +777,106 @@ public sealed class CashVoucherService(
             await dbContext.CommitTransactionAsync(cancellationToken);
 
             return MapDto(voucher);
+        }
+        catch
+        {
+            await dbContext.RollbackTransactionAsync(cancellationToken);
+            throw;
+        }
+    }
+
+    public async Task DeleteAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        if (currentUserService.Role is not (UserRole.Admin or UserRole.Accountant))
+        {
+            throw new ForbiddenException("Chỉ Quản trị viên (Admin) hoặc Kế toán mới được phép xóa phiếu thu/chi.");
+        }
+
+        await using IAsyncDisposable tx = await dbContext.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            await dbContext.AcquireTransactionLockAsync($"CASH_VOUCHER_CANCEL_{id:N}", cancellationToken);
+
+            CashVoucher voucher = await dbContext.CashVouchers
+                .Include(v => v.Allocations)
+                .FirstOrDefaultAsync(v => v.Id == id, cancellationToken)
+                ?? throw new NotFoundException($"Không tìm thấy phiếu thu/chi với ID '{id}'.");
+
+            DateTimeOffset now = dateTimeProvider.UtcNow;
+            await periodLockService.EnsureTransactionDateOpenAsync(voucher.VoucherDate, "xóa phiếu thu/chi", cancellationToken);
+            await periodLockService.EnsureTransactionDateOpenAsync(now, "xóa phiếu thu/chi", cancellationToken);
+            string actor = currentUserService.Username;
+
+            Partner? partner = null;
+            if (voucher.PartnerId.HasValue)
+            {
+                await dbContext.LockPartnersForUpdateAsync([voucher.PartnerId.Value], cancellationToken);
+                partner = await dbContext.Partners
+                    .FirstOrDefaultAsync(p => p.Id == voucher.PartnerId.Value, cancellationToken);
+            }
+
+            if (voucher.Status == InvoiceStatus.Completed)
+            {
+                await RevertAllocatedInvoicePaidAmountsAsync(voucher, now, actor, cancellationToken);
+            }
+
+            List<DebtTransaction> removedDebtTxs = await dbContext.DebtTransactions
+                .Where(d => d.RefId == voucher.Id &&
+                            (d.RefType == DebtRefType.CashVoucher || d.RefType == DebtRefType.Adjustment))
+                .ToListAsync(cancellationToken);
+
+            if (removedDebtTxs.Count > 0)
+            {
+                dbContext.DebtTransactions.RemoveRange(removedDebtTxs);
+            }
+
+            dbContext.CashVouchers.Remove(voucher);
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            if (partner is not null && removedDebtTxs.Count > 0)
+            {
+                foreach (IGrouping<DebtType, DebtTransaction> grp in removedDebtTxs.GroupBy(d => d.DebtType))
+                {
+                    DateTimeOffset minDebtDate = grp.Min(d => d.TransactionDate.ToUniversalTime());
+                    await PartnerDebtReconciler.ReconcileInTransactionAsync(
+                        dbContext,
+                        partner,
+                        grp.Key,
+                        minDebtDate,
+                        now,
+                        actor,
+                        cancellationToken);
+                }
+            }
+
+            dbContext.AuditLogs.Add(new AuditLog
+            {
+                UserId = currentUserService.UserId,
+                UserName = actor,
+                Timestamp = now,
+                MachineName = currentUserService.MachineName,
+                EntityName = nameof(CashVoucher),
+                EntityId = voucher.Id.ToString(),
+                Action = "Delete",
+                BeforeJson = JsonSerializer.Serialize(new
+                {
+                    voucher.Code,
+                    VoucherType = voucher.VoucherType.ToString(),
+                    Category = voucher.Category.ToString(),
+                    voucher.PartnerId,
+                    voucher.ReferenceInvoiceId,
+                    voucher.ReferenceInvoiceCode,
+                    voucher.Amount,
+                    voucher.VoucherDate,
+                    PreviousStatus = voucher.Status.ToString(),
+                    AllocationCount = voucher.Allocations.Count
+                }, AuditJsonOptions)
+            });
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await dbContext.CommitTransactionAsync(cancellationToken);
         }
         catch
         {

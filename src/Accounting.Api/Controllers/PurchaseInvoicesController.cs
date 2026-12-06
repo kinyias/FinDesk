@@ -60,11 +60,12 @@ public sealed class PurchaseInvoicesController(
 
     [HttpDelete("{id:guid}")]
     [Authorize(Policy = PolicyNames.RequireAdminOrAccountant)]
-    public async Task<IActionResult> DeleteDraft(
+    public async Task<IActionResult> Delete(
         Guid id,
         CancellationToken cancellationToken = default)
     {
-        await purchaseInvoiceService.DeleteDraftAsync(id, cancellationToken);
+        IReadOnlyList<PurchaseStockUpdateDto> updatedStocks = await purchaseInvoiceService.DeleteAsync(id, cancellationToken);
+        await BroadcastStockUpdatedAsync(updatedStocks, cancellationToken);
         return NoContent();
     }
 

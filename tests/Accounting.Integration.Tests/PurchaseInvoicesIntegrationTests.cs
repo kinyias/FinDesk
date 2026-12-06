@@ -177,10 +177,6 @@ public sealed class PurchaseInvoicesIntegrationTests(FinDeskWebApplicationFactor
             PartnerDto? supplierAfter = await client.GetFromJsonAsync<PartnerDto>($"/api/partners/{supplier.Id}", WebJsonOptions);
             Assert.Equal(3_350_000m, supplierAfter!.CurrentPayable!.Value);
 
-            // Không được phép hard-delete phiếu đã chốt
-            HttpResponseMessage deleteCompletedResp = await client.DeleteAsync($"/api/purchase-invoices/{completed.Id}");
-            Assert.Equal(HttpStatusCode.UnprocessableEntity, deleteCompletedResp.StatusCode);
-
             // Verify Sổ kho & Sổ công nợ trong PostgreSQL khớp chuẩn
             using IServiceScope scope = factory.Services.CreateScope();
             AccountingDbContext db = scope.ServiceProvider.GetRequiredService<AccountingDbContext>();
@@ -220,6 +216,10 @@ public sealed class PurchaseInvoicesIntegrationTests(FinDeskWebApplicationFactor
             Assert.DoesNotContain("allocatedCost", salesReadJson, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("totalAmount", salesReadJson, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("paidAmount", salesReadJson, StringComparison.OrdinalIgnoreCase);
+
+            // SalesStaff bị chặn xóa phiếu nhập đã chốt (403); Admin xóa được khi chưa khóa sổ
+            Assert.Equal(HttpStatusCode.Forbidden, (await salesClient.DeleteAsync($"/api/purchase-invoices/{completed.Id}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/purchase-invoices/{completed.Id}")).StatusCode);
         }
         finally
         {
