@@ -507,13 +507,30 @@ public sealed class PurchaseReturnService(
                         "INSUFFICIENT_STOCK");
                 }
 
+                decimal totalCostChange = -lineAmount;
+                decimal txUnitCost = returnUnitCost;
                 decimal newAvgCost = product.CurrentAvgCost;
-                if (product.CurrentStock > 0m && newQty > 0m)
+                if (product.CurrentStock > 0m)
                 {
-                    decimal remainingPool = (product.CurrentStock * product.CurrentAvgCost) - lineAmount;
-                    if (remainingPool >= 0m)
+                    decimal runningPool = AccountingMath.RoundMoney(product.CurrentStock * product.CurrentAvgCost);
+                    if (newQty == 0m)
                     {
-                        newAvgCost = AccountingMath.RoundUnitPrice(remainingPool / newQty);
+                        totalCostChange = -runningPool;
+                        txUnitCost = product.CurrentAvgCost;
+                        newAvgCost = 0m;
+                    }
+                    else if (newQty > 0m)
+                    {
+                        decimal remainingPool = AccountingMath.RoundMoney(runningPool + totalCostChange);
+                        if (remainingPool >= 0m)
+                        {
+                            newAvgCost = AccountingMath.RoundUnitPrice(remainingPool / newQty);
+                        }
+                        else
+                        {
+                            totalCostChange = -runningPool;
+                            newAvgCost = 0m;
+                        }
                     }
                 }
 
@@ -536,8 +553,8 @@ public sealed class PurchaseReturnService(
                     RefId = returnDoc.Id,
                     RefCode = returnDoc.Code,
                     QtyChange = -qty,
-                    UnitCost = returnUnitCost,
-                    TotalCostChange = -lineAmount,
+                    UnitCost = txUnitCost,
+                    TotalCostChange = totalCostChange,
                     BalanceQtyAfter = newQty,
                     AvgCostAfter = newAvgCost,
                     Notes = sourceInvoice is not null

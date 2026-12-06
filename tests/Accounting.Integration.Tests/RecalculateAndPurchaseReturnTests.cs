@@ -8,6 +8,7 @@ using Accounting.Application.Features.Cashbook;
 using Accounting.Application.Features.Catalog;
 using Accounting.Application.Features.Partners;
 using Accounting.Application.Features.Purchases;
+using Accounting.Application.Features.Sales;
 using Accounting.Application.Features.SystemSettings;
 using Accounting.Domain.Common;
 using Accounting.Domain.Entities.Documents;
@@ -300,6 +301,99 @@ public sealed class RecalculateAndPurchaseReturnTests(FinDeskWebApplicationFacto
         await client.PutAsJsonAsync(
             "/api/system-settings/AllowNegativeStock",
             new UpsertSystemSettingRequest("false", "bool", null));
+    }
+
+    [Fact]
+    public async Task BackdatedPurchase_SyncsSalesReturnUnitCostSnapshot_AndSameDateCancelPurchaseMaintainsAccurateMac()
+    {
+        using HttpClient client = factory.CreateClient();
+        AuthResponse adminAuth = await LoginAsync(client, "admin", "Admin@123");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAuth.AccessToken);
+
+        string tag = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        DateTimeOffset tBase = new(2026, 5, 10, 9, 0, 0, TimeSpan.FromHours(7));
+
+        List<UnitDto>? units = await client.GetFromJsonAsync<List<UnitDto>>("/api/units", WebJsonOptions);
+        Guid unitId = units![0].Id;
+
+        PartnerDto supplier = await PostJsonAsync<PartnerDto>(client, "/api/partners", new CreatePartnerRequest(
+            null, $"NCC Sync {tag}", PartnerType.Supplier, $"0935{tag}", null, null, null, null, 0m, 0m));
+
+        PartnerDto customer = await PostJsonAsync<PartnerDto>(client, "/api/partners", new CreatePartnerRequest(
+            null, $"KH Sync {tag}", PartnerType.Customer, $"0945{tag}", null, null, null, null, 0m, 0m));
+
+        ProductSummaryDto product = await PostJsonAsync<ProductSummaryDto>(client, "/api/products", new CreateProductRequest(
+            $"SYN-{tag}", null, $"Hàng sync giá vốn {tag}", null, unitId, 180_000m, 1m, null, null, 0m, 0m));
+
+        // 1. T0: Nhập 10 @ 100.000
+        await PostJsonAsync<PurchaseInvoiceDetailDto>(client, "/api/purchase-invoices/complete",
+            new SavePurchaseInvoiceRequest(
+                supplier.Id, tBase, 0m, 0m, 0m, PaymentMethod.Cash, null,
+                [new SavePurchaseInvoiceItemRequest(product.Id, 10m, 100_000m, 0m)]));
+
+        // 2. T0 + 2d: Bán 6 cái -> ban đầu MAC = 100.000
+        SalesInvoiceDetailDto saleInvoice = await PostJsonAsync<SalesInvoiceDetailDto>(client, "/api/sales-invoices/complete",
+            new SaveSalesInvoiceRequest(
+                customer.Id, tBase.AddDays(2), null, null, null, 0m, 0m, PaymentMethod.Cash, null,
+                [new SaveSalesInvoiceItemRequest(product.Id, 6m, 180_000m, 0m)]));
+
+        // 3. T0 + 3d: Khách trả 2 cái -> ban đầu nhập lại kho với UnitCostSnapshot = 100.000
+        ReturnableSalesInfoDto? returnable = await client.GetFromJsonAsync<ReturnableSalesInfoDto>(
+            $"/api/sales-returns/from-sales/{saleInvoice.Id}", WebJsonOptions);
+        SalesReturnDetailDto srDoc = await PostJsonAsync<SalesReturnDetailDto>(client, "/api/sales-returns",
+            new CreateSalesReturnRequest(
+                customer.Id, saleInvoice.Id, tBase.AddDays(3), 0m, PaymentMethod.Cash, "Trả 2 cái",
+                [new CreateSalesReturnItemRequest(product.Id, returnable!.Items[0].SalesInvoiceItemId, 2m)]));
+
+        // 4. Nhập lùi ngày tại T0 + 1d: 10 @ 60.000 -> MAC trước bán thành 80.000!
+        // Kỳ vọng SalesInvoiceItem, SalesReturn InventoryTransaction và SalesReturnItem.UnitCostSnapshot đều đồng bộ thành 80.000!
+        await PostJsonAsync<PurchaseInvoiceDetailDto>(client, "/api/purchase-invoices/complete",
+            new SavePurchaseInvoiceRequest(
+                supplier.Id, tBase.AddDays(1), 0m, 0m, 0m, PaymentMethod.Cash, "Nhập lùi ngày",
+                [new SavePurchaseInvoiceItemRequest(product.Id, 10m, 60_000m, 0m)]));
+
+        ProductSummaryDto? afterBackdate = await client.GetFromJsonAsync<ProductSummaryDto>($"/api/products/{product.Id}", WebJsonOptions);
+        Assert.Equal(16m, afterBackdate!.CurrentStock);
+        Assert.Equal(80_000m, afterBackdate.CurrentAvgCost);
+
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            AccountingDbContext db = scope.ServiceProvider.GetRequiredService<AccountingDbContext>();
+            decimal srSnapshot = await db.SalesReturnItems
+                .AsNoTracking()
+                .Where(i => i.SalesReturnId == srDoc.Id && i.ProductId == product.Id)
+                .Select(i => i.UnitCostSnapshot)
+                .FirstAsync();
+            Assert.Equal(80_000m, srSnapshot);
+
+            var srTx = await db.InventoryTransactions
+                .AsNoTracking()
+                .FirstAsync(t => t.RefType == InventoryRefType.SalesReturn && t.RefId == srDoc.Id && t.ProductId == product.Id);
+            Assert.Equal(80_000m, srTx.UnitCost);
+            Assert.Equal(160_000m, srTx.TotalCostChange);
+        }
+
+        // 5. Tạo PN mới cùng mốc thời gian (T0 + 4d) + Hóa đơn bán cùng mốc thời gian (T0 + 4d), rồi HỦY PN đó
+        DateTimeOffset tSame = tBase.AddDays(4);
+        PurchaseInvoiceDetailDto pnSameCancelled = await PostJsonAsync<PurchaseInvoiceDetailDto>(client, "/api/purchase-invoices/complete",
+            new SavePurchaseInvoiceRequest(
+                supplier.Id, tSame, 0m, 0m, 0m, PaymentMethod.Cash, "Sẽ hủy cùng ngày",
+                [new SavePurchaseInvoiceItemRequest(product.Id, 4m, 200_000m, 0m)]));
+
+        await PostJsonAsync<SalesInvoiceDetailDto>(client, "/api/sales-invoices/complete",
+            new SaveSalesInvoiceRequest(
+                customer.Id, tSame, null, null, null, 0m, 0m, PaymentMethod.Cash, "Bán cùng ngày",
+                [new SaveSalesInvoiceItemRequest(product.Id, 4m, 180_000m, 0m)]));
+
+        HttpResponseMessage cancelSameResp = await client.PostAsJsonAsync(
+            $"/api/purchase-invoices/{pnSameCancelled.Id}/cancel",
+            new CancelPurchaseInvoiceRequest("Hủy phiếu nhập trùng ngày bán"),
+            WebJsonOptions);
+        cancelSameResp.EnsureSuccessStatusCode();
+
+        ProductSummaryDto? afterSameCancel = await client.GetFromJsonAsync<ProductSummaryDto>($"/api/products/{product.Id}", WebJsonOptions);
+        Assert.Equal(12m, afterSameCancel!.CurrentStock);
+        Assert.Equal(80_000m, afterSameCancel.CurrentAvgCost);
     }
 
     private static async Task<AuthResponse> LoginAsync(HttpClient client, string username, string password)

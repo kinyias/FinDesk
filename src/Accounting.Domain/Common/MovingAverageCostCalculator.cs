@@ -16,7 +16,8 @@ public static class MovingAverageCostCalculator
         decimal UnitCost,
         decimal TotalCostChange,
         DateTimeOffset TransactionDate,
-        DateTimeOffset CreatedAt);
+        DateTimeOffset CreatedAt,
+        Guid? SourceSalesInvoiceId = null);
 
     public sealed record LedgerReplayStepResult(
         Guid TransactionId,
@@ -254,12 +255,27 @@ public static class MovingAverageCostCalculator
         decimal runningQty = AccountingMath.RoundQuantity(startingQty);
         decimal runningAvgCost = AccountingMath.RoundUnitPrice(startingAvgCost);
 
+        Dictionary<(DateTimeOffset TransactionDate, Guid RefId), DateTimeOffset> purchaseCreatedAtLookup = entries
+            .Where(e => e.RefType == InventoryRefType.Purchase)
+            .GroupBy(e => (e.TransactionDate, e.RefId))
+            .ToDictionary(g => g.Key, g => g.Max(x => x.CreatedAt));
+
         List<LedgerReplayEntry> ordered = entries
             .OrderBy(e => e.TransactionDate)
-            .ThenBy(e => e.CreatedAt)
+            .ThenBy(e => e.RefType == InventoryRefType.CancelPurchase &&
+                         purchaseCreatedAtLookup.TryGetValue((e.TransactionDate, e.RefId), out DateTimeOffset origCreatedAt)
+                ? origCreatedAt
+                : e.CreatedAt)
+            .ThenBy(e => e.RefType switch
+            {
+                InventoryRefType.Purchase => 0,
+                InventoryRefType.CancelPurchase => 1,
+                _ => 2
+            })
             .ThenBy(e => e.Id)
             .ToList();
 
+        Dictionary<Guid, decimal> replayedSaleUnitCostByInvoiceId = new();
         List<LedgerReplayStepResult> steps = new(ordered.Count);
 
         foreach (LedgerReplayEntry entry in ordered)
@@ -279,6 +295,11 @@ public static class MovingAverageCostCalculator
             {
                 updatedUnitCost = runningAvgCost;
                 updatedTotalCostChange = AccountingMath.RoundMoney(qtyChange * updatedUnitCost);
+                if (entry.RefType == InventoryRefType.Sale)
+                {
+                    replayedSaleUnitCostByInvoiceId[entry.RefId] = updatedUnitCost;
+                }
+
                 decimal nextQty = AccountingMath.RoundQuantity(runningQty + qtyChange);
 
                 if (!allowNegativeStock && nextQty < 0m)
@@ -299,12 +320,27 @@ public static class MovingAverageCostCalculator
                         $"Tồn kho bị âm ({nextQty:0.####}) sau khi hoàn trả/hủy nhập hàng tại thời điểm {entry.TransactionDate:dd/MM/yyyy HH:mm}.");
                 }
 
-                if (runningQty > 0m && nextQty > 0m)
+                if (runningQty > 0m)
                 {
-                    decimal remainingPool = (runningQty * runningAvgCost) + updatedTotalCostChange;
-                    if (remainingPool >= 0m)
+                    decimal runningPool = AccountingMath.RoundMoney(runningQty * runningAvgCost);
+                    if (nextQty == 0m)
                     {
-                        runningAvgCost = AccountingMath.RoundUnitPrice(remainingPool / nextQty);
+                        updatedTotalCostChange = -runningPool;
+                        updatedUnitCost = runningAvgCost;
+                        runningAvgCost = 0m;
+                    }
+                    else if (nextQty > 0m)
+                    {
+                        decimal remainingPool = AccountingMath.RoundMoney(runningPool + updatedTotalCostChange);
+                        if (remainingPool >= 0m)
+                        {
+                            runningAvgCost = AccountingMath.RoundUnitPrice(remainingPool / nextQty);
+                        }
+                        else
+                        {
+                            updatedTotalCostChange = -runningPool;
+                            runningAvgCost = 0m;
+                        }
                     }
                 }
 
@@ -312,6 +348,20 @@ public static class MovingAverageCostCalculator
             }
             else
             {
+                if (entry.RefType == InventoryRefType.CancelSale &&
+                    replayedSaleUnitCostByInvoiceId.TryGetValue(entry.RefId, out decimal cancelSaleCost))
+                {
+                    updatedUnitCost = cancelSaleCost;
+                    updatedTotalCostChange = AccountingMath.RoundMoney(qtyChange * updatedUnitCost);
+                }
+                else if (entry.RefType == InventoryRefType.SalesReturn &&
+                         entry.SourceSalesInvoiceId.HasValue &&
+                         replayedSaleUnitCostByInvoiceId.TryGetValue(entry.SourceSalesInvoiceId.Value, out decimal sourceSaleCost))
+                {
+                    updatedUnitCost = sourceSaleCost;
+                    updatedTotalCostChange = AccountingMath.RoundMoney(qtyChange * updatedUnitCost);
+                }
+
                 // Nhập hàng (Purchase), Nhập điều chỉnh dương (Adjustment >= 0), Khách trả hàng / Hủy xuất bán (SalesReturn / CancelSale)
                 decimal newAvg = CalculateMovingAverageCost(runningQty, runningAvgCost, qtyChange, updatedUnitCost);
                 runningQty = AccountingMath.RoundQuantity(runningQty + qtyChange);

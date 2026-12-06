@@ -152,6 +152,33 @@ public sealed class RecalculateCostEngine(
                 .ToDictionary(g => g.Key, g => g.ToList());
         }
 
+        // Nạp sẵn các phiếu trả hàng bán & dòng chi tiết để đồng bộ giá vốn nhập lại khi hóa đơn bán gốc đổi MAC
+        List<Guid> salesReturnIds = replayTxs
+            .Where(t => t.RefType == InventoryRefType.SalesReturn)
+            .Select(t => t.RefId)
+            .Distinct()
+            .ToList();
+
+        Dictionary<Guid, Guid> salesReturnSourceInvoiceMap = new();
+        Dictionary<(Guid SalesReturnId, Guid ProductId), List<SalesReturnItem>> salesReturnItemsByKey = new();
+        if (salesReturnIds.Count > 0)
+        {
+            salesReturnSourceInvoiceMap = await dbContext.SalesReturns
+                .AsNoTracking()
+                .Where(r => salesReturnIds.Contains(r.Id))
+                .ToDictionaryAsync(r => r.Id, r => r.SalesInvoiceId, cancellationToken);
+
+            List<SalesReturnItem> salesReturnItems = await dbContext.SalesReturnItems
+                .Where(i => salesReturnIds.Contains(i.SalesReturnId) &&
+                            orderedProductIds.Contains(i.ProductId))
+                .OrderBy(i => i.Id)
+                .ToListAsync(cancellationToken);
+
+            salesReturnItemsByKey = salesReturnItems
+                .GroupBy(i => (i.SalesReturnId, i.ProductId))
+                .ToDictionary(g => g.Key, g => g.ToList());
+        }
+
         DateTimeOffset now = dateTimeProvider.UtcNow;
         string actor = currentUserService.Username;
         Dictionary<Guid, List<InventoryTransaction>> replayByProduct = replayTxs
@@ -170,15 +197,24 @@ public sealed class RecalculateCostEngine(
 
             List<InventoryTransaction> productTxs = replayByProduct.GetValueOrDefault(productId, []);
             List<MovingAverageCostCalculator.LedgerReplayEntry> entries = productTxs
-                .Select(t => new MovingAverageCostCalculator.LedgerReplayEntry(
-                    t.Id,
-                    t.RefType,
-                    t.RefId,
-                    t.QtyChange,
-                    t.UnitCost,
-                    t.TotalCostChange,
-                    t.TransactionDate,
-                    t.CreatedAt))
+                .Select(t =>
+                {
+                    Guid? sourceSalesInvoiceId = t.RefType == InventoryRefType.SalesReturn &&
+                                                 salesReturnSourceInvoiceMap.TryGetValue(t.RefId, out Guid origId)
+                        ? origId
+                        : null;
+
+                    return new MovingAverageCostCalculator.LedgerReplayEntry(
+                        t.Id,
+                        t.RefType,
+                        t.RefId,
+                        t.QtyChange,
+                        t.UnitCost,
+                        t.TotalCostChange,
+                        t.TransactionDate,
+                        t.CreatedAt,
+                        sourceSalesInvoiceId);
+                })
                 .ToList();
 
             MovingAverageCostCalculator.LedgerReplaySummary summary;
@@ -215,6 +251,14 @@ public sealed class RecalculateCostEngine(
                     {
                         saleItem.UnitCostSnapshot = step.UnitCost;
                         updatedSalesItems++;
+                    }
+                }
+                else if (step.RefType == InventoryRefType.SalesReturn &&
+                         salesReturnItemsByKey.TryGetValue((step.RefId, productId), out List<SalesReturnItem>? matchingReturnItems))
+                {
+                    foreach (SalesReturnItem returnItem in matchingReturnItems)
+                    {
+                        returnItem.UnitCostSnapshot = step.UnitCost;
                     }
                 }
             }

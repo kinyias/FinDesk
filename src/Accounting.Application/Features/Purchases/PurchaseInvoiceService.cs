@@ -657,14 +657,28 @@ public sealed class PurchaseInvoiceService(
                 .FirstOrDefaultAsync(p => p.Id == invoice.SupplierId, cancellationToken)
                 ?? throw new NotFoundException($"Không tìm thấy nhà cung cấp với ID '{invoice.SupplierId}'.");
 
-            // Ghi bút toán đảo CancelPurchase tại mốc TransactionDate của phiếu bị hủy để Replay tính lại toàn bộ giá vốn phía sau
+            Dictionary<Guid, DateTimeOffset> origCreatedAtByProduct = await dbContext.InventoryTransactions
+                .AsNoTracking()
+                .Where(t => !t.IsVoided &&
+                            t.RefType == InventoryRefType.Purchase &&
+                            t.RefId == invoice.Id)
+                .GroupBy(t => t.ProductId)
+                .ToDictionaryAsync(g => g.Key, g => g.Max(x => x.CreatedAt), cancellationToken);
+
+            // Ghi bút toán đảo CancelPurchase ngay sau bút toán Purchase gốc (theo TransactionDate + CreatedAt gốc)
+            // để SQL ORDER BY và Replay luôn ghép cặp hủy trước các chứng từ bán phát sinh cùng ngày
+            DateTimeOffset cancelTransactionDate = invoice.InvoiceDate.ToUniversalTime();
             foreach (PurchaseInvoiceItem item in invoice.Items)
             {
                 decimal effectiveTotalCost = AccountingMath.RoundMoney(item.TotalLineAmount + item.AllocatedCost);
+                DateTimeOffset cancelTxCreatedAt = origCreatedAtByProduct.TryGetValue(item.ProductId, out DateTimeOffset origCreatedAt)
+                    ? origCreatedAt.AddTicks(10)
+                    : now;
+
                 dbContext.InventoryTransactions.Add(new InventoryTransaction
                 {
                     ProductId = item.ProductId,
-                    TransactionDate = invoice.InvoiceDate,
+                    TransactionDate = cancelTransactionDate,
                     RefType = InventoryRefType.CancelPurchase,
                     RefId = invoice.Id,
                     RefCode = $"HUY-{invoice.Code}",
@@ -675,7 +689,7 @@ public sealed class PurchaseInvoiceService(
                     AvgCostAfter = item.NetUnitCost,
                     Notes = $"Hủy phiếu nhập {invoice.Code}: {reason}",
                     IsVoided = false,
-                    CreatedAt = now,
+                    CreatedAt = cancelTxCreatedAt,
                     CreatedBy = actor
                 });
             }
