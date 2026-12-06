@@ -159,6 +159,11 @@ public sealed class CashVoucherService(
         CancellationToken cancellationToken = default)
     {
         bool canViewCost = currentUserService.CanViewCostAndProfit;
+        bool hasNarrowFilter =
+            filter.VoucherType.HasValue ||
+            filter.Category.HasValue ||
+            !string.IsNullOrWhiteSpace(filter.Search);
+
         decimal openingBalance = 0m;
         if (filter.FromDate.HasValue)
         {
@@ -169,7 +174,7 @@ public sealed class CashVoucherService(
                 .Where(pl => pl.IsActive)
                 .MaxAsync(pl => (DateOnly?)pl.LockDate, cancellationToken);
 
-            var snapshot = canViewCost && maxActiveLockDate.HasValue
+            var snapshot = canViewCost && !hasNarrowFilter && maxActiveLockDate.HasValue
                 ? await dbContext.PeriodSnapshots
                     .AsNoTracking()
                     .Where(ps => ps.CutoffUtc <= fromUtc && ps.LockDate <= maxActiveLockDate.Value)
@@ -209,10 +214,7 @@ public sealed class CashVoucherService(
                 prePeriodQuery = prePeriodQuery.Where(v => v.VoucherDate >= snapshot.CutoffUtc);
             }
 
-            if (filter.PaymentMethod.HasValue)
-            {
-                prePeriodQuery = prePeriodQuery.Where(v => v.PaymentMethod == filter.PaymentMethod.Value);
-            }
+            prePeriodQuery = ApplyCommonFilters(prePeriodQuery, filter);
 
             var preTotals = await prePeriodQuery
                 .GroupBy(v => v.VoucherType)
@@ -245,36 +247,11 @@ public sealed class CashVoucherService(
             query = query.Where(v => v.VoucherDate <= toUtc);
         }
 
-        if (filter.VoucherType.HasValue)
-        {
-            query = query.Where(v => v.VoucherType == filter.VoucherType.Value);
-        }
-
-        if (filter.Category.HasValue)
-        {
-            query = query.Where(v => v.Category == filter.Category.Value);
-        }
-
-        if (filter.PaymentMethod.HasValue)
-        {
-            query = query.Where(v => v.PaymentMethod == filter.PaymentMethod.Value);
-        }
+        query = ApplyCommonFilters(query, filter);
 
         if (filter.Status.HasValue)
         {
             query = query.Where(v => v.Status == filter.Status.Value);
-        }
-
-        if (!string.IsNullOrWhiteSpace(filter.Search))
-        {
-            string raw = filter.Search.Trim();
-            string codeUpper = raw.ToUpperInvariant();
-            string normalized = VietnameseTextNormalizer.Normalize(raw);
-            query = query.Where(v =>
-                EF.Functions.Like(v.Code, $"%{codeUpper}%") ||
-                (v.ReferenceInvoiceCode != null && EF.Functions.Like(v.ReferenceInvoiceCode, $"%{codeUpper}%")) ||
-                (v.Description != null && EF.Functions.Like(v.Description, $"%{raw}%")) ||
-                (v.Partner != null && EF.Functions.Like(v.Partner.NormalizedName, $"%{normalized}%")));
         }
 
         var kpis = await query
@@ -1222,6 +1199,40 @@ public sealed class CashVoucherService(
         string firstCode = allocations.First().InvoiceCode;
         string summary = $"{firstCode} (+{allocations.Count - 1})";
         return summary.Length <= 32 ? summary : firstCode;
+    }
+
+    private static IQueryable<CashVoucher> ApplyCommonFilters(
+        IQueryable<CashVoucher> query,
+        CashVoucherFilterRequest filter)
+    {
+        if (filter.VoucherType.HasValue)
+        {
+            query = query.Where(v => v.VoucherType == filter.VoucherType.Value);
+        }
+
+        if (filter.Category.HasValue)
+        {
+            query = query.Where(v => v.Category == filter.Category.Value);
+        }
+
+        if (filter.PaymentMethod.HasValue)
+        {
+            query = query.Where(v => v.PaymentMethod == filter.PaymentMethod.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            string raw = filter.Search.Trim();
+            string codeUpper = raw.ToUpperInvariant();
+            string normalized = VietnameseTextNormalizer.Normalize(raw);
+            query = query.Where(v =>
+                EF.Functions.Like(v.Code, $"%{codeUpper}%") ||
+                (v.ReferenceInvoiceCode != null && EF.Functions.Like(v.ReferenceInvoiceCode, $"%{codeUpper}%")) ||
+                (v.Description != null && EF.Functions.Like(v.Description, $"%{raw}%")) ||
+                (v.Partner != null && EF.Functions.Like(v.Partner.NormalizedName, $"%{normalized}%")));
+        }
+
+        return query;
     }
 
     private static void ValidateVoucherCategory(VoucherType voucherType, VoucherCategory category)

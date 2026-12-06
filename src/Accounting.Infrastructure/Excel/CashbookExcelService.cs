@@ -90,20 +90,22 @@ public sealed class CashbookExcelService(ICashVoucherService cashVoucherService)
                 : $"{item.PartnerCode} — {item.PartnerName}";
             ws.Cell(row, 6).Value = item.PaymentMethodLabel;
 
+            bool isCancelled = item.Status == InvoiceStatus.Cancelled;
+
             IXLCell receiptCell = ws.Cell(row, 7);
-            receiptCell.Value = item.VoucherType == VoucherType.Receipt ? item.Amount : 0m;
+            receiptCell.Value = !isCancelled && item.VoucherType == VoucherType.Receipt ? item.Amount : 0m;
             receiptCell.Style.NumberFormat.Format = "#,##0";
 
             IXLCell paymentCell = ws.Cell(row, 8);
-            paymentCell.Value = item.VoucherType == VoucherType.Payment ? item.Amount : 0m;
+            paymentCell.Value = !isCancelled && item.VoucherType == VoucherType.Payment ? item.Amount : 0m;
             paymentCell.Style.NumberFormat.Format = "#,##0";
 
             ws.Cell(row, 9).Value = string.IsNullOrWhiteSpace(item.ReferenceInvoiceCode)
                 ? "—"
                 : item.ReferenceInvoiceCode;
 
-            string statusText = item.Status == InvoiceStatus.Cancelled
-                ? $"[Đã hủy: {item.CancelReason}] {item.Description}".Trim()
+            string statusText = isCancelled
+                ? $"[Đã hủy — {item.Amount.ToString("#,##0", CultureInfo.InvariantCulture)} đ: {item.CancelReason}] {item.Description}".Trim()
                 : (item.Description ?? "Hoàn thành");
             ws.Cell(row, 10).Value = statusText;
             row++;

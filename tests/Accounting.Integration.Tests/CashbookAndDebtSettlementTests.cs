@@ -10,6 +10,7 @@ using Accounting.Application.Features.Partners;
 using Accounting.Application.Features.Purchases;
 using Accounting.Application.Features.Sales;
 using Accounting.Domain.Enums;
+using ClosedXML.Excel;
 using Xunit;
 
 namespace Accounting.Integration.Tests;
@@ -517,6 +518,62 @@ public sealed class CashbookAndDebtSettlementTests(FinDeskWebApplicationFactory 
 
         PartnerDto? customerAfterConcurrentCancel = await client.GetFromJsonAsync<PartnerDto>($"/api/partners/{customer.Id}", WebJsonOptions);
         Assert.Equal(300_000m, customerAfterConcurrentCancel!.CurrentReceivable);
+    }
+
+    [Fact]
+    public async Task FilteredCashbook_AppliesNarrowFiltersToOpeningBalance_AndExcelZerosCancelledAmounts()
+    {
+        using HttpClient client = factory.CreateClient();
+        AuthResponse adminAuth = await LoginAsync(client, "admin", "Admin@123");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAuth.AccessToken);
+
+        string tag = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        DateTimeOffset d1 = new(2026, 7, 25, 9, 0, 0, TimeSpan.FromHours(7));
+        DateTimeOffset d2 = d1.AddDays(1);
+
+        // Trước kỳ d2: thu khác +1.000.000 (OtherIncome) và chi vận hành -300.000 (OperatingExpense)
+        await PostJsonAsync<CashVoucherDto>(client, "/api/cash-vouchers",
+            new CreateCashVoucherRequest(
+                VoucherType.Receipt, VoucherCategory.OtherIncome, null, 1_000_000m, PaymentMethod.Cash, d1, $"Thu khác {tag}"));
+
+        await PostJsonAsync<CashVoucherDto>(client, "/api/cash-vouchers",
+            new CreateCashVoucherRequest(
+                VoucherType.Payment, VoucherCategory.OperatingExpense, null, 300_000m, PaymentMethod.Cash, d1.AddHours(1), $"Chi VH trước kỳ {tag}"));
+
+        // Trong kỳ d2: 1 chi vận hành hoàn thành (-100k) và 1 chi vận hành đã hủy (200k)
+        await PostJsonAsync<CashVoucherDto>(client, "/api/cash-vouchers",
+            new CreateCashVoucherRequest(
+                VoucherType.Payment, VoucherCategory.OperatingExpense, null, 100_000m, PaymentMethod.Cash, d2, $"Chi VH trong kỳ {tag}"));
+
+        CashVoucherDto cancelledOpEx = await PostJsonAsync<CashVoucherDto>(client, "/api/cash-vouchers",
+            new CreateCashVoucherRequest(
+                VoucherType.Payment, VoucherCategory.OperatingExpense, null, 200_000m, PaymentMethod.Cash, d2.AddHours(1), $"Chi VH sẽ hủy {tag}"));
+
+        await PostJsonAsync<CashVoucherDto>(client, $"/api/cash-vouchers/{cancelledOpEx.Id}/cancel",
+            new CancelCashVoucherRequest("Nhập nhầm chứng từ"));
+
+        // Lọc từ d2 với category=OperatingExpense & search=tag -> OpeningBalance phải chỉ tính -300.000 (không dính +1.000.000 OtherIncome)!
+        CashVoucherListResponse? filtered = await client.GetFromJsonAsync<CashVoucherListResponse>(
+            $"/api/cash-vouchers?fromDate={Uri.EscapeDataString(d2.AddMinutes(-1).ToString("O"))}&toDate={Uri.EscapeDataString(d2.AddHours(5).ToString("O"))}&category=OperatingExpense&search={Uri.EscapeDataString(tag)}",
+            WebJsonOptions);
+        Assert.NotNull(filtered);
+        Assert.Equal(-300_000m, filtered.OpeningBalance);
+        Assert.Equal(0m, filtered.TotalReceipt);
+        Assert.Equal(100_000m, filtered.TotalPayment);
+        Assert.Equal(-400_000m, filtered.ClosingBalance);
+
+        // Xuất Excel bao gồm cả phiếu Đã hủy -> cột Thu (+)/Chi (-) cho phiếu đã hủy phải ghi 0 để tổng cột khớp KPI (100.000)
+        byte[] xlsxBytes = await client.GetByteArrayAsync(
+            $"/api/cash-vouchers/export?fromDate={Uri.EscapeDataString(d2.AddMinutes(-1).ToString("O"))}&toDate={Uri.EscapeDataString(d2.AddHours(5).ToString("O"))}&category=OperatingExpense&search={Uri.EscapeDataString(tag)}");
+        using XLWorkbook wb = new(new MemoryStream(xlsxBytes));
+        IXLWorksheet ws = wb.Worksheet("SoQuy");
+        List<int> dataRows = Enumerable.Range(8, 2).Where(r => !string.IsNullOrWhiteSpace(ws.Cell(r, 1).GetString())).ToList();
+        Assert.Equal(2, dataRows.Count);
+        decimal excelPaymentSum = dataRows.Sum(r => ws.Cell(r, 8).GetValue<decimal>());
+        Assert.Equal(100_000m, excelPaymentSum);
+        int cancelledRow = dataRows.Single(r => ws.Cell(r, 1).GetString() == cancelledOpEx.Code);
+        Assert.Equal(0m, ws.Cell(cancelledRow, 8).GetValue<decimal>());
+        Assert.Contains("Đã hủy", ws.Cell(cancelledRow, 10).GetString(), StringComparison.Ordinal);
     }
 
     private static async Task<AuthResponse> LoginAsync(HttpClient client, string username, string password)
