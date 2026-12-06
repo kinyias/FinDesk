@@ -130,7 +130,7 @@ public sealed class CashbookAndDebtSettlementTests(FinDeskWebApplicationFactory 
         Assert.Equal(pn2.Id, paySupplier.Allocations[0].InvoiceId);
 
         PartnerDto? supMid = await client.GetFromJsonAsync<PartnerDto>($"/api/partners/{supplier.Id}", WebJsonOptions);
-        Assert.Equal(1_200_000m, supMid!.CurrentPayable);
+        Assert.Equal(1_200_000m, supMid!.CurrentPayable!.Value);
 
         PartnerOpenDebtResponse? openPurchases = await client.GetFromJsonAsync<PartnerOpenDebtResponse>(
             $"/api/cash-vouchers/open-invoices/{supplier.Id}?debtType=Payable", WebJsonOptions);
@@ -432,7 +432,7 @@ public sealed class CashbookAndDebtSettlementTests(FinDeskWebApplicationFactory 
         PartnerDto? customerAfter = await client.GetFromJsonAsync<PartnerDto>($"/api/partners/{customer.Id}", WebJsonOptions);
         PartnerDto? supplierAfter = await client.GetFromJsonAsync<PartnerDto>($"/api/partners/{supplier.Id}", WebJsonOptions);
         Assert.Equal(800_000m, customerAfter!.CurrentReceivable);
-        Assert.Equal(800_000m, supplierAfter!.CurrentPayable);
+        Assert.Equal(800_000m, supplierAfter!.CurrentPayable!.Value);
     }
 
     private static async Task<AuthResponse> LoginAsync(HttpClient client, string username, string password)

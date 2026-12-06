@@ -2,6 +2,7 @@ using Accounting.Application.Abstractions;
 using Accounting.Application.Common;
 using Accounting.Application.Common.Exceptions;
 using Accounting.Application.Features.SystemSettings;
+using Accounting.Application.Security;
 using Accounting.Domain.Common;
 using Accounting.Domain.Entities.Ledgers;
 using Accounting.Domain.Entities.Partners;
@@ -23,7 +24,7 @@ public sealed record PartnerDto(
     string? Email,
     string? Notes,
     decimal CurrentReceivable,
-    decimal CurrentPayable,
+    [property: CostSensitive] decimal? CurrentPayable,
     bool IsActive,
     DateTimeOffset CreatedAt);
 
@@ -77,7 +78,7 @@ public sealed record PartnerQuickSearchDto(
     PartnerType PartnerType,
     string? Phone,
     decimal CurrentReceivable,
-    decimal CurrentPayable);
+    [property: CostSensitive] decimal? CurrentPayable);
 
 public sealed class CreatePartnerRequestValidator : AbstractValidator<CreatePartnerRequest>
 {
@@ -200,6 +201,7 @@ public sealed class PartnerService(
                 HasDebt: null,
                 IsActive: true));
 
+        bool canViewCost = currentUserService.CanViewCostAndProfit;
         return await dbQuery
             .Take(resolvedLimit)
             .Select(p => new PartnerQuickSearchDto(
@@ -209,7 +211,7 @@ public sealed class PartnerService(
                 p.PartnerType,
                 p.Phone,
                 p.CurrentReceivable,
-                p.CurrentPayable))
+                canViewCost ? p.CurrentPayable : null))
             .ToListAsync(cancellationToken);
     }
 
@@ -267,6 +269,32 @@ public sealed class PartnerService(
     {
         await createValidator.ValidateAndThrowAsync(request, cancellationToken);
 
+        decimal openingReceivable = AccountingMath.RoundMoney(request.OpeningReceivable);
+        decimal openingPayable = AccountingMath.RoundMoney(request.OpeningPayable);
+
+        if (!currentUserService.CanViewCostAndProfit)
+        {
+            if (request.PartnerType != PartnerType.Customer)
+            {
+                throw new ForbiddenException("Nhân viên bán hàng chỉ được phép tạo đối tác loại Khách hàng.");
+            }
+
+            if (openingReceivable > 0m || openingPayable > 0m)
+            {
+                throw new ForbiddenException("Nhân viên bán hàng không có quyền khởi tạo số dư công nợ đầu kỳ.");
+            }
+        }
+
+        if (openingReceivable > 0m && request.PartnerType == PartnerType.Supplier)
+        {
+            throw new BusinessRuleException("Nhà cung cấp không áp dụng dư nợ phải thu đầu kỳ.");
+        }
+
+        if (openingPayable > 0m && request.PartnerType == PartnerType.Customer)
+        {
+            throw new BusinessRuleException("Khách hàng không áp dụng dư nợ phải trả đầu kỳ.");
+        }
+
         string prefix = request.PartnerType == PartnerType.Supplier ? "NCC-" : "KH-";
         string? manualCode = string.IsNullOrWhiteSpace(request.Code)
             ? null
@@ -290,19 +318,6 @@ public sealed class PartnerService(
             {
                 throw new ConflictException($"Số điện thoại '{phone}' đã thuộc về đối tác khác.", "PARTNER_PHONE_DUPLICATE");
             }
-        }
-
-        decimal openingReceivable = AccountingMath.RoundMoney(request.OpeningReceivable);
-        decimal openingPayable = AccountingMath.RoundMoney(request.OpeningPayable);
-
-        if (openingReceivable > 0m && request.PartnerType == PartnerType.Supplier)
-        {
-            throw new BusinessRuleException("Nhà cung cấp không áp dụng dư nợ phải thu đầu kỳ.");
-        }
-
-        if (openingPayable > 0m && request.PartnerType == PartnerType.Customer)
-        {
-            throw new BusinessRuleException("Khách hàng không áp dụng dư nợ phải trả đầu kỳ.");
         }
 
         DateTimeOffset now = dateTimeProvider.UtcNow;
@@ -417,6 +432,19 @@ public sealed class PartnerService(
         Partner partner = await dbContext.Partners
             .FirstOrDefaultAsync(p => p.Id == id, cancellationToken)
             ?? throw new NotFoundException($"Không tìm thấy đối tác với ID '{id}'.");
+
+        if (!currentUserService.CanViewCostAndProfit)
+        {
+            if (partner.PartnerType != PartnerType.Customer || request.PartnerType != PartnerType.Customer)
+            {
+                throw new ForbiddenException("Nhân viên bán hàng chỉ được phép cập nhật thông tin Khách hàng.");
+            }
+
+            if (partner.IsActive && !request.IsActive)
+            {
+                throw new ForbiddenException("Nhân viên bán hàng không có quyền ngừng hoạt động đối tác.");
+            }
+        }
 
         string code = request.Code.Trim().ToUpperInvariant();
         bool codeExists = await dbContext.Partners
@@ -569,7 +597,7 @@ public sealed class PartnerService(
         }
     }
 
-    private static PartnerDto MapDto(Partner p) =>
+    private PartnerDto MapDto(Partner p) =>
         new(
             p.Id,
             p.Code,
@@ -588,7 +616,7 @@ public sealed class PartnerService(
             p.Email,
             p.Notes,
             p.CurrentReceivable,
-            p.CurrentPayable,
+            currentUserService.CanViewCostAndProfit ? p.CurrentPayable : null,
             p.IsActive,
             p.CreatedAt);
 }

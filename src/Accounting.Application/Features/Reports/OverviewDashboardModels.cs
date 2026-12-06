@@ -40,7 +40,7 @@ public sealed record OverviewDashboardResponse(
     decimal TodayRevenue,
     [property: CostSensitive] decimal? TodayGrossProfit,
     decimal TotalReceivables,
-    decimal TotalPayables,
+    [property: CostSensitive] decimal? TotalPayables,
     int LowStockCount,
     IReadOnlyList<OverviewDailyPointDto> DailyTrend,
     IReadOnlyList<LowStockAlertDto> LowStockProducts,

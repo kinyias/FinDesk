@@ -1,4 +1,5 @@
 using Accounting.Application.Abstractions;
+using Accounting.Application.Common.Exceptions;
 using Accounting.Application.Features.Reports;
 using Accounting.Application.Security;
 using Accounting.Domain.Enums;
@@ -31,6 +32,7 @@ public sealed class ReportsController(
         [FromQuery] string? search = null,
         CancellationToken cancellationToken = default)
     {
+        EnsureCanViewDebtType(debtType);
         return Ok(await debtReportService.GetDebtSummaryAsync(
             new DebtSummaryFilterRequest(debtType, fromDate, toDate, onlyWithBalance, search),
             cancellationToken));
@@ -44,6 +46,7 @@ public sealed class ReportsController(
         [FromQuery] DateTimeOffset? toDate = null,
         CancellationToken cancellationToken = default)
     {
+        EnsureCanViewDebtType(debtType);
         return Ok(await debtReportService.GetPartnerLedgerAsync(
             partnerId, debtType, fromDate, toDate, cancellationToken));
     }
@@ -57,6 +60,7 @@ public sealed class ReportsController(
         [FromQuery] string? search = null,
         CancellationToken cancellationToken = default)
     {
+        EnsureCanViewDebtType(debtType);
         byte[] bytes = await debtExcelExporter.ExportDebtSummaryAsync(
             new DebtSummaryFilterRequest(debtType, fromDate, toDate, onlyWithBalance, search),
             cancellationToken);
@@ -72,9 +76,18 @@ public sealed class ReportsController(
         [FromQuery] DateTimeOffset? toDate = null,
         CancellationToken cancellationToken = default)
     {
+        EnsureCanViewDebtType(debtType);
         byte[] bytes = await debtExcelExporter.ExportPartnerLedgerAsync(
             partnerId, debtType, fromDate, toDate, cancellationToken);
         return File(bytes, XlsxContentType, $"FinDesk_DoiChieuCongNo_{DateTime.UtcNow:yyyyMMdd_HHmm}.xlsx");
+    }
+
+    private void EnsureCanViewDebtType(DebtType debtType)
+    {
+        if (debtType == DebtType.Payable && !currentUserService.CanViewCostAndProfit)
+        {
+            throw new ForbiddenException("Bạn không có quyền xem báo cáo công nợ phải trả nhà cung cấp.");
+        }
     }
 
     [HttpGet("inventory/summary")]

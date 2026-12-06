@@ -74,6 +74,7 @@ function renderStatusTag(status: InvoiceStatus) {
 function ExpandedSalesRow({
   invoiceId,
   canViewCost,
+  canCancel,
   onOpenDraftInPos,
   onQuickCompleteDraft,
   onDeleteDraft,
@@ -86,6 +87,7 @@ function ExpandedSalesRow({
 }: {
   invoiceId: string;
   canViewCost: boolean;
+  canCancel: boolean;
   onOpenDraftInPos: (detail: SalesInvoiceDetailDto) => void;
   onQuickCompleteDraft: (detail: SalesInvoiceDetailDto) => void;
   onDeleteDraft: (id: string) => void;
@@ -402,14 +404,16 @@ function ExpandedSalesRow({
               >
                 Khách trả hàng
               </Button>
-              <Button
-                size="small"
-                danger
-                icon={<StopOutlined />}
-                onClick={() => onRequestCancel(detail)}
-              >
-                Hủy phiếu
-              </Button>
+              {canCancel && (
+                <Button
+                  size="small"
+                  danger
+                  icon={<StopOutlined />}
+                  onClick={() => onRequestCancel(detail)}
+                >
+                  Hủy phiếu
+                </Button>
+              )}
             </>
           )}
         </Space>
@@ -495,6 +499,7 @@ export function SalesInvoicesPage() {
 
   const user = useAuthStore((s) => s.user);
   const canViewCost = Boolean(user?.canViewCostAndProfit);
+  const canCancel = user?.role === 'Admin' || user?.role === 'Accountant';
   const loadDraftIntoTab = usePosStore((s) => s.loadDraftIntoTab);
 
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
@@ -914,6 +919,7 @@ export function SalesInvoicesPage() {
             <ExpandedSalesRow
               invoiceId={record.id}
               canViewCost={canViewCost}
+              canCancel={canCancel}
               onOpenDraftInPos={(detail) => {
                 const matched = customersQuery.data?.find((c) => c.id === detail.customerId);
                 loadDraftIntoTab(detail, matched);

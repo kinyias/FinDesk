@@ -21,6 +21,7 @@ import {
 } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import { apiEndpoints } from '../../api/endpoints';
+import { useAuthStore } from '../../stores/useAuthStore';
 import {
   CompactDataTable,
   renderMoneyCell,
@@ -37,7 +38,11 @@ import { formatDateTime, formatVnd } from '../../utils/formatters';
 import { DebtSettlementModal } from '../cashbook/DebtSettlementModal';
 
 export function DebtReportPage() {
+  const user = useAuthStore((s) => s.user);
+  const canViewCost = Boolean(user?.canViewCostAndProfit);
+
   const [debtType, setDebtType] = useState<DebtType>('Receivable');
+  const effectiveDebtType: DebtType = canViewCost ? debtType : 'Receivable';
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs]>([
     dayjs().startOf('month'),
     dayjs().endOf('day'),
@@ -50,13 +55,13 @@ export function DebtReportPage() {
 
   const queryParams = useMemo(
     () => ({
-      debtType,
+      debtType: effectiveDebtType,
       fromDate: dateRange[0].startOf('day').toISOString(),
       toDate: dateRange[1].endOf('day').toISOString(),
       onlyWithBalance,
       search: search.trim() || undefined,
     }),
-    [debtType, dateRange, onlyWithBalance, search],
+    [effectiveDebtType, dateRange, onlyWithBalance, search],
   );
 
   const summaryQuery = useQuery({
@@ -68,13 +73,13 @@ export function DebtReportPage() {
     queryKey: [
       'partner-debt-ledger',
       selectedPartnerRow?.partnerId,
-      debtType,
+      effectiveDebtType,
       queryParams.fromDate,
       queryParams.toDate,
     ],
     queryFn: () =>
       apiEndpoints.getPartnerDebtLedger(selectedPartnerRow!.partnerId, {
-        debtType,
+        debtType: effectiveDebtType,
         fromDate: queryParams.fromDate,
         toDate: queryParams.toDate,
       }),
@@ -253,17 +258,19 @@ export function DebtReportPage() {
       title="Báo cáo Công nợ Phải thu & Phải trả"
       subtitle="Tổng hợp số dư đầu kỳ, phát sinh trong kỳ, cuối kỳ và sổ chi tiết đối chiếu theo từng đối tác."
       headerExtra={
-        <Segmented
-          value={debtType}
-          onChange={(val) => {
-            setDebtType(val as DebtType);
-            setSelectedPartnerRow(null);
-          }}
-          options={[
-            { label: 'Phải thu Khách hàng', value: 'Receivable' },
-            { label: 'Phải trả Nhà cung cấp', value: 'Payable' },
-          ]}
-        />
+        canViewCost ? (
+          <Segmented
+            value={effectiveDebtType}
+            onChange={(val) => {
+              setDebtType(val as DebtType);
+              setSelectedPartnerRow(null);
+            }}
+            options={[
+              { label: 'Phải thu Khách hàng', value: 'Receivable' },
+              { label: 'Phải trả Nhà cung cấp', value: 'Payable' },
+            ]}
+          />
+        ) : undefined
       }
       filterTitle="Lọc Báo cáo"
       onResetFilters={() => {

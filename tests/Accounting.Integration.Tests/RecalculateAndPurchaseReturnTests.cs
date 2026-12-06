@@ -160,7 +160,7 @@ public sealed class RecalculateAndPurchaseReturnTests(FinDeskWebApplicationFacto
         Assert.Equal(90_000m, afterCancel.CurrentAvgCost);
 
         PartnerDto? supplierAfterCancel = await client.GetFromJsonAsync<PartnerDto>($"/api/partners/{supplier.Id}", WebJsonOptions);
-        Assert.Equal(2_700_000m, supplierAfterCancel!.CurrentPayable);
+        Assert.Equal(2_700_000m, supplierAfterCancel!.CurrentPayable!.Value);
 
         using (IServiceScope scope = factory.Services.CreateScope())
         {
@@ -210,7 +210,7 @@ public sealed class RecalculateAndPurchaseReturnTests(FinDeskWebApplicationFacto
         Assert.Equal(88_000m, afterReturn.CurrentAvgCost);
 
         PartnerDto? supplierAfterReturn = await client.GetFromJsonAsync<PartnerDto>($"/api/partners/{supplier.Id}", WebJsonOptions);
-        Assert.Equal(2_450_000m, supplierAfterReturn!.CurrentPayable);
+        Assert.Equal(2_450_000m, supplierAfterReturn!.CurrentPayable!.Value);
 
         // Chặn trả vượt số lượng còn lại (hoặc hủy PN-1 khi đã phát sinh THN)
         HttpResponseMessage cancelPn1Resp = await client.PostAsJsonAsync(

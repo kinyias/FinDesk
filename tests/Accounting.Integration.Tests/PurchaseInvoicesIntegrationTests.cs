@@ -175,7 +175,7 @@ public sealed class PurchaseInvoicesIntegrationTests(FinDeskWebApplicationFactor
 
             // Verify Công nợ NCC = 4.850.000 - 1.500.000 = 3.350.000
             PartnerDto? supplierAfter = await client.GetFromJsonAsync<PartnerDto>($"/api/partners/{supplier.Id}", WebJsonOptions);
-            Assert.Equal(3_350_000m, supplierAfter!.CurrentPayable);
+            Assert.Equal(3_350_000m, supplierAfter!.CurrentPayable!.Value);
 
             // Không được phép hard-delete phiếu đã chốt
             HttpResponseMessage deleteCompletedResp = await client.DeleteAsync($"/api/purchase-invoices/{completed.Id}");

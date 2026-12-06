@@ -213,7 +213,7 @@ export interface PartnerDto {
   email: string | null;
   notes: string | null;
   currentReceivable: number;
-  currentPayable: number;
+  currentPayable?: number | null;
   isActive: boolean;
   createdAt: string;
 }
@@ -232,7 +232,7 @@ export interface PartnerQuickSearchDto {
   partnerType: PartnerType;
   phone: string | null;
   currentReceivable: number;
-  currentPayable: number;
+  currentPayable?: number | null;
 }
 
 export interface CreatePartnerRequest {
@@ -1064,7 +1064,7 @@ export interface OverviewDashboardResponse {
   todayRevenue: number;
   todayGrossProfit?: number | null;
   totalReceivables: number;
-  totalPayables: number;
+  totalPayables?: number | null;
   lowStockCount: number;
   dailyTrend: OverviewDailyPointDto[];
   lowStockProducts: LowStockAlertDto[];

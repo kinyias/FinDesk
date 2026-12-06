@@ -72,6 +72,7 @@ export function CashbookPage() {
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const canCancel = user?.role === 'Admin' || user?.role === 'Accountant';
+  const canViewCost = Boolean(user?.canViewCostAndProfit);
 
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
   const [voucherType, setVoucherType] = useState<'ALL' | VoucherType>('ALL');
@@ -188,7 +189,7 @@ export function CashbookPage() {
     createType === 'Receipt'
       ? [
           { value: 'CustomerDebtCollection', label: 'Thu nợ khách hàng' },
-          { value: 'OtherIncome', label: 'Thu nhập khác' },
+          ...(canViewCost ? [{ value: 'OtherIncome', label: 'Thu nhập khác' }] : []),
         ]
       : [
           { value: 'OperatingExpense', label: 'Chi phí vận hành (điện, lương, thuê kho...)' },
@@ -333,7 +334,13 @@ export function CashbookPage() {
               placeholder="Tất cả hạng mục"
               value={categoryFilter}
               onChange={setCategoryFilter}
-              options={CATEGORY_FILTER_OPTIONS}
+              options={
+                canViewCost
+                  ? CATEGORY_FILTER_OPTIONS
+                  : CATEGORY_FILTER_OPTIONS.filter(
+                      (o) => o.value === 'CustomerDebtCollection' || o.value === 'SalesRefund',
+                    )
+              }
             />
           </div>
 
@@ -410,13 +417,15 @@ export function CashbookPage() {
                 >
                   Lập Phiếu thu
                 </Button>
-                <Button
-                  danger
-                  icon={<MinusOutlined />}
-                  onClick={() => openCreateModal('Payment')}
-                >
-                  Lập Phiếu chi
-                </Button>
+                {canViewCost && (
+                  <Button
+                    danger
+                    icon={<MinusOutlined />}
+                    onClick={() => openCreateModal('Payment')}
+                  >
+                    Lập Phiếu chi
+                  </Button>
+                )}
               </Space>
             }
           />
@@ -575,7 +584,7 @@ export function CashbookPage() {
                     {formatVnd(
                       selectedCategory === 'CustomerDebtCollection'
                         ? selectedPartner.currentReceivable
-                        : selectedPartner.currentPayable,
+                        : (selectedPartner.currentPayable ?? 0),
                     )}
                   </strong>
                 </span>

@@ -1,5 +1,6 @@
 using Accounting.Api.Hubs;
 using Accounting.Application.Features.Sales;
+using Accounting.Application.Security;
 using Accounting.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -97,6 +98,7 @@ public sealed class SalesInvoicesController(
     }
 
     [HttpPost("{id:guid}/cancel")]
+    [Authorize(Policy = PolicyNames.RequireAdminOrAccountant)]
     public async Task<ActionResult<SalesInvoiceDetailDto>> Cancel(
         Guid id,
         [FromBody] CancelSalesInvoiceRequest request,

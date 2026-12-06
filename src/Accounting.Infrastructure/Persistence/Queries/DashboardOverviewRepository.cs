@@ -209,7 +209,7 @@ public sealed class DashboardOverviewRepository(
             AccountingMath.RoundMoney(todayRow?.Revenue ?? 0m),
             canViewCost ? AccountingMath.RoundMoney(todayRow?.GrossProfit ?? 0m) : null,
             AccountingMath.RoundMoney(partnerTotals.TotalReceivables),
-            AccountingMath.RoundMoney(partnerTotals.TotalPayables),
+            canViewCost ? AccountingMath.RoundMoney(partnerTotals.TotalPayables) : null,
             lowStockCount,
             trend,
             lowStockProducts,

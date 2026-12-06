@@ -2,7 +2,11 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Accounting.Application.Features.Auth;
+using Accounting.Application.Features.Cashbook;
+using Accounting.Application.Features.Partners;
+using Accounting.Application.Features.Sales;
 using Accounting.Application.Features.Users;
 using Accounting.Domain.Entities.Catalog;
 using Accounting.Domain.Entities.Documents;
@@ -119,6 +123,175 @@ public sealed class AuthAndRbacFieldStrippingTests(FinDeskWebApplicationFactory 
         using JsonDocument doc = JsonDocument.Parse(salesInvoiceJson);
         Assert.Equal(360_000m, doc.RootElement.GetProperty("totalAmount").GetDecimal());
         Assert.Equal(180_000m, doc.RootElement.GetProperty("items")[0].GetProperty("unitPrice").GetDecimal());
+    }
+
+    [Fact]
+    public async Task SalesStaff_IsBlockedFromPayablesCashbookExpensesSalesCancelAndSupplierMutations_AndPayableFieldsStripped()
+    {
+        JsonSerializerOptions webJson = new(JsonSerializerDefaults.Web)
+        {
+            Converters = { new JsonStringEnumConverter() }
+        };
+
+        using HttpClient adminClient = factory.CreateClient();
+        AuthResponse adminAuth = await LoginAsync(adminClient, "admin", "Admin@123");
+        adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAuth.AccessToken);
+
+        string tag = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        List<RoleDto>? roles = await adminClient.GetFromJsonAsync<List<RoleDto>>("/api/roles", webJson);
+        Guid salesRoleId = roles!.First(r => r.Name == "SalesStaff").Id;
+
+        string salesUser = $"rbac_sales_{tag.ToLowerInvariant()}";
+        HttpResponseMessage createUserResp = await adminClient.PostAsJsonAsync("/api/users",
+            new CreateUserRequest(salesUser, "Staff@123", "NV Bán Hàng RBAC", null, null, salesRoleId, true),
+            webJson);
+        Assert.Equal(HttpStatusCode.Created, createUserResp.StatusCode);
+
+        // Seed 1 NCC có nợ trả, 1 KH có hóa đơn bán, 1 phiếu chi vận hành + 1 phiếu thu nợ KH
+        using IServiceScope seedScope = factory.Services.CreateScope();
+        AccountingDbContext db = seedScope.ServiceProvider.GetRequiredService<AccountingDbContext>();
+        Unit unit = await db.Units.FirstAsync();
+        Product prod = new()
+        {
+            Sku = $"RB-{tag}",
+            Name = $"Hàng RBAC {tag}",
+            NormalizedName = $"hang rbac {tag.ToLowerInvariant()}",
+            UnitId = unit.Id,
+            DefaultSalePrice = 200_000m,
+            CurrentAvgCost = 100_000m,
+            CurrentStock = 20m,
+            MinStock = 1m,
+            IsActive = true
+        };
+        Partner supplier = new()
+        {
+            Code = $"NCC-RB-{tag}",
+            Name = $"NCC RBAC {tag}",
+            NormalizedName = $"ncc rbac {tag.ToLowerInvariant()}",
+            PartnerType = PartnerType.Supplier,
+            CurrentPayable = 500_000m,
+            IsActive = true
+        };
+        Partner customer = new()
+        {
+            Code = $"KH-RB-{tag}",
+            Name = $"KH RBAC {tag}",
+            NormalizedName = $"kh rbac {tag.ToLowerInvariant()}",
+            PartnerType = PartnerType.Customer,
+            CurrentReceivable = 300_000m,
+            IsActive = true
+        };
+        SalesInvoice saleInv = new()
+        {
+            Code = $"HD-RB-{tag}",
+            CustomerId = customer.Id,
+            InvoiceDate = DateTimeOffset.UtcNow,
+            SubTotal = 300_000m,
+            TotalAmount = 300_000m,
+            PaidAmount = 0m,
+            Status = InvoiceStatus.Completed,
+            CreatedBy = "admin",
+            Items =
+            [
+                new SalesInvoiceItem
+                {
+                    ProductId = prod.Id,
+                    Quantity = 2m,
+                    UnitPrice = 150_000m,
+                    UnitCostSnapshot = 100_000m,
+                    TotalLineAmount = 300_000m
+                }
+            ]
+        };
+        CashVoucher opExpenseVoucher = new()
+        {
+            Code = $"PC-RB-{tag}",
+            VoucherType = VoucherType.Payment,
+            Category = VoucherCategory.OperatingExpense,
+            Amount = 77_000m,
+            PaymentMethod = PaymentMethod.Cash,
+            VoucherDate = DateTimeOffset.UtcNow,
+            Description = $"Chi vận hành mật {tag}",
+            Status = InvoiceStatus.Completed,
+            CreatedBy = "admin"
+        };
+        CashVoucher custReceiptVoucher = new()
+        {
+            Code = $"PT-RB-{tag}",
+            VoucherType = VoucherType.Receipt,
+            Category = VoucherCategory.CustomerDebtCollection,
+            PartnerId = customer.Id,
+            Amount = 50_000m,
+            PaymentMethod = PaymentMethod.Cash,
+            VoucherDate = DateTimeOffset.UtcNow,
+            Description = $"Thu nợ KH {tag}",
+            Status = InvoiceStatus.Completed,
+            CreatedBy = "admin"
+        };
+        db.Products.Add(prod);
+        db.Partners.AddRange(supplier, customer);
+        db.SalesInvoices.Add(saleInv);
+        db.CashVouchers.AddRange(opExpenseVoucher, custReceiptVoucher);
+        await db.SaveChangesAsync();
+
+        // Login bằng SalesStaff
+        using HttpClient salesClient = factory.CreateClient();
+        AuthResponse salesAuth = await LoginAsync(salesClient, salesUser, "Staff@123");
+        salesClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", salesAuth.AccessToken);
+
+        // 1. Chặn báo cáo công nợ Phải trả NCC & mở hóa đơn Phải trả NCC
+        Assert.Equal(HttpStatusCode.Forbidden, (await salesClient.GetAsync("/api/reports/debt/summary?debtType=Payable")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await salesClient.GetAsync($"/api/reports/debt/ledger/{supplier.Id}?debtType=Payable")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await salesClient.GetAsync("/api/reports/debt/export?debtType=Payable")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await salesClient.GetAsync($"/api/reports/debt/ledger/{supplier.Id}/export?debtType=Payable")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await salesClient.GetAsync($"/api/cash-vouchers/open-invoices/{supplier.Id}?debtType=Payable")).StatusCode);
+
+        // 2. Chặn tạo phiếu chi vận hành / trả nợ NCC / chi khác / thu nhập khác & xem chi tiết phiếu chi mật
+        Assert.Equal(HttpStatusCode.Forbidden, (await salesClient.PostAsJsonAsync("/api/cash-vouchers",
+            new CreateCashVoucherRequest(VoucherType.Payment, VoucherCategory.OperatingExpense, null, 10_000m, PaymentMethod.Cash, DateTimeOffset.UtcNow, "hack"), webJson)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await salesClient.PostAsJsonAsync("/api/cash-vouchers",
+            new CreateCashVoucherRequest(VoucherType.Payment, VoucherCategory.SupplierDebtPayment, supplier.Id, 10_000m, PaymentMethod.Cash, DateTimeOffset.UtcNow, "hack"), webJson)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await salesClient.PostAsJsonAsync("/api/cash-vouchers",
+            new CreateCashVoucherRequest(VoucherType.Receipt, VoucherCategory.OtherIncome, null, 10_000m, PaymentMethod.Cash, DateTimeOffset.UtcNow, "hack"), webJson)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await salesClient.GetAsync($"/api/cash-vouchers/{opExpenseVoucher.Id}")).StatusCode);
+
+        // Danh sách Sổ quỹ của SalesStaff không chứa OperatingExpense nhưng vẫn chứa CustomerDebtCollection
+        CashVoucherListResponse? cashList = await salesClient.GetFromJsonAsync<CashVoucherListResponse>(
+            $"/api/cash-vouchers?search={Uri.EscapeDataString(tag)}", webJson);
+        Assert.NotNull(cashList);
+        Assert.DoesNotContain(cashList.Items, v => v.Id == opExpenseVoucher.Id);
+        Assert.Contains(cashList.Items, v => v.Id == custReceiptVoucher.Id);
+        Assert.Equal(0m, cashList.TotalPayment);
+        Assert.Equal(50_000m, cashList.TotalReceipt);
+
+        // 3. Chặn SalesStaff hủy hóa đơn bán hàng
+        Assert.Equal(HttpStatusCode.Forbidden, (await salesClient.PostAsJsonAsync(
+            $"/api/sales-invoices/{saleInv.Id}/cancel",
+            new CancelSalesInvoiceRequest("NV bán thử hủy đơn"), webJson)).StatusCode);
+
+        // 4. Chặn tạo NCC, tạo KH có nợ đầu kỳ, sửa NCC, hoặc ngừng hoạt động KH
+        Assert.Equal(HttpStatusCode.Forbidden, (await salesClient.PostAsJsonAsync("/api/partners",
+            new CreatePartnerRequest(null, $"NCC Hack {tag}", PartnerType.Supplier), webJson)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await salesClient.PostAsJsonAsync("/api/partners",
+            new CreatePartnerRequest(null, $"KH Hack Nợ {tag}", PartnerType.Customer, null, null, null, null, null, 100_000m, 0m), webJson)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await salesClient.PutAsJsonAsync($"/api/partners/{supplier.Id}",
+            new UpdatePartnerRequest(supplier.Code, supplier.Name, PartnerType.Supplier, null, null, null, null, null, true), webJson)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await salesClient.PutAsJsonAsync($"/api/partners/{customer.Id}",
+            new UpdatePartnerRequest(customer.Code, customer.Name, PartnerType.Customer, null, null, null, null, null, false), webJson)).StatusCode);
+
+        // SalesStaff vẫn tạo & sửa Khách hàng thường (Opening = 0, IsActive = true) thành công
+        HttpResponseMessage createCustOk = await salesClient.PostAsJsonAsync("/api/partners",
+            new CreatePartnerRequest(null, $"KH Hợp Lệ {tag}", PartnerType.Customer, $"0999{tag}"), webJson);
+        Assert.Equal(HttpStatusCode.Created, createCustOk.StatusCode);
+
+        // 5. Stripping trường currentPayable & totalPayables khỏi API JSON của SalesStaff
+        string partnersJson = await salesClient.GetStringAsync($"/api/partners?search={Uri.EscapeDataString(tag)}");
+        string partnerDetailJson = await salesClient.GetStringAsync($"/api/partners/{supplier.Id}");
+        string overviewJson = await salesClient.GetStringAsync("/api/reports/overview?trendDays=7");
+
+        Assert.DoesNotContain("currentPayable", partnersJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("currentPayable", partnerDetailJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("totalPayables", overviewJson, StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task<AuthResponse> LoginAsync(HttpClient client, string username, string password)

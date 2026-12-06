@@ -512,11 +512,12 @@ public sealed class ProductExcelService(
     {
         IReadOnlyList<PartnerDto> items = await partnerService.GetListAsync(filter, cancellationToken);
         ExcelExportGuard.EnsureRowLimit(items.Count, "Danh mục đối tác");
+        bool includePayable = currentUserService.CanViewCostAndProfit;
 
         using XLWorkbook workbook = new();
         IXLWorksheet sheet = workbook.Worksheets.Add("DanhMucDoiTac");
 
-        string[] headers =
+        List<string> headers =
         [
             "Mã đối tác",
             "Tên đối tác",
@@ -524,12 +525,15 @@ public sealed class ProductExcelService(
             "Số điện thoại",
             "Địa chỉ",
             "Mã số thuế",
-            "Nợ cần thu (KH)",
-            "Nợ cần trả (NCC)",
-            "Trạng thái"
+            "Nợ cần thu (KH)"
         ];
+        if (includePayable)
+        {
+            headers.Add("Nợ cần trả (NCC)");
+        }
+        headers.Add("Trạng thái");
 
-        for (int c = 1; c <= headers.Length; c++)
+        for (int c = 1; c <= headers.Count; c++)
         {
             IXLCell cell = sheet.Cell(1, c);
             cell.Value = headers[c - 1];
@@ -544,25 +548,29 @@ public sealed class ProductExcelService(
         {
             PartnerDto p = items[i];
             int row = i + 2;
-            sheet.Cell(row, 1).Value = p.Code;
-            sheet.Cell(row, 2).Value = p.Name;
-            sheet.Cell(row, 3).Value = p.PartnerTypeLabel;
-            sheet.Cell(row, 4).Value = p.Phone ?? string.Empty;
-            sheet.Cell(row, 5).Value = p.Address ?? string.Empty;
-            sheet.Cell(row, 6).Value = p.TaxCode ?? string.Empty;
+            int col = 1;
+            sheet.Cell(row, col++).Value = p.Code;
+            sheet.Cell(row, col++).Value = p.Name;
+            sheet.Cell(row, col++).Value = p.PartnerTypeLabel;
+            sheet.Cell(row, col++).Value = p.Phone ?? string.Empty;
+            sheet.Cell(row, col++).Value = p.Address ?? string.Empty;
+            sheet.Cell(row, col++).Value = p.TaxCode ?? string.Empty;
 
-            IXLCell recCell = sheet.Cell(row, 7);
+            IXLCell recCell = sheet.Cell(row, col++);
             recCell.Value = p.CurrentReceivable;
             recCell.Style.NumberFormat.Format = "#,##0";
 
-            IXLCell payCell = sheet.Cell(row, 8);
-            payCell.Value = p.CurrentPayable;
-            payCell.Style.NumberFormat.Format = "#,##0";
+            if (includePayable)
+            {
+                IXLCell payCell = sheet.Cell(row, col++);
+                payCell.Value = p.CurrentPayable ?? 0m;
+                payCell.Style.NumberFormat.Format = "#,##0";
+            }
 
-            sheet.Cell(row, 9).Value = p.IsActive ? "Hoạt động" : "Ngừng hoạt động";
+            sheet.Cell(row, col).Value = p.IsActive ? "Hoạt động" : "Ngừng hoạt động";
         }
 
-        ExcelExportGuard.AutoAdjustColumnsIfSafe(sheet, items.Count, headers.Length, 8.0, 42.0);
+        ExcelExportGuard.AutoAdjustColumnsIfSafe(sheet, items.Count, headers.Count, 8.0, 42.0);
         using MemoryStream ms = new();
         workbook.SaveAs(ms);
         return ms.ToArray();

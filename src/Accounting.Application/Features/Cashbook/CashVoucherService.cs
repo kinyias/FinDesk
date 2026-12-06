@@ -158,6 +158,7 @@ public sealed class CashVoucherService(
         CashVoucherFilterRequest filter,
         CancellationToken cancellationToken = default)
     {
+        bool canViewCost = currentUserService.CanViewCostAndProfit;
         decimal openingBalance = 0m;
         if (filter.FromDate.HasValue)
         {
@@ -168,7 +169,7 @@ public sealed class CashVoucherService(
                 .Where(pl => pl.IsActive)
                 .MaxAsync(pl => (DateOnly?)pl.LockDate, cancellationToken);
 
-            var snapshot = maxActiveLockDate.HasValue
+            var snapshot = canViewCost && maxActiveLockDate.HasValue
                 ? await dbContext.PeriodSnapshots
                     .AsNoTracking()
                     .Where(ps => ps.CutoffUtc <= fromUtc && ps.LockDate <= maxActiveLockDate.Value)
@@ -196,6 +197,13 @@ public sealed class CashVoucherService(
                 .AsNoTracking()
                 .Where(v => v.Status == InvoiceStatus.Completed && v.VoucherDate < fromUtc);
 
+            if (!canViewCost)
+            {
+                prePeriodQuery = prePeriodQuery.Where(v =>
+                    v.Category == VoucherCategory.CustomerDebtCollection ||
+                    v.Category == VoucherCategory.SalesRefund);
+            }
+
             if (snapshot is not null)
             {
                 prePeriodQuery = prePeriodQuery.Where(v => v.VoucherDate >= snapshot.CutoffUtc);
@@ -218,6 +226,12 @@ public sealed class CashVoucherService(
         }
 
         IQueryable<CashVoucher> query = dbContext.CashVouchers.AsNoTracking();
+        if (!canViewCost)
+        {
+            query = query.Where(v =>
+                v.Category == VoucherCategory.CustomerDebtCollection ||
+                v.Category == VoucherCategory.SalesRefund);
+        }
 
         if (filter.FromDate.HasValue)
         {
@@ -327,6 +341,12 @@ public sealed class CashVoucherService(
             .FirstOrDefaultAsync(v => v.Id == id, cancellationToken)
             ?? throw new NotFoundException($"Không tìm thấy phiếu thu/chi với ID '{id}'.");
 
+        if (!currentUserService.CanViewCostAndProfit &&
+            voucher.Category is not (VoucherCategory.CustomerDebtCollection or VoucherCategory.SalesRefund))
+        {
+            throw new ForbiddenException("Bạn không có quyền xem chứng từ chi phí hoặc công nợ nhà cung cấp.");
+        }
+
         return MapDto(voucher);
     }
 
@@ -335,6 +355,11 @@ public sealed class CashVoucherService(
         DebtType debtType,
         CancellationToken cancellationToken = default)
     {
+        if (debtType == DebtType.Payable && !currentUserService.CanViewCostAndProfit)
+        {
+            throw new ForbiddenException("Bạn không có quyền truy cập công nợ phải trả nhà cung cấp.");
+        }
+
         Partner partner = await dbContext.Partners
             .AsNoTracking()
             .FirstOrDefaultAsync(p => p.Id == partnerId, cancellationToken)
@@ -450,6 +475,12 @@ public sealed class CashVoucherService(
             throw new BusinessRuleException(
                 "Phiếu hoàn tiền trả hàng chỉ được tạo tự động từ nghiệp vụ Trả hàng bán / Trả hàng nhập.",
                 "MANUAL_REFUND_VOUCHER_FORBIDDEN");
+        }
+
+        if (!currentUserService.CanViewCostAndProfit &&
+            request.Category != VoucherCategory.CustomerDebtCollection)
+        {
+            throw new ForbiddenException("Nhân viên bán hàng chỉ được phép lập phiếu thu nợ khách hàng.");
         }
 
         await periodLockService.EnsureTransactionDateOpenAsync(request.VoucherDate, "lập phiếu thu/chi", cancellationToken);

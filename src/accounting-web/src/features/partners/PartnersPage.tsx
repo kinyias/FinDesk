@@ -49,6 +49,7 @@ export function PartnersPage({ defaultMode }: PartnersPageProps) {
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const canManageOpeningDebt = user?.role === 'Admin' || user?.role === 'Accountant';
+  const canViewCost = Boolean(user?.canViewCostAndProfit);
 
   const [partnerTypeFilter, setPartnerTypeFilter] = useState<'ALL' | PartnerType>(defaultMode);
   const [search, setSearch] = useState('');
@@ -168,7 +169,7 @@ export function PartnersPage({ defaultMode }: PartnersPageProps) {
     const defaultType: DebtType = partner.partnerType === 'Supplier' ? 'Payable' : 'Receivable';
     debtForm.setFieldsValue({
       debtType: defaultType,
-      amount: defaultType === 'Receivable' ? partner.currentReceivable : partner.currentPayable,
+      amount: defaultType === 'Receivable' ? partner.currentReceivable : (partner.currentPayable ?? 0),
       notes: 'Nhập công nợ đầu kỳ',
     });
   };
@@ -179,7 +180,7 @@ export function PartnersPage({ defaultMode }: PartnersPageProps) {
     { key: 'partnerTypeLabel', label: 'Loại' },
     { key: 'phone', label: 'Điện thoại' },
     { key: 'currentReceivable', label: 'Nợ cần thu (KH)' },
-    { key: 'currentPayable', label: 'Nợ cần trả (NCC)' },
+    ...(canViewCost ? [{ key: 'currentPayable', label: 'Nợ cần trả (NCC)' }] : []),
     { key: 'isActive', label: 'Trạng thái' },
   ];
 
@@ -232,14 +233,19 @@ export function PartnersPage({ defaultMode }: PartnersPageProps) {
       align: 'right',
       render: (val: number) => renderMoneyCell(val, { strong: val > 0, muted: val === 0 }),
     },
-    {
-      title: <div className="text-right">Nợ cần trả</div>,
-      dataIndex: 'currentPayable',
-      key: 'currentPayable',
-      width: 140,
-      align: 'right',
-      render: (val: number) => renderMoneyCell(val, { strong: val > 0, muted: val === 0 }),
-    },
+    ...(canViewCost
+      ? [
+          {
+            title: <div className="text-right">Nợ cần trả</div>,
+            dataIndex: 'currentPayable',
+            key: 'currentPayable',
+            width: 140,
+            align: 'right' as const,
+            render: (val: number | null | undefined) =>
+              renderMoneyCell(val ?? 0, { strong: (val ?? 0) > 0, muted: (val ?? 0) === 0 }),
+          },
+        ]
+      : []),
     {
       title: 'Trạng thái',
       dataIndex: 'isActive',
@@ -351,7 +357,7 @@ export function PartnersPage({ defaultMode }: PartnersPageProps) {
                     Thu nợ KH
                   </Button>
                 )}
-                {record.partnerType !== 'Customer' && (
+                {canViewCost && record.partnerType !== 'Customer' && (
                   <Button
                     size="small"
                     type="primary"
@@ -362,9 +368,11 @@ export function PartnersPage({ defaultMode }: PartnersPageProps) {
                     Trả nợ NCC
                   </Button>
                 )}
-                <Button size="small" icon={<EditOutlined />} onClick={() => openEditModal(record)}>
-                  Sửa thông tin
-                </Button>
+                {(canViewCost || record.partnerType === 'Customer') && (
+                  <Button size="small" icon={<EditOutlined />} onClick={() => openEditModal(record)}>
+                    Sửa thông tin
+                  </Button>
+                )}
                 {canManageOpeningDebt && (
                   <>
                     <Button size="small" icon={<DollarOutlined />} onClick={() => openDebtModal(record)}>
@@ -423,11 +431,16 @@ export function PartnersPage({ defaultMode }: PartnersPageProps) {
               rules={[{ required: true }]}
             >
               <Select
-                options={[
-                  { value: 'Customer', label: 'Khách hàng' },
-                  { value: 'Supplier', label: 'Nhà cung cấp' },
-                  { value: 'Both', label: 'Cả Khách hàng & NCC' },
-                ]}
+                disabled={!canViewCost}
+                options={
+                  canViewCost
+                    ? [
+                        { value: 'Customer', label: 'Khách hàng' },
+                        { value: 'Supplier', label: 'Nhà cung cấp' },
+                        { value: 'Both', label: 'Cả Khách hàng & NCC' },
+                      ]
+                    : [{ value: 'Customer', label: 'Khách hàng' }]
+                }
               />
             </Form.Item>
 
@@ -452,19 +465,19 @@ export function PartnersPage({ defaultMode }: PartnersPageProps) {
               <Input />
             </Form.Item>
 
-            {!editingPartner && (watchedPartnerType === 'Customer' || watchedPartnerType === 'Both') && (
+            {canManageOpeningDebt && !editingPartner && (watchedPartnerType === 'Customer' || watchedPartnerType === 'Both') && (
               <Form.Item name="openingReceivable" label="Nợ phải thu đầu kỳ">
                 <CurrencyInput />
               </Form.Item>
             )}
 
-            {!editingPartner && (watchedPartnerType === 'Supplier' || watchedPartnerType === 'Both') && (
+            {canManageOpeningDebt && !editingPartner && (watchedPartnerType === 'Supplier' || watchedPartnerType === 'Both') && (
               <Form.Item name="openingPayable" label="Nợ phải trả đầu kỳ">
                 <CurrencyInput />
               </Form.Item>
             )}
 
-            {editingPartner && (
+            {canManageOpeningDebt && editingPartner && (
               <Form.Item name="isActive" label="Đang hoạt động" valuePropName="checked">
                 <Switch />
               </Form.Item>

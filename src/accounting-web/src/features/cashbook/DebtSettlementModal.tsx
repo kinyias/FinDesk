@@ -69,7 +69,7 @@ export function DebtSettlementModal({
           : initialDebtType;
     setDebtType(defaultType);
     const defaultDebt =
-      defaultType === 'Receivable' ? partner.currentReceivable : partner.currentPayable;
+      defaultType === 'Receivable' ? partner.currentReceivable : (partner.currentPayable ?? 0);
     setAmount(Math.max(0, Math.round(defaultDebt)));
     setPaymentMethod('Cash');
     setVoucherDate(dayjs());
@@ -195,7 +195,7 @@ export function DebtSettlementModal({
     (partner
       ? debtType === 'Receivable'
         ? partner.currentReceivable
-        : partner.currentPayable
+        : (partner.currentPayable ?? 0)
       : 0);
 
   const columns: ColumnsType<EditableAllocationRow> = [
@@ -300,7 +300,7 @@ export function DebtSettlementModal({
                   const next = e.target.value as DebtType;
                   setDebtType(next);
                   const d =
-                    next === 'Receivable' ? partner.currentReceivable : partner.currentPayable;
+                    next === 'Receivable' ? partner.currentReceivable : (partner.currentPayable ?? 0);
                   setAmount(Math.max(0, Math.round(d)));
                   setAutoFifo(true);
                 }}

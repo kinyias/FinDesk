@@ -219,12 +219,12 @@ public sealed class LedgerReconciliationTests(
 
         Assert.Equal(custAEntity!.CurrentReceivable, recSummary.Items.Single(x => x.PartnerId == custA.Id).ClosingDebt);
         Assert.Equal(custBEntity!.CurrentReceivable, recSummary.Items.Single(x => x.PartnerId == custB.Id).ClosingDebt);
-        Assert.Equal(sup1Entity!.CurrentPayable, paySummary.Items.Single(x => x.PartnerId == sup1.Id).ClosingDebt);
-        Assert.Equal(sup2Entity!.CurrentPayable, paySummary.Items.Single(x => x.PartnerId == sup2.Id).ClosingDebt);
+        Assert.Equal(sup1Entity!.CurrentPayable!.Value, paySummary.Items.Single(x => x.PartnerId == sup1.Id).ClosingDebt);
+        Assert.Equal(sup2Entity!.CurrentPayable!.Value, paySummary.Items.Single(x => x.PartnerId == sup2.Id).ClosingDebt);
 
         List<PartnerDto>? allPartners = await adminClient.GetFromJsonAsync<List<PartnerDto>>("/api/partners", WebJsonOptions);
         Assert.Equal(AccountingMath.RoundMoney(allPartners!.Sum(c => c.CurrentReceivable)), recSummary.TotalClosingDebt);
-        Assert.Equal(AccountingMath.RoundMoney(allPartners!.Sum(s => s.CurrentPayable)), paySummary.TotalClosingDebt);
+        Assert.Equal(AccountingMath.RoundMoney(allPartners!.Sum(s => s.CurrentPayable ?? 0m)), paySummary.TotalClosingDebt);
 
         // === C. KIỂM CHỨNG BÁO CÁO LỢI NHUẬN ĐA CHIỀU (4 GÓC NHÌN + EXCEL 4 TAB) TRONG KỲ 09/2026 ===
         // GrossSales = 1.200.000 + 310.000 = 1.510.000; InvoiceDiscount = 100.000; ReturnsAmount = 137.500 -> NetRevenue = 1.272.500

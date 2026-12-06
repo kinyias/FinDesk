@@ -138,9 +138,11 @@ export function OverviewPage() {
           <div className="mt-1 text-xl font-bold text-slate-900 tabular-nums">
             {formatVnd(overview?.totalReceivables ?? 0)}
           </div>
-          <div className="text-[11px] text-slate-500 mt-1 tabular-nums">
-            Phải trả NCC: <strong className="text-slate-700">{formatVnd(overview?.totalPayables ?? 0)}</strong>
-          </div>
+          {canViewCost && overview?.totalPayables !== undefined && overview?.totalPayables !== null && (
+            <div className="text-[11px] text-slate-500 mt-1 tabular-nums">
+              Phải trả NCC: <strong className="text-slate-700">{formatVnd(overview.totalPayables)}</strong>
+            </div>
+          )}
         </Card>
 
         <Card size="small" className="border-slate-200" loading={overviewQuery.isLoading}>
