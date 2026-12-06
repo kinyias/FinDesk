@@ -1,5 +1,6 @@
 using Accounting.Application.Abstractions;
 using Accounting.Application.Common.Exceptions;
+using Accounting.Application.Features.Sales;
 using Accounting.Application.Security;
 using Accounting.Domain.Common;
 using Accounting.Domain.Enums;
@@ -95,18 +96,26 @@ public sealed class SalesInvoiceReadService(
             ?? throw new NotFoundException($"Không tìm thấy hóa đơn bán hàng với ID '{id}'.");
 
         bool computeProfit = canViewCost && invoice.Status == InvoiceStatus.Completed;
-        IReadOnlyList<decimal> itemDiscounts = computeProfit && invoice.Items.Count > 0
-            ? AccountingMath.AllocateProportionally(
+        SalesInvoiceProfitResult? profitResult = null;
+        if (computeProfit)
+        {
+            SalesInvoiceReturnDetail returnDetail =
+                await SalesInvoiceProfitCalculator.LoadInvoiceReturnDetailAsync(
+                    dbContext, id, includeCost: true, cancellationToken);
+            profitResult = SalesInvoiceProfitCalculator.ComputeDetailProfit(
                 invoice.Discount,
-                invoice.Items.Select(i => i.TotalLineAmount).ToList(),
-                AccountingMath.MoneyScale)
-            : [];
+                invoice.TotalAmount,
+                invoice.Items
+                    .Select(i => new SalesInvoiceProfitLineInput(
+                        i.Id, i.ProductId, i.Quantity, i.TotalLineAmount, i.UnitCostSnapshot))
+                    .ToList(),
+                returnDetail.ReturnedRevenue,
+                returnDetail.Items);
+        }
 
         List<SalesInvoiceItemReadDto> items = invoice.Items.Select((i, idx) =>
         {
-            decimal? lineProfit = computeProfit && i.UnitCostSnapshot.HasValue
-                ? AccountingMath.RoundMoney((i.TotalLineAmount - itemDiscounts[idx]) - (i.Quantity * i.UnitCostSnapshot.Value))
-                : null;
+            decimal? lineProfit = profitResult?.LineProfits[idx];
 
             return new SalesInvoiceItemReadDto(
                 i.Id,
@@ -122,10 +131,7 @@ public sealed class SalesInvoiceReadService(
                 i.Notes);
         }).ToList();
 
-        decimal? invoiceProfit = computeProfit
-            ? AccountingMath.RoundMoney(
-                invoice.TotalAmount - items.Sum(i => i.Quantity * (i.UnitCostSnapshot ?? 0m)))
-            : null;
+        decimal? invoiceProfit = profitResult?.InvoiceProfit;
 
         return new SalesInvoiceReadDto(
             invoice.Id,

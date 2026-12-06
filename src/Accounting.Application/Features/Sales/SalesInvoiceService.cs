@@ -332,28 +332,16 @@ public sealed class SalesInvoiceService(
             .ToListAsync(cancellationToken);
 
         List<Guid> invoiceIds = rows.Select(r => r.Id).ToList();
-        Dictionary<Guid, decimal> returnCredits = invoiceIds.Count == 0
-            ? []
-            : (await dbContext.SalesReturns
-                .AsNoTracking()
-                .Where(sr => sr.Status == InvoiceStatus.Completed && invoiceIds.Contains(sr.SalesInvoiceId))
-                .GroupBy(sr => sr.SalesInvoiceId)
-                .Select(g => new
-                {
-                    InvoiceId = g.Key,
-                    Credit = g.Sum(x => x.TotalAmount - x.RefundedAmount)
-                })
-                .ToListAsync(cancellationToken))
-                .ToDictionary(
-                    x => x.InvoiceId,
-                    x => Math.Max(0m, AccountingMath.RoundMoney(x.Credit)));
+        Dictionary<Guid, SalesInvoiceReturnSummary> returnSummaries =
+            await SalesInvoiceProfitCalculator.LoadReturnSummariesByInvoiceAsync(
+                dbContext, invoiceIds, canViewCost, cancellationToken);
 
         List<SalesInvoiceSummaryDto> items = rows
             .Select(r =>
             {
-                decimal? profit = canViewCost && r.Status == InvoiceStatus.Completed
-                    ? AccountingMath.RoundMoney(r.TotalAmount - r.EstimatedCost)
-                    : null;
+                SalesInvoiceReturnSummary? returnSummary = returnSummaries.GetValueOrDefault(r.Id);
+                decimal? profit = SalesInvoiceProfitCalculator.ComputeListProfit(
+                    r.Status, canViewCost, r.TotalAmount, r.EstimatedCost, returnSummary);
 
                 return new SalesInvoiceSummaryDto(
                     r.Id,
@@ -375,7 +363,7 @@ public sealed class SalesInvoiceService(
                     r.CancelReason,
                     r.CreatedAt,
                     r.CreatedBy,
-                    returnCredits.GetValueOrDefault(r.Id));
+                    returnSummary?.ReturnCreditAmount ?? 0m);
             })
             .ToList();
 
@@ -1515,11 +1503,11 @@ public sealed class SalesInvoiceService(
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException($"Không tìm thấy hóa đơn bán hàng với ID '{id}'.");
 
-        decimal returnCreditAmount = Math.Max(0m, AccountingMath.RoundMoney(
-            await dbContext.SalesReturns
-                .AsNoTracking()
-                .Where(sr => sr.SalesInvoiceId == id && sr.Status == InvoiceStatus.Completed)
-                .SumAsync(sr => (decimal?)(sr.TotalAmount - sr.RefundedAmount), cancellationToken) ?? 0m));
+        bool computeProfit = canViewCost && invoice.Status == InvoiceStatus.Completed;
+        SalesInvoiceReturnDetail returnDetail =
+            await SalesInvoiceProfitCalculator.LoadInvoiceReturnDetailAsync(
+                dbContext, id, computeProfit, cancellationToken);
+        decimal returnCreditAmount = returnDetail.ReturnCreditAmount;
 
         DebtTransaction? invoiceDebtTx = await dbContext.DebtTransactions
             .AsNoTracking()
@@ -1596,19 +1584,21 @@ public sealed class SalesInvoiceService(
                 v.Description))
             .ToList();
 
-        bool computeProfit = canViewCost && invoice.Status == InvoiceStatus.Completed;
-        IReadOnlyList<decimal> itemDiscounts = computeProfit && invoice.Items.Count > 0
-            ? AccountingMath.AllocateProportionally(
+        SalesInvoiceProfitResult? profitResult = computeProfit
+            ? SalesInvoiceProfitCalculator.ComputeDetailProfit(
                 invoice.Discount,
-                invoice.Items.Select(i => i.TotalLineAmount).ToList(),
-                AccountingMath.MoneyScale)
-            : [];
+                invoice.TotalAmount,
+                invoice.Items
+                    .Select(i => new SalesInvoiceProfitLineInput(
+                        i.Id, i.ProductId, i.Quantity, i.TotalLineAmount, i.UnitCostSnapshot))
+                    .ToList(),
+                returnDetail.ReturnedRevenue,
+                returnDetail.Items)
+            : null;
 
         List<SalesInvoiceItemDetailDto> items = invoice.Items.Select((i, idx) =>
         {
-            decimal? lineProfit = computeProfit && i.UnitCostSnapshot.HasValue
-                ? AccountingMath.RoundMoney((i.TotalLineAmount - itemDiscounts[idx]) - (i.Quantity * i.UnitCostSnapshot.Value))
-                : null;
+            decimal? lineProfit = profitResult?.LineProfits[idx];
 
             return new SalesInvoiceItemDetailDto(
                 i.Id,
@@ -1627,10 +1617,7 @@ public sealed class SalesInvoiceService(
                 i.CurrentStock);
         }).ToList();
 
-        decimal? invoiceProfit = computeProfit
-            ? AccountingMath.RoundMoney(
-                invoice.TotalAmount - items.Sum(i => i.Quantity * (i.UnitCostSnapshot ?? 0m)))
-            : null;
+        decimal? invoiceProfit = profitResult?.InvoiceProfit;
 
         return new SalesInvoiceDetailDto(
             invoice.Id,

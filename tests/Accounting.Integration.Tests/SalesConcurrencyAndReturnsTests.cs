@@ -328,6 +328,18 @@ public sealed class SalesConcurrencyAndReturnsTests(FinDeskWebApplicationFactory
             Assert.NotNull(hd1AfterReturn);
             Assert.Equal(200_000m, hd1AfterReturn.ReturnCreditAmount);
             Assert.Equal(300_000m, hd1AfterReturn.NewDebt);
+            Assert.Equal(120_000m, hd1AfterReturn.Profit);
+            Assert.Equal(120_000m, hd1AfterReturn.Items[0].Profit);
+
+            SalesInvoiceListResponse? hd1ListAfterReturn = await adminClient.GetFromJsonAsync<SalesInvoiceListResponse>(
+                $"/api/sales-invoices?search={Uri.EscapeDataString(hd1.Code)}", WebJsonOptions);
+            SalesInvoiceSummaryDto hd1SummaryAfterReturn = Assert.Single(hd1ListAfterReturn!.Items, x => x.Id == hd1.Id);
+            Assert.Equal(120_000m, hd1SummaryAfterReturn.Profit);
+            Assert.Equal(200_000m, hd1SummaryAfterReturn.ReturnCreditAmount);
+
+            string staffInvoiceDetailJson = await salesClient.GetStringAsync($"/api/sales-invoices/{hd1.Id}");
+            Assert.DoesNotContain("unitCostSnapshot", staffInvoiceDetailJson, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("\"profit\"", staffInvoiceDetailJson, StringComparison.OrdinalIgnoreCase);
 
             ProductSummaryDto? prodAfterReturn = await adminClient.GetFromJsonAsync<ProductSummaryDto>($"/api/products/{product.Id}", WebJsonOptions);
             Assert.Equal(11m, prodAfterReturn!.CurrentStock); // 9 + 2 = 11

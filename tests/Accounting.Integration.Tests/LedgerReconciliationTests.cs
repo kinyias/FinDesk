@@ -8,6 +8,7 @@ using System.Text.Json.Serialization;
 using Accounting.Application.Features.Auth;
 using Accounting.Application.Features.Cashbook;
 using Accounting.Application.Features.Catalog;
+using Accounting.Application.Features.Documents;
 using Accounting.Application.Features.Partners;
 using Accounting.Application.Features.Purchases;
 using Accounting.Application.Features.Reports;
@@ -732,6 +733,17 @@ public sealed class LedgerReconciliationTests(
             Assert.Equal(3m, rpt.Items.Sum(x => x.QuantitySold));
         }
 
+        SalesInvoiceDetailDto? saleAfterReturn = await adminClient.GetFromJsonAsync<SalesInvoiceDetailDto>(
+            $"/api/sales-invoices/{completedSale.Id}", WebJsonOptions);
+        Assert.NotNull(saleAfterReturn);
+        Assert.Equal(240_000m, saleAfterReturn.Profit);
+        Assert.Equal(240_000m, Assert.Single(saleAfterReturn.Items).Profit);
+
+        SalesInvoiceListResponse? saleListAfterReturn = await adminClient.GetFromJsonAsync<SalesInvoiceListResponse>(
+            $"/api/sales-invoices?search={Uri.EscapeDataString(completedSale.Code)}", WebJsonOptions);
+        SalesInvoiceSummaryDto saleListItem = Assert.Single(saleListAfterReturn!.Items, x => x.Id == completedSale.Id);
+        Assert.Equal(240_000m, saleListItem.Profit);
+
         // Kiểm tra Profit Time khi có search -> OperatingExpenses ở cả từng dòng và Summary phải = 0 (khớp nhau)
         await PostJsonAsync<CashVoucherDto>(adminClient, "/api/cash-vouchers",
             new CreateCashVoucherRequest(VoucherType.Payment, VoucherCategory.OperatingExpense, null, 55_000m, PaymentMethod.Cash, txDate, $"OpEx {tag}"));
@@ -739,6 +751,102 @@ public sealed class LedgerReconciliationTests(
             $"/api/reports/profit?dimension=Time&fromDate={fromQs}&toDate={toQs}&search=KHONGCOTRUNG_{tag}", WebJsonOptions);
         Assert.Equal(0m, timeWithSearch!.Summary.OperatingExpenses);
         Assert.All(timeWithSearch.Items, r => Assert.Equal(0m, r.OperatingExpenses));
+    }
+
+    [Fact]
+    public async Task SalesInvoiceProfit_ListDetailAndReadService_MatchProfitReportAfterPartialAndFullReturnsAndDiscounts()
+    {
+        using HttpClient adminClient = factory.CreateClient();
+        AuthResponse adminAuth = await LoginAsync(adminClient, "admin", "Admin@123");
+        adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAuth.AccessToken);
+
+        string tag = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        DateTimeOffset txDate = now.AddMinutes(-15);
+
+        List<UnitDto>? units = await adminClient.GetFromJsonAsync<List<UnitDto>>("/api/units", WebJsonOptions);
+        Guid unitId = units![0].Id;
+
+        CategoryDto cat = await PostJsonAsync<CategoryDto>(adminClient, "/api/categories",
+            new CreateCategoryRequest($"ProfitSync {tag}", null, null));
+        ProductSummaryDto prodA = await PostJsonAsync<ProductSummaryDto>(adminClient, "/api/products",
+            new CreateProductRequest($"PSA-{tag}", null, $"SP A {tag}", cat.Id, unitId, 150_000m, 1m, null, null, 0m, 0m));
+        ProductSummaryDto prodB = await PostJsonAsync<ProductSummaryDto>(adminClient, "/api/products",
+            new CreateProductRequest($"PSB-{tag}", null, $"SP B {tag}", cat.Id, unitId, 300_000m, 1m, null, null, 0m, 0m));
+
+        PartnerDto sup = await PostJsonAsync<PartnerDto>(adminClient, "/api/partners",
+            new CreatePartnerRequest(null, $"NCC Sync {tag}", PartnerType.Supplier, $"0961{tag}", null, null, null, null, 0m, 0m));
+        PartnerDto cust = await PostJsonAsync<PartnerDto>(adminClient, "/api/partners",
+            new CreatePartnerRequest(null, $"KH Sync {tag}", PartnerType.Customer, $"0962{tag}", null, null, null, null, 0m, 0m));
+
+        await PostJsonAsync<PurchaseInvoiceDetailDto>(adminClient, "/api/purchase-invoices/complete",
+            new SavePurchaseInvoiceRequest(sup.Id, txDate.AddMinutes(-5), 0m, 0m, 0m, PaymentMethod.Cash, null,
+                [
+                    new SavePurchaseInvoiceItemRequest(prodA.Id, 10m, 100_000m, 0m),
+                    new SavePurchaseInvoiceItemRequest(prodB.Id, 10m, 200_000m, 0m)
+                ]));
+
+        // Hóa đơn 2 dòng: SP A (4 * 150k = 600k, COGS = 400k), SP B (2 * 300k = 600k, COGS = 400k), CK HĐ 120k (10%) -> Total 1.080k, Profit ban đầu = 280k
+        SalesInvoiceDetailDto invoice = await PostJsonAsync<SalesInvoiceDetailDto>(adminClient, "/api/sales-invoices/complete",
+            new SaveSalesInvoiceRequest(cust.Id, txDate, null, null, null, 120_000m, 0m, PaymentMethod.Cash, null,
+                [
+                    new SaveSalesInvoiceItemRequest(prodA.Id, 4m, 150_000m, 0m),
+                    new SaveSalesInvoiceItemRequest(prodB.Id, 2m, 300_000m, 0m)
+                ]));
+        Assert.Equal(280_000m, invoice.Profit);
+
+        SalesInvoiceItemDetailDto invItemA = invoice.Items.Single(i => i.ProductId == prodA.Id);
+        SalesInvoiceItemDetailDto invItemB = invoice.Items.Single(i => i.ProductId == prodB.Id);
+
+        // Trả hàng lần 1: trả một phần SP A (2/4 cây, đơn giá net 135k = 270k, COGS 200k -> trả lại 70k lợi nhuận)
+        await PostJsonAsync<SalesReturnDetailDto>(adminClient, "/api/sales-returns",
+            new CreateSalesReturnRequest(cust.Id, invoice.Id, txDate.AddMinutes(1), 0m, PaymentMethod.Cash, null,
+                [new CreateSalesReturnItemRequest(prodA.Id, invItemA.Id, 2m)]));
+
+        // Trả hàng lần 2: trả toàn bộ SP B (2/2 cây, đơn giá net 270k = 540k, COGS 400k -> trả lại 140k lợi nhuận)
+        await PostJsonAsync<SalesReturnDetailDto>(adminClient, "/api/sales-returns",
+            new CreateSalesReturnRequest(cust.Id, invoice.Id, txDate.AddMinutes(2), 0m, PaymentMethod.Cash, null,
+                [new CreateSalesReturnItemRequest(prodB.Id, invItemB.Id, 2m)]));
+
+        // Còn lại trên HĐ: SP A (2 * 135k = 270k, COGS = 200k -> Profit = 70k), SP B = 0k -> Tổng Profit = 70k
+        SalesInvoiceDetailDto? detail = await adminClient.GetFromJsonAsync<SalesInvoiceDetailDto>(
+            $"/api/sales-invoices/{invoice.Id}", WebJsonOptions);
+        Assert.NotNull(detail);
+        Assert.Equal(70_000m, detail.Profit);
+        Assert.Equal(70_000m, detail.Items.Single(i => i.ProductId == prodA.Id).Profit);
+        Assert.Equal(0m, detail.Items.Single(i => i.ProductId == prodB.Id).Profit);
+
+        SalesInvoiceListResponse? list = await adminClient.GetFromJsonAsync<SalesInvoiceListResponse>(
+            $"/api/sales-invoices?search={Uri.EscapeDataString(invoice.Code)}", WebJsonOptions);
+        Assert.Equal(70_000m, Assert.Single(list!.Items, x => x.Id == invoice.Id).Profit);
+
+        string fromQs = Uri.EscapeDataString(txDate.AddMinutes(-10).ToString("O", CultureInfo.InvariantCulture));
+        string toQs = Uri.EscapeDataString(now.AddMinutes(5).ToString("O", CultureInfo.InvariantCulture));
+        ProfitReportResponse? invRpt = await adminClient.GetFromJsonAsync<ProfitReportResponse>(
+            $"/api/reports/profit?dimension=Invoice&fromDate={fromQs}&toDate={toQs}&categoryId={cat.Id}", WebJsonOptions);
+        Assert.NotNull(invRpt);
+        Assert.Equal(70_000m, invRpt.Summary.GrossProfit);
+        Assert.Equal(70_000m, Assert.Single(invRpt.Items, x => x.Label == invoice.Code).GrossProfit);
+
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        AccountingDbContext scopedDb = scope.ServiceProvider.GetRequiredService<AccountingDbContext>();
+        SeedCurrentUserContext adminUserCtx = new();
+        SalesInvoiceReadService adminReadService = new(scopedDb, adminUserCtx);
+        SalesInvoiceReadDto adminReadDto = await adminReadService.GetByIdAsync(invoice.Id);
+        Assert.Equal(70_000m, adminReadDto.Profit);
+        Assert.Equal(70_000m, adminReadDto.Items.Single(i => i.ProductId == prodA.Id).Profit);
+        Assert.Equal(0m, adminReadDto.Items.Single(i => i.ProductId == prodB.Id).Profit);
+
+        SeedCurrentUserContext staffUserCtx = new();
+        staffUserCtx.SetActor(Guid.NewGuid(), "staff", UserRole.SalesStaff, canViewCostAndProfit: false, "POS-01");
+        SalesInvoiceReadService staffReadService = new(scopedDb, staffUserCtx);
+        SalesInvoiceReadDto staffReadDto = await staffReadService.GetByIdAsync(invoice.Id);
+        Assert.Null(staffReadDto.Profit);
+        Assert.All(staffReadDto.Items, i =>
+        {
+            Assert.Null(i.Profit);
+            Assert.Null(i.UnitCostSnapshot);
+        });
     }
 
     private static async Task<List<string>> RunExplainAnalyzeAsync(
