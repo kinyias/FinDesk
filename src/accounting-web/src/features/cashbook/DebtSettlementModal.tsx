@@ -151,6 +151,9 @@ export function DebtSettlementModal({
       void queryClient.invalidateQueries({ queryKey: ['sales-invoices'] });
       void queryClient.invalidateQueries({ queryKey: ['purchase-invoices'] });
       void queryClient.invalidateQueries({ queryKey: ['open-debt-invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['debt-summary-report'] });
+      void queryClient.invalidateQueries({ queryKey: ['partner-debt-ledger'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-overview'] });
       onSuccess?.();
       onClose();
     },
@@ -234,10 +237,17 @@ export function DebtSettlementModal({
       title: <div className="text-right">Còn nợ</div>,
       dataIndex: 'remainingAmount',
       key: 'remainingAmount',
-      width: 120,
+      width: 135,
       align: 'right',
-      render: (v: number) => (
-        <span className="tabular-nums font-semibold text-amber-700">{formatVnd(v)}</span>
+      render: (v: number, r) => (
+        <div className="text-right">
+          <span className="tabular-nums font-semibold text-amber-700">{formatVnd(v)}</span>
+          {(r.returnCreditAmount ?? 0) > 0 && (
+            <div className="text-[11px] text-slate-500 tabular-nums">
+              Trừ trả hàng: {formatVnd(r.returnCreditAmount!)}
+            </div>
+          )}
+        </div>
       ),
     },
     {

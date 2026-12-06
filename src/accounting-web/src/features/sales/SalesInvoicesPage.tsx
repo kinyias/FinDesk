@@ -269,7 +269,8 @@ function ExpandedSalesRow({
     },
   ];
 
-  const invoiceRemaining = Math.max(0, detail.totalAmount - detail.paidAmount);
+  const returnCredit = detail.returnCreditAmount ?? 0;
+  const invoiceRemaining = Math.max(0, detail.totalAmount - detail.paidAmount - returnCredit);
 
   return (
     <div className="bg-slate-50/90 border border-slate-200 rounded p-3 space-y-3">
@@ -428,6 +429,11 @@ function ExpandedSalesRow({
             <strong className={invoiceRemaining > 0 ? 'text-amber-700' : 'text-emerald-700'}>
               {formatVnd(invoiceRemaining)}
             </strong>
+            {returnCredit > 0 && (
+              <span className="text-xs text-slate-500 ml-1">
+                · Trừ trả hàng: {formatVnd(returnCredit)}
+              </span>
+            )}
           </span>
         </Descriptions.Item>
         {(detail.recipientName || detail.deliveryPhone || detail.deliveryAddress) && (
@@ -750,7 +756,7 @@ export function SalesInvoicesPage() {
         width: 120,
         align: 'right',
         render: (_: unknown, r) => {
-          const rem = Math.max(0, r.totalAmount - r.paidAmount);
+          const rem = Math.max(0, r.totalAmount - r.paidAmount - (r.returnCreditAmount ?? 0));
           return (
             <span
               className={`tabular-nums ${

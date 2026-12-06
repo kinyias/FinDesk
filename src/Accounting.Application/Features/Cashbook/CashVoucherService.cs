@@ -78,7 +78,8 @@ public sealed record OpenDebtInvoiceDto(
     DateTimeOffset InvoiceDate,
     decimal TotalAmount,
     decimal PaidAmount,
-    decimal RemainingAmount);
+    decimal RemainingAmount,
+    decimal ReturnCreditAmount = 0m);
 
 public sealed record PartnerOpenDebtResponse(
     Guid PartnerId,
@@ -345,7 +346,7 @@ public sealed class CashVoucherService(
         if (debtType == DebtType.Receivable)
         {
             currentDebt = partner.CurrentReceivable;
-            openInvoices = await dbContext.SalesInvoices
+            var candidates = await dbContext.SalesInvoices
                 .AsNoTracking()
                 .Where(s =>
                     s.CustomerId == partnerId &&
@@ -353,20 +354,42 @@ public sealed class CashVoucherService(
                     s.TotalAmount > s.PaidAmount)
                 .OrderBy(s => s.InvoiceDate)
                 .ThenBy(s => s.CreatedAt)
-                .Select(s => new OpenDebtInvoiceDto(
+                .Select(s => new
+                {
                     s.Id,
                     s.Code,
-                    "SalesInvoice",
                     s.InvoiceDate,
                     s.TotalAmount,
-                    s.PaidAmount,
-                    AccountingMath.RoundMoney(s.TotalAmount - s.PaidAmount)))
+                    s.PaidAmount
+                })
                 .ToListAsync(cancellationToken);
+
+            Dictionary<Guid, decimal> returnCredits = await GetSalesReturnCreditsByInvoiceIdsAsync(
+                candidates.Select(x => x.Id).ToList(),
+                cancellationToken);
+
+            openInvoices = candidates
+                .Select(s =>
+                {
+                    decimal returnCredit = returnCredits.GetValueOrDefault(s.Id);
+                    decimal remaining = Math.Max(0m, AccountingMath.RoundMoney(s.TotalAmount - s.PaidAmount - returnCredit));
+                    return new OpenDebtInvoiceDto(
+                        s.Id,
+                        s.Code,
+                        "SalesInvoice",
+                        s.InvoiceDate,
+                        s.TotalAmount,
+                        s.PaidAmount,
+                        remaining,
+                        returnCredit);
+                })
+                .Where(x => x.RemainingAmount > 0m)
+                .ToList();
         }
         else
         {
             currentDebt = partner.CurrentPayable;
-            openInvoices = await dbContext.PurchaseInvoices
+            var candidates = await dbContext.PurchaseInvoices
                 .AsNoTracking()
                 .Where(p =>
                     p.SupplierId == partnerId &&
@@ -374,15 +397,37 @@ public sealed class CashVoucherService(
                     p.TotalAmount > p.PaidAmount)
                 .OrderBy(p => p.InvoiceDate)
                 .ThenBy(p => p.CreatedAt)
-                .Select(p => new OpenDebtInvoiceDto(
+                .Select(p => new
+                {
                     p.Id,
                     p.Code,
-                    "PurchaseInvoice",
                     p.InvoiceDate,
                     p.TotalAmount,
-                    p.PaidAmount,
-                    AccountingMath.RoundMoney(p.TotalAmount - p.PaidAmount)))
+                    p.PaidAmount
+                })
                 .ToListAsync(cancellationToken);
+
+            Dictionary<Guid, decimal> returnCredits = await GetPurchaseReturnCreditsByInvoiceIdsAsync(
+                candidates.Select(x => x.Id).ToList(),
+                cancellationToken);
+
+            openInvoices = candidates
+                .Select(p =>
+                {
+                    decimal returnCredit = returnCredits.GetValueOrDefault(p.Id);
+                    decimal remaining = Math.Max(0m, AccountingMath.RoundMoney(p.TotalAmount - p.PaidAmount - returnCredit));
+                    return new OpenDebtInvoiceDto(
+                        p.Id,
+                        p.Code,
+                        "PurchaseInvoice",
+                        p.InvoiceDate,
+                        p.TotalAmount,
+                        p.PaidAmount,
+                        remaining,
+                        returnCredit);
+                })
+                .Where(x => x.RemainingAmount > 0m)
+                .ToList();
         }
 
         return new PartnerOpenDebtResponse(
@@ -686,6 +731,7 @@ public sealed class CashVoucherService(
                 throw new NotFoundException("Một hoặc nhiều hóa đơn bán hàng được chọn không tồn tại.");
             }
 
+            Dictionary<Guid, decimal> returnCredits = await GetSalesReturnCreditsByInvoiceIdsAsync(ids, cancellationToken);
             Dictionary<Guid, SalesInvoice> map = invoices.ToDictionary(x => x.Id);
             foreach (CashVoucherInvoiceAllocationInput item in requested)
             {
@@ -699,7 +745,8 @@ public sealed class CashVoucherService(
                     throw new BusinessRuleException($"Chỉ được phân bổ thanh toán vào hóa đơn đã hoàn thành ({inv.Code}).");
                 }
 
-                decimal remaining = AccountingMath.RoundMoney(inv.TotalAmount - inv.PaidAmount);
+                decimal returnCredit = returnCredits.GetValueOrDefault(inv.Id);
+                decimal remaining = Math.Max(0m, AccountingMath.RoundMoney(inv.TotalAmount - inv.PaidAmount - returnCredit));
                 decimal allocAmt = AccountingMath.RoundMoney(item.AllocatedAmount);
                 if (allocAmt > remaining)
                 {
@@ -732,12 +779,17 @@ public sealed class CashVoucherService(
                 .ThenBy(s => s.CreatedAt)
                 .ToListAsync(cancellationToken);
 
+            Dictionary<Guid, decimal> returnCredits = await GetSalesReturnCreditsByInvoiceIdsAsync(
+                openInvoices.Select(x => x.Id).ToList(),
+                cancellationToken);
+
             decimal left = totalVoucherAmount;
             foreach (SalesInvoice inv in openInvoices)
             {
                 if (left <= 0m) break;
 
-                decimal remaining = AccountingMath.RoundMoney(inv.TotalAmount - inv.PaidAmount);
+                decimal returnCredit = returnCredits.GetValueOrDefault(inv.Id);
+                decimal remaining = Math.Max(0m, AccountingMath.RoundMoney(inv.TotalAmount - inv.PaidAmount - returnCredit));
                 decimal take = Math.Min(left, remaining);
                 if (take <= 0m) continue;
 
@@ -791,6 +843,7 @@ public sealed class CashVoucherService(
                 throw new NotFoundException("Một hoặc nhiều phiếu nhập hàng được chọn không tồn tại.");
             }
 
+            Dictionary<Guid, decimal> returnCredits = await GetPurchaseReturnCreditsByInvoiceIdsAsync(ids, cancellationToken);
             Dictionary<Guid, PurchaseInvoice> map = invoices.ToDictionary(x => x.Id);
             foreach (CashVoucherInvoiceAllocationInput item in requested)
             {
@@ -804,7 +857,8 @@ public sealed class CashVoucherService(
                     throw new BusinessRuleException($"Chỉ được phân bổ trả nợ vào phiếu nhập đã hoàn thành ({inv.Code}).");
                 }
 
-                decimal remaining = AccountingMath.RoundMoney(inv.TotalAmount - inv.PaidAmount);
+                decimal returnCredit = returnCredits.GetValueOrDefault(inv.Id);
+                decimal remaining = Math.Max(0m, AccountingMath.RoundMoney(inv.TotalAmount - inv.PaidAmount - returnCredit));
                 decimal allocAmt = AccountingMath.RoundMoney(item.AllocatedAmount);
                 if (allocAmt > remaining)
                 {
@@ -837,12 +891,17 @@ public sealed class CashVoucherService(
                 .ThenBy(p => p.CreatedAt)
                 .ToListAsync(cancellationToken);
 
+            Dictionary<Guid, decimal> returnCredits = await GetPurchaseReturnCreditsByInvoiceIdsAsync(
+                openInvoices.Select(x => x.Id).ToList(),
+                cancellationToken);
+
             decimal left = totalVoucherAmount;
             foreach (PurchaseInvoice inv in openInvoices)
             {
                 if (left <= 0m) break;
 
-                decimal remaining = AccountingMath.RoundMoney(inv.TotalAmount - inv.PaidAmount);
+                decimal returnCredit = returnCredits.GetValueOrDefault(inv.Id);
+                decimal remaining = Math.Max(0m, AccountingMath.RoundMoney(inv.TotalAmount - inv.PaidAmount - returnCredit));
                 decimal take = Math.Min(left, remaining);
                 if (take <= 0m) continue;
 
@@ -950,6 +1009,59 @@ public sealed class CashVoucherService(
                 inv.UpdatedBy = actor;
             }
         }
+    }
+
+    private async Task<Dictionary<Guid, decimal>> GetSalesReturnCreditsByInvoiceIdsAsync(
+        List<Guid> invoiceIds,
+        CancellationToken cancellationToken)
+    {
+        if (invoiceIds.Count == 0)
+        {
+            return [];
+        }
+
+        var rows = await dbContext.SalesReturns
+            .AsNoTracking()
+            .Where(sr => sr.Status == InvoiceStatus.Completed && invoiceIds.Contains(sr.SalesInvoiceId))
+            .GroupBy(sr => sr.SalesInvoiceId)
+            .Select(g => new
+            {
+                InvoiceId = g.Key,
+                Credit = g.Sum(x => x.TotalAmount - x.RefundedAmount)
+            })
+            .ToListAsync(cancellationToken);
+
+        return rows.ToDictionary(
+            x => x.InvoiceId,
+            x => Math.Max(0m, AccountingMath.RoundMoney(x.Credit)));
+    }
+
+    private async Task<Dictionary<Guid, decimal>> GetPurchaseReturnCreditsByInvoiceIdsAsync(
+        List<Guid> invoiceIds,
+        CancellationToken cancellationToken)
+    {
+        if (invoiceIds.Count == 0)
+        {
+            return [];
+        }
+
+        var rows = await dbContext.PurchaseReturns
+            .AsNoTracking()
+            .Where(pr =>
+                pr.Status == InvoiceStatus.Completed &&
+                pr.PurchaseInvoiceId.HasValue &&
+                invoiceIds.Contains(pr.PurchaseInvoiceId.Value))
+            .GroupBy(pr => pr.PurchaseInvoiceId!.Value)
+            .Select(g => new
+            {
+                InvoiceId = g.Key,
+                Credit = g.Sum(x => x.TotalAmount - x.RefundedAmount)
+            })
+            .ToListAsync(cancellationToken);
+
+        return rows.ToDictionary(
+            x => x.InvoiceId,
+            x => Math.Max(0m, AccountingMath.RoundMoney(x.Credit)));
     }
 
     private static List<CashVoucherInvoiceAllocationInput> MergeAllocationInputs(

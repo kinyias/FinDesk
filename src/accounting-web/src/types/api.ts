@@ -328,6 +328,7 @@ export interface OpenDebtInvoiceDto {
   totalAmount: number;
   paidAmount: number;
   remainingAmount: number;
+  returnCreditAmount?: number;
 }
 
 export interface PartnerOpenDebtResponse {
@@ -622,6 +623,7 @@ export interface SalesInvoiceSummaryDto {
   cancelReason: string | null;
   createdAt: string;
   createdBy: string;
+  returnCreditAmount?: number;
 }
 
 export interface SalesInvoiceListResponse {
@@ -686,6 +688,7 @@ export interface SalesInvoiceDetailDto {
   createdBy: string;
   items: SalesInvoiceItemDetailDto[];
   paymentVouchers: SalesInvoicePaymentVoucherDto[];
+  returnCreditAmount?: number;
 }
 
 export interface SaveSalesInvoiceItemRequest {

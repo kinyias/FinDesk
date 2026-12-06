@@ -196,6 +196,151 @@ public sealed class CashbookAndDebtSettlementTests(FinDeskWebApplicationFactory 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, dupCancel.StatusCode);
     }
 
+    [Fact]
+    public async Task OpenInvoicesAndFifoAllocation_DeductsUnrefundedSalesAndPurchaseReturns()
+    {
+        using HttpClient client = factory.CreateClient();
+        AuthResponse adminAuth = await LoginAsync(client, "admin", "Admin@123");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAuth.AccessToken);
+
+        string tag = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        DateTimeOffset d1 = new(2026, 7, 10, 9, 0, 0, TimeSpan.FromHours(7));
+        DateTimeOffset d2 = d1.AddDays(1);
+
+        List<UnitDto>? units = await client.GetFromJsonAsync<List<UnitDto>>("/api/units", WebJsonOptions);
+        Guid unitId = units![0].Id;
+
+        PartnerDto supplier = await PostJsonAsync<PartnerDto>(client, "/api/partners", new CreatePartnerRequest(
+            null, $"NCC Trả Hàng {tag}", PartnerType.Supplier, $"0971{tag}", null, null, null, null, 0m, 0m));
+
+        PartnerDto customer = await PostJsonAsync<PartnerDto>(client, "/api/partners", new CreatePartnerRequest(
+            null, $"KH Trả Hàng {tag}", PartnerType.Customer, $"0972{tag}", null, null, null, null, 0m, 0m));
+
+        ProductSummaryDto product = await PostJsonAsync<ProductSummaryDto>(client, "/api/products", new CreateProductRequest(
+            $"RT-{tag}", null, $"Sơn công trình {tag}", null, unitId, 200_000m, 1m, null, null, 0m, 0m));
+
+        // 1. Nhập kho 10 đơn vị (1.000.000 đ, ghi nợ NCC 100%)
+        PurchaseInvoiceDetailDto pn1 = await PostJsonAsync<PurchaseInvoiceDetailDto>(client, "/api/purchase-invoices/complete",
+            new SavePurchaseInvoiceRequest(
+                supplier.Id, d1, 0m, 0m, 0m, PaymentMethod.Cash, "PN trả hàng",
+                [new SavePurchaseInvoiceItemRequest(product.Id, 10m, 100_000m, 0m)]));
+
+        // 2. Bán 2 hóa đơn ghi nợ: HD-1 = 1.000.000 (trả trước 400.000 -> còn 600.000), HD-2 = 400.000 -> tổng nợ 1.000.000
+        SalesInvoiceDetailDto hd1 = await PostJsonAsync<SalesInvoiceDetailDto>(client, "/api/sales-invoices/complete",
+            new SaveSalesInvoiceRequest(
+                customer.Id, d1.AddHours(1), null, null, null, 0m, 400_000m, PaymentMethod.Cash, "HD 1",
+                [new SaveSalesInvoiceItemRequest(product.Id, 5m, 200_000m, 0m)]));
+
+        SalesInvoiceDetailDto hd2 = await PostJsonAsync<SalesInvoiceDetailDto>(client, "/api/sales-invoices/complete",
+            new SaveSalesInvoiceRequest(
+                customer.Id, d2, null, null, null, 0m, 0m, PaymentMethod.Cash, "HD 2",
+                [new SaveSalesInvoiceItemRequest(product.Id, 2m, 200_000m, 0m)]));
+
+        // 3. Khách trả 1 sản phẩm từ HD-1 (200.000 đ), không hoàn tiền mặt (trừ công nợ) -> CurrentReceivable = 800.000
+        SalesReturnDetailDto salesReturn = await PostJsonAsync<SalesReturnDetailDto>(client, "/api/sales-returns",
+            new CreateSalesReturnRequest(
+                customer.Id,
+                hd1.Id,
+                d2.AddHours(1),
+                RefundedAmount: 0m,
+                PaymentMethod.Cash,
+                $"Khách trả 1 đơn vị {tag}",
+                [new CreateSalesReturnItemRequest(product.Id, hd1.Items[0].Id, 1m)]));
+        Assert.Equal(200_000m, salesReturn.TotalAmount);
+
+        PartnerOpenDebtResponse? openSales = await client.GetFromJsonAsync<PartnerOpenDebtResponse>(
+            $"/api/cash-vouchers/open-invoices/{customer.Id}?debtType=Receivable", WebJsonOptions);
+        Assert.NotNull(openSales);
+        Assert.Equal(800_000m, openSales.CurrentPartnerDebt);
+        Assert.Equal(2, openSales.OpenInvoices.Count);
+
+        OpenDebtInvoiceDto openHd1 = openSales.OpenInvoices.Single(x => x.InvoiceId == hd1.Id);
+        OpenDebtInvoiceDto openHd2 = openSales.OpenInvoices.Single(x => x.InvoiceId == hd2.Id);
+        Assert.Equal(200_000m, openHd1.ReturnCreditAmount);
+        Assert.Equal(400_000m, openHd1.RemainingAmount);
+        Assert.Equal(0m, openHd2.ReturnCreditAmount);
+        Assert.Equal(400_000m, openHd2.RemainingAmount);
+
+        SalesInvoiceDetailDto? hd1Detail = await client.GetFromJsonAsync<SalesInvoiceDetailDto>($"/api/sales-invoices/{hd1.Id}", WebJsonOptions);
+        Assert.Equal(200_000m, hd1Detail!.ReturnCreditAmount);
+
+        // Không cho phép phân bổ vượt quá RemainingAmount mới (400.000) trên HD-1
+        HttpResponseMessage overAllocResp = await client.PostAsJsonAsync("/api/cash-vouchers",
+            new CreateCashVoucherRequest(
+                VoucherType.Receipt,
+                VoucherCategory.CustomerDebtCollection,
+                customer.Id,
+                500_000m,
+                PaymentMethod.Cash,
+                d2.AddHours(2),
+                "Thu vượt số còn nợ sau trả hàng",
+                AutoAllocateFifo: false,
+                InvoiceAllocations: [new CashVoucherInvoiceAllocationInput(hd1.Id, 500_000m)]),
+            WebJsonOptions);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, overAllocResp.StatusCode);
+
+        // Thu nợ FIFO đúng bằng CurrentPartnerDebt (800.000) -> tất toán sạch cả HD-1 (400k) và HD-2 (400k)
+        CashVoucherDto settleAllSales = await PostJsonAsync<CashVoucherDto>(client, "/api/cash-vouchers",
+            new CreateCashVoucherRequest(
+                VoucherType.Receipt,
+                VoucherCategory.CustomerDebtCollection,
+                customer.Id,
+                800_000m,
+                PaymentMethod.Cash,
+                d2.AddHours(3),
+                $"Thu hết nợ {tag}",
+                AutoAllocateFifo: true));
+
+        Assert.Equal(2, settleAllSales.Allocations.Count);
+        Assert.Contains(settleAllSales.Allocations, a => a.InvoiceId == hd1.Id && a.AllocatedAmount == 400_000m);
+        Assert.Contains(settleAllSales.Allocations, a => a.InvoiceId == hd2.Id && a.AllocatedAmount == 400_000m);
+
+        PartnerOpenDebtResponse? openSalesAfter = await client.GetFromJsonAsync<PartnerOpenDebtResponse>(
+            $"/api/cash-vouchers/open-invoices/{customer.Id}?debtType=Receivable", WebJsonOptions);
+        Assert.Equal(0m, openSalesAfter!.CurrentPartnerDebt);
+        Assert.Empty(openSalesAfter.OpenInvoices);
+
+        // 4. Trả hàng nhập NCC 2 đơn vị từ PN-1 (200.000 đ), không hoàn tiền mặt -> CurrentPayable = 800.000
+        PurchaseReturnDetailDto purchaseReturn = await PostJsonAsync<PurchaseReturnDetailDto>(client, "/api/purchase-returns",
+            new CreatePurchaseReturnRequest(
+                supplier.Id,
+                pn1.Id,
+                d2.AddHours(4),
+                RefundedAmount: 0m,
+                PaymentMethod.Cash,
+                $"Trả NCC 2 đơn vị {tag}",
+                [new CreatePurchaseReturnItemRequest(product.Id, pn1.Items[0].Id, 2m)]));
+        Assert.Equal(200_000m, purchaseReturn.TotalAmount);
+
+        PartnerOpenDebtResponse? openPurchases = await client.GetFromJsonAsync<PartnerOpenDebtResponse>(
+            $"/api/cash-vouchers/open-invoices/{supplier.Id}?debtType=Payable", WebJsonOptions);
+        Assert.NotNull(openPurchases);
+        Assert.Equal(800_000m, openPurchases.CurrentPartnerDebt);
+        OpenDebtInvoiceDto openPn1 = Assert.Single(openPurchases.OpenInvoices);
+        Assert.Equal(200_000m, openPn1.ReturnCreditAmount);
+        Assert.Equal(800_000m, openPn1.RemainingAmount);
+
+        // Trả nợ FIFO 800.000 -> tất toán sạch PN-1
+        CashVoucherDto settlePurchase = await PostJsonAsync<CashVoucherDto>(client, "/api/cash-vouchers",
+            new CreateCashVoucherRequest(
+                VoucherType.Payment,
+                VoucherCategory.SupplierDebtPayment,
+                supplier.Id,
+                800_000m,
+                PaymentMethod.Cash,
+                d2.AddHours(5),
+                $"Trả hết nợ NCC {tag}",
+                AutoAllocateFifo: true));
+
+        Assert.Single(settlePurchase.Allocations);
+        Assert.Equal(800_000m, settlePurchase.Allocations[0].AllocatedAmount);
+
+        PartnerOpenDebtResponse? openPurchasesAfter = await client.GetFromJsonAsync<PartnerOpenDebtResponse>(
+            $"/api/cash-vouchers/open-invoices/{supplier.Id}?debtType=Payable", WebJsonOptions);
+        Assert.Equal(0m, openPurchasesAfter!.CurrentPartnerDebt);
+        Assert.Empty(openPurchasesAfter.OpenInvoices);
+    }
+
     private static async Task<AuthResponse> LoginAsync(HttpClient client, string username, string password)
     {
         HttpResponseMessage resp = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(username, password));

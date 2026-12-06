@@ -46,7 +46,8 @@ public sealed record SalesInvoiceSummaryDto(
     string? Notes,
     string? CancelReason,
     DateTimeOffset CreatedAt,
-    string CreatedBy);
+    string CreatedBy,
+    decimal ReturnCreditAmount = 0m);
 
 public sealed record SalesInvoiceListResponse(
     int TotalCount,
@@ -106,7 +107,8 @@ public sealed record SalesInvoiceDetailDto(
     DateTimeOffset CreatedAt,
     string CreatedBy,
     IReadOnlyList<SalesInvoiceItemDetailDto> Items,
-    IReadOnlyList<SalesInvoicePaymentVoucherDto> PaymentVouchers);
+    IReadOnlyList<SalesInvoicePaymentVoucherDto> PaymentVouchers,
+    decimal ReturnCreditAmount = 0m);
 
 public sealed record SaveSalesInvoiceItemRequest(
     Guid ProductId,
@@ -328,6 +330,23 @@ public sealed class SalesInvoiceService(
             })
             .ToListAsync(cancellationToken);
 
+        List<Guid> invoiceIds = rows.Select(r => r.Id).ToList();
+        Dictionary<Guid, decimal> returnCredits = invoiceIds.Count == 0
+            ? []
+            : (await dbContext.SalesReturns
+                .AsNoTracking()
+                .Where(sr => sr.Status == InvoiceStatus.Completed && invoiceIds.Contains(sr.SalesInvoiceId))
+                .GroupBy(sr => sr.SalesInvoiceId)
+                .Select(g => new
+                {
+                    InvoiceId = g.Key,
+                    Credit = g.Sum(x => x.TotalAmount - x.RefundedAmount)
+                })
+                .ToListAsync(cancellationToken))
+                .ToDictionary(
+                    x => x.InvoiceId,
+                    x => Math.Max(0m, AccountingMath.RoundMoney(x.Credit)));
+
         List<SalesInvoiceSummaryDto> items = rows
             .Select(r =>
             {
@@ -354,7 +373,8 @@ public sealed class SalesInvoiceService(
                     r.Notes,
                     r.CancelReason,
                     r.CreatedAt,
-                    r.CreatedBy);
+                    r.CreatedBy,
+                    returnCredits.GetValueOrDefault(r.Id));
             })
             .ToList();
 
@@ -1402,6 +1422,12 @@ public sealed class SalesInvoiceService(
                 invoice.TotalAmount - items.Sum(i => i.Quantity * (i.UnitCostSnapshot ?? 0m)))
             : null;
 
+        decimal returnCreditAmount = Math.Max(0m, AccountingMath.RoundMoney(
+            await dbContext.SalesReturns
+                .AsNoTracking()
+                .Where(sr => sr.SalesInvoiceId == id && sr.Status == InvoiceStatus.Completed)
+                .SumAsync(sr => (decimal?)(sr.TotalAmount - sr.RefundedAmount), cancellationToken) ?? 0m));
+
         return new SalesInvoiceDetailDto(
             invoice.Id,
             invoice.Code,
@@ -1428,7 +1454,8 @@ public sealed class SalesInvoiceService(
             invoice.CreatedAt,
             invoice.CreatedBy,
             items,
-            paymentVouchers);
+            paymentVouchers,
+            returnCreditAmount);
     }
 
     private async Task<string> GenerateNextInvoiceCodeAsync(DateTimeOffset invoiceDate, CancellationToken cancellationToken)

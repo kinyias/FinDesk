@@ -91,11 +91,19 @@ export function SalesReturnEditorPage() {
     onSuccess: (created) => {
       void message.success(`Đã lập phiếu khách trả hàng ${created.code} (${formatVnd(created.totalAmount)}).`);
       void queryClient.invalidateQueries({ queryKey: ['sales-returns'] });
+      void queryClient.invalidateQueries({ queryKey: ['sales-returnable'] });
       void queryClient.invalidateQueries({ queryKey: ['sales-invoices'] });
       void queryClient.invalidateQueries({ queryKey: ['products'] });
       void queryClient.invalidateQueries({ queryKey: ['products-quick-search'] });
       void queryClient.invalidateQueries({ queryKey: ['partners'] });
       void queryClient.invalidateQueries({ queryKey: ['cash-vouchers'] });
+      void queryClient.invalidateQueries({ queryKey: ['open-debt-invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['debt-summary-report'] });
+      void queryClient.invalidateQueries({ queryKey: ['partner-debt-ledger'] });
+      void queryClient.invalidateQueries({ queryKey: ['inventory-summary-report'] });
+      void queryClient.invalidateQueries({ queryKey: ['product-stock-card'] });
+      void queryClient.invalidateQueries({ queryKey: ['profit-report'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-overview'] });
       navigate('/returns?tab=sales');
     },
     onError: (err) => {

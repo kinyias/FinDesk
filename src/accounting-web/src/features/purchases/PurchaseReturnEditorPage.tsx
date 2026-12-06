@@ -94,10 +94,18 @@ export function PurchaseReturnEditorPage() {
     mutationFn: apiEndpoints.createPurchaseReturn,
     onSuccess: (created) => {
       void queryClient.invalidateQueries({ queryKey: ['purchase-returns'] });
+      void queryClient.invalidateQueries({ queryKey: ['purchase-returnable'] });
       void queryClient.invalidateQueries({ queryKey: ['purchase-invoices'] });
       void queryClient.invalidateQueries({ queryKey: ['products'] });
       void queryClient.invalidateQueries({ queryKey: ['partners'] });
       void queryClient.invalidateQueries({ queryKey: ['cash-vouchers'] });
+      void queryClient.invalidateQueries({ queryKey: ['open-debt-invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['debt-summary-report'] });
+      void queryClient.invalidateQueries({ queryKey: ['partner-debt-ledger'] });
+      void queryClient.invalidateQueries({ queryKey: ['inventory-summary-report'] });
+      void queryClient.invalidateQueries({ queryKey: ['product-stock-card'] });
+      void queryClient.invalidateQueries({ queryKey: ['profit-report'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-overview'] });
       message.success(`Đã lập phiếu trả hàng nhập ${created.code}.`);
       navigate('/returns');
     },
