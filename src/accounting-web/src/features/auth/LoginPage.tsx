@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Alert, Button, Form, Input, Modal, Tag } from 'antd';
+import { Alert, Button, Form, Input, Modal, Tabs, Tag } from 'antd';
 import {
   CheckCircleOutlined,
   DesktopOutlined,
+  KeyOutlined,
   LockOutlined,
+  SendOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import { apiEndpoints } from '../../api/endpoints';
@@ -25,8 +27,25 @@ export function LoginPage() {
   const isDesktopShell = useAppConfigStore((s) => s.isDesktopShell);
   const setServerUrl = useAppConfigStore((s) => s.setServerUrl);
 
+  const [loginForm] = Form.useForm<{ username: string; password: string }>();
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const [forgotModalOpen, setForgotModalOpen] = useState(false);
+  const [forgotTab, setForgotTab] = useState<'request' | 'code'>('request');
+  const [requestForm] = Form.useForm<{ username: string; note?: string }>();
+  const [codeForm] = Form.useForm<{
+    username: string;
+    resetCode: string;
+    newPassword: string;
+    confirmPassword: string;
+  }>();
+  const [requestSubmitting, setRequestSubmitting] = useState(false);
+  const [requestFeedback, setRequestFeedback] = useState<string | null>(null);
+  const [requestError, setRequestError] = useState<string | null>(null);
+  const [resetSubmitting, setResetSubmitting] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
 
   const [lanModalOpen, setLanModalOpen] = useState(false);
   const [draftServerUrl, setDraftServerUrl] = useState(serverUrl);
@@ -41,6 +60,7 @@ export function LoginPage() {
   const onFinish = async (values: { username: string; password: string }) => {
     setSubmitting(true);
     setErrorMsg(null);
+    setSuccessMsg(null);
     try {
       const auth = await apiEndpoints.login(values);
       setAuth(auth);
@@ -49,6 +69,68 @@ export function LoginPage() {
       setErrorMsg(getApiErrorMessage(error, 'Đăng nhập thất bại.'));
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleOpenForgotModal = () => {
+    const currentUsername = (loginForm.getFieldValue('username') as string | undefined)?.trim() ?? '';
+    setForgotTab('request');
+    setRequestFeedback(null);
+    setRequestError(null);
+    setResetError(null);
+    requestForm.setFieldsValue({ username: currentUsername, note: '' });
+    codeForm.setFieldsValue({
+      username: currentUsername,
+      resetCode: '',
+      newPassword: '',
+      confirmPassword: '',
+    });
+    setForgotModalOpen(true);
+  };
+
+  const handleRequestReset = async (values: { username: string; note?: string }) => {
+    setRequestSubmitting(true);
+    setRequestError(null);
+    setRequestFeedback(null);
+    try {
+      const res = await apiEndpoints.forgotPassword({
+        username: values.username.trim(),
+        note: values.note?.trim() || null,
+      });
+      setRequestFeedback(res.message);
+      codeForm.setFieldValue('username', values.username.trim());
+    } catch (error) {
+      setRequestError(getApiErrorMessage(error, 'Không thể gửi yêu cầu đặt lại mật khẩu.'));
+    } finally {
+      setRequestSubmitting(false);
+    }
+  };
+
+  const handleResetWithCode = async (values: {
+    username: string;
+    resetCode: string;
+    newPassword: string;
+    confirmPassword: string;
+  }) => {
+    setResetSubmitting(true);
+    setResetError(null);
+    try {
+      await apiEndpoints.resetPasswordWithCode({
+        username: values.username.trim(),
+        resetCode: values.resetCode.trim(),
+        newPassword: values.newPassword,
+      });
+      setForgotModalOpen(false);
+      loginForm.setFieldsValue({
+        username: values.username.trim(),
+        password: '',
+      });
+      setErrorMsg(null);
+      setSuccessMsg('Đặt lại mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới.');
+    } catch (error) {
+      setResetError(getApiErrorMessage(error, 'Không thể đặt lại mật khẩu. Vui lòng kiểm tra mã đặt lại.'));
+    } finally {
+      setResetSubmitting(false);
     }
   };
 
@@ -127,6 +209,15 @@ export function LoginPage() {
             </p>
           </div>
 
+          {successMsg && (
+            <Alert
+              type="success"
+              showIcon
+              message={successMsg}
+              className="mb-4"
+            />
+          )}
+
           {errorMsg && (
             <Alert
               type="error"
@@ -136,7 +227,7 @@ export function LoginPage() {
             />
           )}
 
-          <Form layout="vertical" onFinish={onFinish} size="large" requiredMark={false}>
+          <Form form={loginForm} layout="vertical" onFinish={onFinish} size="large" requiredMark={false}>
             <Form.Item
               name="username"
               label={<span className="text-xs font-medium text-slate-700">Tên đăng nhập</span>}
@@ -152,7 +243,18 @@ export function LoginPage() {
 
             <Form.Item
               name="password"
-              label={<span className="text-xs font-medium text-slate-700">Mật khẩu</span>}
+              label={
+                <div className="w-full flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-slate-700">Mật khẩu</span>
+                  <button
+                    type="button"
+                    onClick={handleOpenForgotModal}
+                    className="text-xs font-medium text-[#0070F4] hover:text-[#0052CC] bg-transparent border-0 p-0 cursor-pointer"
+                  >
+                    Quên mật khẩu?
+                  </button>
+                </div>
+              }
               rules={[{ required: true, message: 'Vui lòng nhập mật khẩu' }]}
             >
               <Input.Password
@@ -226,6 +328,184 @@ export function LoginPage() {
             />
           )}
         </div>
+      </Modal>
+
+      <Modal
+        title={
+          <span className="flex items-center gap-2">
+            <KeyOutlined className="text-[#0070F4]" />
+            Đặt lại mật khẩu tài khoản
+          </span>
+        }
+        open={forgotModalOpen}
+        onCancel={() => setForgotModalOpen(false)}
+        footer={null}
+        destroyOnClose
+      >
+        <Tabs
+          activeKey={forgotTab}
+          onChange={(k) => setForgotTab(k as 'request' | 'code')}
+          items={[
+            {
+              key: 'request',
+              label: '1. Gửi yêu cầu tới Quản trị viên',
+              children: (
+                <div className="space-y-3 pt-1">
+                  <p className="text-xs text-slate-600 m-0">
+                    FinDesk vận hành nội bộ trên mạng LAN. Hãy gửi yêu cầu để Quản trị viên cấp mã
+                    đặt lại mật khẩu một lần hoặc đặt lại mật khẩu tạm thời cho bạn.
+                  </p>
+
+                  {requestError && <Alert type="error" showIcon message={requestError} />}
+                  {requestFeedback && (
+                    <Alert
+                      type="success"
+                      showIcon
+                      message={requestFeedback}
+                      action={
+                        <Button
+                          size="small"
+                          type="link"
+                          onClick={() => setForgotTab('code')}
+                        >
+                          Nhập mã đặt lại →
+                        </Button>
+                      }
+                    />
+                  )}
+
+                  <Form
+                    form={requestForm}
+                    layout="vertical"
+                    onFinish={(vals) => void handleRequestReset(vals)}
+                    requiredMark={false}
+                  >
+                    <Form.Item
+                      name="username"
+                      label={<span className="text-xs font-medium">Tên đăng nhập</span>}
+                      rules={[{ required: true, message: 'Vui lòng nhập tên đăng nhập' }]}
+                    >
+                      <Input
+                        prefix={<UserOutlined className="text-slate-400" />}
+                        placeholder="Nhập tên đăng nhập cần đặt lại mật khẩu"
+                      />
+                    </Form.Item>
+                    <Form.Item
+                      name="note"
+                      label={<span className="text-xs font-medium">Ghi chú (tùy chọn)</span>}
+                    >
+                      <Input.TextArea
+                        rows={2}
+                        maxLength={300}
+                        placeholder="VD: Quên mật khẩu máy thu ngân quầy 1 — Nguyễn Văn A"
+                      />
+                    </Form.Item>
+                    <div className="flex justify-end gap-2">
+                      <Button onClick={() => setForgotModalOpen(false)}>Đóng</Button>
+                      <Button
+                        type="primary"
+                        htmlType="submit"
+                        icon={<SendOutlined />}
+                        loading={requestSubmitting}
+                      >
+                        Gửi yêu cầu
+                      </Button>
+                    </div>
+                  </Form>
+                </div>
+              ),
+            },
+            {
+              key: 'code',
+              label: '2. Đã có mã đặt lại',
+              children: (
+                <div className="space-y-3 pt-1">
+                  <p className="text-xs text-slate-600 m-0">
+                    Nhập mã đặt lại 8 ký tự do Quản trị viên cấp (có hiệu lực 15 phút) để tự đặt
+                    mật khẩu mới.
+                  </p>
+
+                  {resetError && <Alert type="error" showIcon message={resetError} />}
+
+                  <Form
+                    form={codeForm}
+                    layout="vertical"
+                    onFinish={(vals) => void handleResetWithCode(vals)}
+                    requiredMark={false}
+                  >
+                    <Form.Item
+                      name="username"
+                      label={<span className="text-xs font-medium">Tên đăng nhập</span>}
+                      rules={[{ required: true, message: 'Vui lòng nhập tên đăng nhập' }]}
+                    >
+                      <Input
+                        prefix={<UserOutlined className="text-slate-400" />}
+                        placeholder="Nhập tên đăng nhập"
+                      />
+                    </Form.Item>
+                    <Form.Item
+                      name="resetCode"
+                      label={<span className="text-xs font-medium">Mã đặt lại mật khẩu</span>}
+                      rules={[{ required: true, message: 'Vui lòng nhập mã đặt lại mật khẩu' }]}
+                    >
+                      <Input
+                        prefix={<KeyOutlined className="text-slate-400" />}
+                        placeholder="VD: ABCD-EFGH"
+                        className="font-mono uppercase tracking-wider"
+                      />
+                    </Form.Item>
+                    <Form.Item
+                      name="newPassword"
+                      label={<span className="text-xs font-medium">Mật khẩu mới</span>}
+                      rules={[
+                        { required: true, message: 'Vui lòng nhập mật khẩu mới' },
+                        { min: 6, message: 'Mật khẩu mới tối thiểu 6 ký tự' },
+                      ]}
+                    >
+                      <Input.Password
+                        prefix={<LockOutlined className="text-slate-400" />}
+                        placeholder="Tối thiểu 6 ký tự"
+                        autoComplete="new-password"
+                      />
+                    </Form.Item>
+                    <Form.Item
+                      name="confirmPassword"
+                      label={<span className="text-xs font-medium">Xác nhận mật khẩu mới</span>}
+                      dependencies={['newPassword']}
+                      rules={[
+                        { required: true, message: 'Vui lòng xác nhận mật khẩu mới' },
+                        ({ getFieldValue }) => ({
+                          validator(_, value) {
+                            if (!value || getFieldValue('newPassword') === value) {
+                              return Promise.resolve();
+                            }
+                            return Promise.reject(new Error('Mật khẩu xác nhận không khớp'));
+                          },
+                        }),
+                      ]}
+                    >
+                      <Input.Password
+                        prefix={<LockOutlined className="text-slate-400" />}
+                        placeholder="Nhập lại mật khẩu mới"
+                        autoComplete="new-password"
+                      />
+                    </Form.Item>
+                    <div className="flex justify-end gap-2">
+                      <Button onClick={() => setForgotModalOpen(false)}>Đóng</Button>
+                      <Button
+                        type="primary"
+                        htmlType="submit"
+                        loading={resetSubmitting}
+                      >
+                        Đặt lại mật khẩu
+                      </Button>
+                    </div>
+                  </Form>
+                </div>
+              ),
+            },
+          ]}
+        />
       </Modal>
     </div>
   );

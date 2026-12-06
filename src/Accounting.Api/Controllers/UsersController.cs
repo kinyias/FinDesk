@@ -1,14 +1,18 @@
+using Accounting.Api.Hubs;
 using Accounting.Application.Features.Users;
 using Accounting.Application.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 
 namespace Accounting.Api.Controllers;
 
 [ApiController]
 [Route("api/users")]
 [Authorize(Policy = PolicyNames.RequireAdmin)]
-public sealed class UsersController(IUserService userService) : ControllerBase
+public sealed class UsersController(
+    IUserService userService,
+    IHubContext<LanSyncHub> hubContext) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<UserDto>>> GetAll(CancellationToken cancellationToken)
@@ -50,6 +54,49 @@ public sealed class UsersController(IUserService userService) : ControllerBase
         CancellationToken cancellationToken)
     {
         await userService.ResetPasswordAsync(id, request, cancellationToken);
+        await hubContext.Clients.Group("Admins").SendAsync("PasswordResetRequestsUpdated", cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("{id:guid}/reset-code")]
+    public async Task<ActionResult<IssueResetCodeResponse>> IssueResetCode(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        IssueResetCodeResponse result = await userService.IssuePasswordResetCodeAsync(id, null, cancellationToken);
+        await hubContext.Clients.Group("Admins").SendAsync("PasswordResetRequestsUpdated", cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpGet("password-reset-requests")]
+    public async Task<ActionResult<IReadOnlyList<PasswordResetRequestDto>>> GetPasswordResetRequests(
+        [FromQuery] bool includeClosed = false,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<PasswordResetRequestDto> items =
+            await userService.GetPasswordResetRequestsAsync(includeClosed, cancellationToken);
+        return Ok(items);
+    }
+
+    [HttpPost("password-reset-requests/{requestId:guid}/issue-code")]
+    public async Task<ActionResult<IssueResetCodeResponse>> IssueResetCodeForRequest(
+        Guid requestId,
+        [FromQuery] Guid userId,
+        CancellationToken cancellationToken)
+    {
+        IssueResetCodeResponse result = await userService.IssuePasswordResetCodeAsync(userId, requestId, cancellationToken);
+        await hubContext.Clients.Group("Admins").SendAsync("PasswordResetRequestsUpdated", cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpPost("password-reset-requests/{requestId:guid}/reject")]
+    public async Task<IActionResult> RejectPasswordResetRequest(
+        Guid requestId,
+        [FromBody] RejectPasswordResetRequest? request,
+        CancellationToken cancellationToken)
+    {
+        await userService.RejectPasswordResetRequestAsync(requestId, request ?? new RejectPasswordResetRequest(), cancellationToken);
+        await hubContext.Clients.Group("Admins").SendAsync("PasswordResetRequestsUpdated", cancellationToken);
         return NoContent();
     }
 

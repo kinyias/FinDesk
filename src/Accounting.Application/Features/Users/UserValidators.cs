@@ -60,6 +60,15 @@ public sealed class ResetPasswordRequestValidator : AbstractValidator<ResetPassw
         RuleFor(x => x.NewPassword)
             .NotEmpty().WithMessage("Mật khẩu mới không được để trống.")
             .MinimumLength(6).WithMessage("Mật khẩu mới tối thiểu 6 ký tự.")
-            .MaximumLength(128);
+            .MaximumLength(128).WithMessage("Mật khẩu mới tối đa 128 ký tự.");
+    }
+}
+
+public sealed class RejectPasswordResetRequestValidator : AbstractValidator<RejectPasswordResetRequest>
+{
+    public RejectPasswordResetRequestValidator()
+    {
+        RuleFor(x => x.Reason)
+            .MaximumLength(300).WithMessage("Lý do từ chối tối đa 300 ký tự.");
     }
 }

@@ -133,6 +133,33 @@ public sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refresh
     }
 }
 
+public sealed class PasswordResetRequestConfiguration : IEntityTypeConfiguration<PasswordResetRequest>
+{
+    public void Configure(EntityTypeBuilder<PasswordResetRequest> builder)
+    {
+        builder.ToTable("PasswordResetRequests");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(x => x.RequestNote).HasMaxLength(300);
+        builder.Property(x => x.RequestedByIp).HasMaxLength(64);
+        builder.Property(x => x.RequestedByMachine).HasMaxLength(128);
+        builder.Property(x => x.TokenHash).HasMaxLength(128);
+        builder.Property(x => x.IssuedByUserName).HasMaxLength(100);
+        builder.Property(x => x.CompletedByIp).HasMaxLength(64);
+        builder.Property(x => x.RejectionReason).HasMaxLength(300);
+
+        builder.HasOne(x => x.User)
+            .WithMany(x => x.PasswordResetRequests)
+            .HasForeignKey(x => x.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasIndex(x => new { x.UserId, x.Status });
+        builder.HasIndex(x => new { x.Status, x.RequestedAt });
+        builder.HasIndex(x => x.ExpiresAt);
+    }
+}
+
 public sealed class SystemSettingConfiguration : IEntityTypeConfiguration<SystemSetting>
 {
     public void Configure(EntityTypeBuilder<SystemSetting> builder)

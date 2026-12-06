@@ -74,3 +74,12 @@ public enum UserRole
     Accountant = 2,
     SalesStaff = 3
 }
+
+public enum PasswordResetStatus
+{
+    Pending = 1,
+    CodeIssued = 2,
+    Completed = 3,
+    Rejected = 4,
+    Revoked = 5
+}

@@ -132,6 +132,13 @@ class LanSignalRClient {
       this.scheduleInvalidations(['sales-invoices', 'partners', 'cash-vouchers']);
     });
 
+    conn.on('PasswordResetRequestsUpdated', () => {
+      if (this.connection !== conn) {
+        return;
+      }
+      this.scheduleInvalidations(['password-reset-requests']);
+    });
+
     conn.onreconnecting((err) => {
       if (this.connection === conn) {
         useLanStatusStore

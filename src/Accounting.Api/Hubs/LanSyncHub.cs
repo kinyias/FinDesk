@@ -76,6 +76,11 @@ public sealed class LanSyncHub(ILanConnectionTracker tracker) : Hub
             DateTimeOffset.UtcNow);
 
         tracker.Register(client);
+        if (string.Equals(role, RoleNames.Admin, StringComparison.OrdinalIgnoreCase))
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, "Admins", Context.ConnectionAborted);
+        }
+
         await Clients.All.SendAsync("ClientsUpdated", tracker.GetOnlineClients(), Context.ConnectionAborted);
         await base.OnConnectedAsync();
     }

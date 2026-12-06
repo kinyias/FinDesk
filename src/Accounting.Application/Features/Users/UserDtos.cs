@@ -18,7 +18,8 @@ public sealed record UserDto(
     bool CanViewCostAndProfit,
     bool IsActive,
     DateTimeOffset? LastLoginAt,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    bool MustChangePassword = false);
 
 public sealed record CreateUserRequest(
     string Username,
@@ -36,4 +37,33 @@ public sealed record UpdateUserRequest(
     Guid RoleId,
     bool IsActive);
 
-public sealed record ResetPasswordRequest(string NewPassword);
+public sealed record ResetPasswordRequest(
+    string NewPassword,
+    bool RequireChangeOnNextLogin = false);
+
+public sealed record IssueResetCodeResponse(
+    Guid RequestId,
+    Guid UserId,
+    string Username,
+    string FullName,
+    string ResetCode,
+    DateTimeOffset ExpiresAt);
+
+public sealed record PasswordResetRequestDto(
+    Guid Id,
+    Guid UserId,
+    string Username,
+    string FullName,
+    string RoleName,
+    string Status,
+    string? RequestNote,
+    string? RequestedByIp,
+    string? RequestedByMachine,
+    DateTimeOffset RequestedAt,
+    string? IssuedByUserName,
+    DateTimeOffset? IssuedAt,
+    DateTimeOffset? ExpiresAt,
+    DateTimeOffset? CompletedAt,
+    string? RejectionReason);
+
+public sealed record RejectPasswordResetRequest(string? Reason = null);

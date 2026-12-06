@@ -10,6 +10,7 @@ export interface CurrentUserDto {
   canViewCostAndProfit: boolean;
   isActive: boolean;
   lastLoginAt: string | null;
+  mustChangePassword?: boolean;
 }
 
 export interface AuthResponse {
@@ -22,6 +23,26 @@ export interface AuthResponse {
 export interface LoginRequest {
   username: string;
   password: string;
+}
+
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export interface ForgotPasswordRequest {
+  username: string;
+  note?: string | null;
+}
+
+export interface ForgotPasswordResponse {
+  message: string;
+}
+
+export interface ResetPasswordWithCodeRequest {
+  username: string;
+  resetCode: string;
+  newPassword: string;
 }
 
 export interface RoleDto {
@@ -44,6 +65,34 @@ export interface UserDto {
   isActive: boolean;
   lastLoginAt: string | null;
   createdAt: string;
+  mustChangePassword?: boolean;
+}
+
+export interface IssueResetCodeResponse {
+  requestId: string;
+  userId: string;
+  username: string;
+  fullName: string;
+  resetCode: string;
+  expiresAt: string;
+}
+
+export interface PasswordResetRequestDto {
+  id: string;
+  userId: string;
+  username: string;
+  fullName: string;
+  roleName: string;
+  status: 'Pending' | 'CodeIssued' | 'Completed' | 'Rejected' | 'Revoked' | string;
+  requestNote: string | null;
+  requestedByIp: string | null;
+  requestedByMachine: string | null;
+  requestedAt: string;
+  issuedByUserName: string | null;
+  issuedAt: string | null;
+  expiresAt: string | null;
+  completedAt: string | null;
+  rejectionReason: string | null;
 }
 
 export interface CreateUserRequest {

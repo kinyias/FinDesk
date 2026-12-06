@@ -2,11 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
+  Badge,
   Button,
   Card,
-  Form,
   Input,
-  Modal,
   Select,
   Space,
   Switch,
@@ -22,7 +21,6 @@ import {
   HistoryOutlined,
   KeyOutlined,
   LockOutlined,
-  PlusOutlined,
   PrinterOutlined,
   SaveOutlined,
   UserOutlined,
@@ -40,12 +38,10 @@ import { useAppConfigStore } from '../../stores/useAppConfigStore';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { usePrintSettingsStore } from '../../stores/usePrintSettingsStore';
 import type {
-  CreateUserRequest,
   SalesInvoiceDetailDto,
   SystemSettingDto,
-  UserDto,
 } from '../../types/api';
-import { formatDateTime, formatRoleLabel } from '../../utils/formatters';
+import { formatDateTime } from '../../utils/formatters';
 import {
   createVietQrSvgData,
   fetchVietQrBanks,
@@ -55,6 +51,7 @@ import {
 import { AuditLogsTab } from './AuditLogsTab';
 import { BackupRestoreTab } from './BackupRestoreTab';
 import { PeriodLockTab } from './PeriodLockTab';
+import { UsersManagementTab } from './UsersManagementTab';
 
 export function SettingsPage() {
   const queryClient = useQueryClient();
@@ -74,9 +71,6 @@ export function SettingsPage() {
   const [draftUrl, setDraftUrl] = useState(serverUrl);
   const [testingUrl, setTestingUrl] = useState(false);
   const [urlTestResult, setUrlTestResult] = useState<{ ok: boolean; text: string } | null>(null);
-
-  const [createUserOpen, setCreateUserOpen] = useState(false);
-  const [createForm] = Form.useForm<CreateUserRequest>();
 
   const deliveryPrinterName = usePrintSettingsStore((s) => s.deliveryPrinterName);
   const deliveryPaperSize = usePrintSettingsStore((s) => s.deliveryPaperSize);
@@ -125,17 +119,15 @@ export function SettingsPage() {
     setDraftSilentPrint(silentPrint);
   }, [silentPrint]);
 
-  const usersQuery = useQuery({
-    queryKey: ['users'],
-    queryFn: apiEndpoints.getUsers,
+  const pendingResetCountQuery = useQuery({
+    queryKey: ['password-reset-requests', false],
+    queryFn: () => apiEndpoints.getPasswordResetRequests(false),
     enabled: isAdmin,
   });
 
-  const rolesQuery = useQuery({
-    queryKey: ['roles'],
-    queryFn: apiEndpoints.getRoles,
-    enabled: isAdmin,
-  });
+  const pendingResetCount = (pendingResetCountQuery.data ?? []).filter(
+    (r) => r.status === 'Pending',
+  ).length;
 
   const settingsQuery = useQuery({
     queryKey: ['system-settings'],
@@ -199,33 +191,6 @@ export function SettingsPage() {
     setDeliveryFooterDraft(companyInfoFromApi.deliveryFooterNote);
     setInvoiceFooterDraft(companyInfoFromApi.invoiceFooterNote);
   }, [settingsQuery.data, companyInfoFromApi]);
-
-  const createUserMutation = useMutation({
-    mutationFn: apiEndpoints.createUser,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['users'] });
-      setCreateUserOpen(false);
-      createForm.resetFields();
-      message.success('Đã tạo tài khoản người dùng mới.');
-    },
-    onError: (err) => message.error(getApiErrorMessage(err)),
-  });
-
-  const toggleUserActiveMutation = useMutation({
-    mutationFn: (user: UserDto) =>
-      apiEndpoints.updateUser(user.id, {
-        fullName: user.fullName,
-        email: user.email,
-        phone: user.phone,
-        roleId: user.roleId,
-        isActive: !user.isActive,
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['users'] });
-      message.success('Đã cập nhật trạng thái tài khoản.');
-    },
-    onError: (err) => message.error(getApiErrorMessage(err)),
-  });
 
   const upsertSettingMutation = useMutation({
     mutationFn: (params: { key: string; value: string; dataType?: string; description?: string }) =>
@@ -896,132 +861,6 @@ export function SettingsPage() {
     </div>
   );
 
-  const usersTabContent = (
-    <div className="space-y-3">
-      <div className="flex justify-between items-center bg-white border border-slate-200 rounded-md px-3.5 py-2.5">
-        <div className="text-xs text-slate-600">
-          Quản lý người dùng nội bộ & phân quyền xem giá vốn / lợi nhuận.
-        </div>
-        <Button
-          type="primary"
-          icon={<PlusOutlined />}
-          onClick={() => setCreateUserOpen(true)}
-        >
-          Tạo tài khoản
-        </Button>
-      </div>
-
-      <CompactDataTable<UserDto>
-        rowKey="id"
-        loading={usersQuery.isLoading}
-        dataSource={usersQuery.data ?? []}
-        columns={[
-          {
-            title: 'Tên đăng nhập',
-            dataIndex: 'username',
-            key: 'username',
-            render: (val: string) => <span className="font-semibold text-slate-900">{val}</span>,
-          },
-          { title: 'Họ tên', dataIndex: 'fullName', key: 'fullName' },
-          {
-            title: 'Vai trò',
-            dataIndex: 'roleName',
-            key: 'roleName',
-            render: (role: string, record) => (
-              <Tag color={record.canViewCostAndProfit ? 'blue' : 'default'}>
-                {formatRoleLabel(role)}
-              </Tag>
-            ),
-          },
-          {
-            title: 'Xem giá vốn',
-            dataIndex: 'canViewCostAndProfit',
-            key: 'canViewCostAndProfit',
-            render: (allowed: boolean) =>
-              allowed ? (
-                <Tag color="green">Cho phép</Tag>
-              ) : (
-                <Tag color="orange">Ẩn giá vốn</Tag>
-              ),
-          },
-          {
-            title: 'Đăng nhập gần nhất',
-            dataIndex: 'lastLoginAt',
-            key: 'lastLoginAt',
-            render: (val: string | null) => (
-              <span className="tabular-nums text-xs text-slate-500">
-                {formatDateTime(val)}
-              </span>
-            ),
-          },
-          {
-            title: 'Hoạt động',
-            key: 'isActive',
-            render: (_, record) => (
-              <Switch
-                size="small"
-                checked={record.isActive}
-                disabled={record.id === currentUser?.id}
-                onChange={() => toggleUserActiveMutation.mutate(record)}
-              />
-            ),
-          },
-        ]}
-      />
-
-      <Modal
-        title="Tạo tài khoản nhân viên mới"
-        open={createUserOpen}
-        onCancel={() => setCreateUserOpen(false)}
-        onOk={() => createForm.submit()}
-        confirmLoading={createUserMutation.isPending}
-        okText="Tạo tài khoản"
-        cancelText="Hủy"
-      >
-        <Form
-          form={createForm}
-          layout="vertical"
-          onFinish={(vals) => createUserMutation.mutate({ ...vals, isActive: true })}
-        >
-          <Form.Item
-            name="username"
-            label="Tên đăng nhập"
-            rules={[{ required: true, message: 'Nhập tên đăng nhập' }]}
-          >
-            <Input placeholder="VD: banhang01" />
-          </Form.Item>
-          <Form.Item
-            name="fullName"
-            label="Họ tên"
-            rules={[{ required: true, message: 'Nhập họ tên' }]}
-          >
-            <Input placeholder="VD: Nguyễn Văn A" />
-          </Form.Item>
-          <Form.Item
-            name="password"
-            label="Mật khẩu"
-            rules={[{ required: true, min: 6, message: 'Mật khẩu tối thiểu 6 ký tự' }]}
-          >
-            <Input.Password />
-          </Form.Item>
-          <Form.Item
-            name="roleId"
-            label="Vai trò"
-            rules={[{ required: true, message: 'Chọn vai trò' }]}
-          >
-            <Select
-              placeholder="Chọn vai trò"
-              options={(rolesQuery.data ?? []).map((r) => ({
-                value: r.id,
-                label: `${formatRoleLabel(r.name)} — ${r.canViewCostAndProfit ? 'Xem được giá vốn' : 'Ẩn giá vốn / lợi nhuận'}`,
-              }))}
-            />
-          </Form.Item>
-        </Form>
-      </Modal>
-    </div>
-  );
-
   const settingsTabContent = (
     <CompactDataTable<SystemSettingDto>
       rowKey="id"
@@ -1144,9 +983,12 @@ export function SettingsPage() {
                   label: (
                     <span className="flex items-center gap-1.5">
                       <UserOutlined /> Tài khoản & Phân quyền
+                      {pendingResetCount > 0 && (
+                        <Badge count={pendingResetCount} size="small" color="#d97706" />
+                      )}
                     </span>
                   ),
-                  children: usersTabContent,
+                  children: <UsersManagementTab />,
                 },
               ]
             : []),

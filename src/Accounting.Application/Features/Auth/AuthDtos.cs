@@ -15,10 +15,27 @@ public sealed record CurrentUserDto(
     string Role,
     bool CanViewCostAndProfit,
     bool IsActive,
-    DateTimeOffset? LastLoginAt);
+    DateTimeOffset? LastLoginAt,
+    bool MustChangePassword = false);
 
 public sealed record AuthResponse(
     string AccessToken,
     string RefreshToken,
     DateTimeOffset ExpiresAt,
     CurrentUserDto User);
+
+public sealed record ChangePasswordRequest(
+    string CurrentPassword,
+    string NewPassword);
+
+public sealed record ForgotPasswordRequest(
+    string Username,
+    string? Note = null);
+
+public sealed record ForgotPasswordResponse(
+    string Message);
+
+public sealed record ResetPasswordWithCodeRequest(
+    string Username,
+    string ResetCode,
+    string NewPassword);

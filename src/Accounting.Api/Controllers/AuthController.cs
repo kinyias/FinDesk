@@ -1,12 +1,16 @@
+using Accounting.Api.Hubs;
 using Accounting.Application.Features.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 
 namespace Accounting.Api.Controllers;
 
 [ApiController]
 [Route("api/auth")]
-public sealed class AuthController(IAuthService authService) : ControllerBase
+public sealed class AuthController(
+    IAuthService authService,
+    IHubContext<LanSyncHub> hubContext) : ControllerBase
 {
     [HttpPost("login")]
     [AllowAnonymous]
@@ -44,5 +48,37 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
     {
         CurrentUserDto me = await authService.GetCurrentUserAsync(cancellationToken);
         return Ok(me);
+    }
+
+    [HttpPost("change-password")]
+    [Authorize]
+    public async Task<ActionResult<AuthResponse>> ChangePassword(
+        [FromBody] ChangePasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        AuthResponse response = await authService.ChangePasswordAsync(request, cancellationToken);
+        return Ok(response);
+    }
+
+    [HttpPost("forgot-password")]
+    [AllowAnonymous]
+    public async Task<ActionResult<ForgotPasswordResponse>> ForgotPassword(
+        [FromBody] ForgotPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        ForgotPasswordResponse response = await authService.RequestPasswordResetAsync(request, cancellationToken);
+        await hubContext.Clients.Group("Admins").SendAsync("PasswordResetRequestsUpdated", cancellationToken);
+        return Ok(response);
+    }
+
+    [HttpPost("reset-password")]
+    [AllowAnonymous]
+    public async Task<IActionResult> ResetPasswordWithCode(
+        [FromBody] ResetPasswordWithCodeRequest request,
+        CancellationToken cancellationToken)
+    {
+        await authService.ResetPasswordWithCodeAsync(request, cancellationToken);
+        await hubContext.Clients.Group("Admins").SendAsync("PasswordResetRequestsUpdated", cancellationToken);
+        return NoContent();
     }
 }

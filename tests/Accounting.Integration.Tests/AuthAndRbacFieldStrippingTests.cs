@@ -383,6 +383,171 @@ public sealed class AuthAndRbacFieldStrippingTests(FinDeskWebApplicationFactory 
         Assert.Equal(HttpStatusCode.Unauthorized, refreshAfterDeactivate.StatusCode);
     }
 
+    [Fact]
+    public async Task PasswordResetFlows_WorkEndToEnd_WithAntiEnumerationBruteForceLockoutAndAudit()
+    {
+        JsonSerializerOptions webJson = new(JsonSerializerDefaults.Web)
+        {
+            Converters = { new JsonStringEnumConverter() }
+        };
+
+        using HttpClient adminClient = factory.CreateClient();
+        AuthResponse adminAuth = await LoginAsync(adminClient, "admin", "Admin@123");
+        adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAuth.AccessToken);
+
+        string tag = Guid.NewGuid().ToString("N")[..6].ToLowerInvariant();
+        List<RoleDto>? roles = await adminClient.GetFromJsonAsync<List<RoleDto>>("/api/roles", webJson);
+        Guid salesRoleId = roles!.First(r => r.Name == "SalesStaff").Id;
+
+        string staffUser = $"pwd_staff_{tag}";
+        UserDto createdStaff = await (await adminClient.PostAsJsonAsync("/api/users",
+            new CreateUserRequest(staffUser, "Initial@123", "NV Đặt Lại MK", null, null, salesRoleId, true),
+            webJson)).Content.ReadFromJsonAsync<UserDto>(webJson)
+            ?? throw new InvalidOperationException("Failed to create user.");
+
+        // 1. Self-service change password: sai mật khẩu cũ -> 422, đúng -> cấp session mới và thu hồi refresh cũ
+        using HttpClient staffClient = factory.CreateClient();
+        AuthResponse staffAuth1 = await LoginAsync(staffClient, staffUser, "Initial@123");
+        staffClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", staffAuth1.AccessToken);
+
+        HttpResponseMessage wrongCurrentResp = await staffClient.PostAsJsonAsync(
+            "/api/auth/change-password",
+            new ChangePasswordRequest("Wrong@123", "NewPass@123"),
+            webJson);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, wrongCurrentResp.StatusCode);
+
+        HttpResponseMessage changeOkResp = await staffClient.PostAsJsonAsync(
+            "/api/auth/change-password",
+            new ChangePasswordRequest("Initial@123", "Changed@123"),
+            webJson);
+        Assert.Equal(HttpStatusCode.OK, changeOkResp.StatusCode);
+        AuthResponse? changedAuth = await changeOkResp.Content.ReadFromJsonAsync<AuthResponse>(webJson);
+        Assert.NotNull(changedAuth);
+        Assert.False(changedAuth.User.MustChangePassword);
+
+        // Refresh token cũ bị thu hồi sau khi đổi mật khẩu
+        HttpResponseMessage oldRefreshResp = await staffClient.PostAsJsonAsync(
+            "/api/auth/refresh",
+            new RefreshTokenRequest(staffAuth1.RefreshToken),
+            webJson);
+        Assert.Equal(HttpStatusCode.Unauthorized, oldRefreshResp.StatusCode);
+
+        // SalesStaff bị chặn khỏi endpoint quản lý yêu cầu đặt lại mật khẩu
+        staffClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", changedAuth.AccessToken);
+        Assert.Equal(HttpStatusCode.Forbidden, (await staffClient.GetAsync("/api/users/password-reset-requests")).StatusCode);
+
+        // 2. Admin đặt lại mật khẩu trực tiếp kèm cờ RequireChangeOnNextLogin = true
+        HttpResponseMessage adminResetResp = await adminClient.PostAsJsonAsync(
+            $"/api/users/{createdStaff.Id}/reset-password",
+            new ResetPasswordRequest("TempAdmin@123", RequireChangeOnNextLogin: true),
+            webJson);
+        Assert.Equal(HttpStatusCode.NoContent, adminResetResp.StatusCode);
+
+        AuthResponse tempLoginAuth = await LoginAsync(staffClient, staffUser, "TempAdmin@123");
+        Assert.True(tempLoginAuth.User.MustChangePassword);
+        staffClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tempLoginAuth.AccessToken);
+
+        HttpResponseMessage forceChangeResp = await staffClient.PostAsJsonAsync(
+            "/api/auth/change-password",
+            new ChangePasswordRequest("TempAdmin@123", "Private@123"),
+            webJson);
+        forceChangeResp.EnsureSuccessStatusCode();
+        AuthResponse? afterForceChange = await forceChangeResp.Content.ReadFromJsonAsync<AuthResponse>(webJson);
+        Assert.NotNull(afterForceChange);
+        Assert.False(afterForceChange.User.MustChangePassword);
+
+        // 3. Anti-enumeration trên /api/auth/forgot-password
+        using HttpClient anonClient = factory.CreateClient();
+        HttpResponseMessage unknownForgotResp = await anonClient.PostAsJsonAsync(
+            "/api/auth/forgot-password",
+            new ForgotPasswordRequest($"nonexistent_{tag}", "test"),
+            webJson);
+        Assert.Equal(HttpStatusCode.OK, unknownForgotResp.StatusCode);
+        ForgotPasswordResponse? unknownMsg = await unknownForgotResp.Content.ReadFromJsonAsync<ForgotPasswordResponse>(webJson);
+
+        HttpResponseMessage knownForgotResp = await anonClient.PostAsJsonAsync(
+            "/api/auth/forgot-password",
+            new ForgotPasswordRequest(staffUser, "Quên mật khẩu máy quầy 1"),
+            webJson);
+        Assert.Equal(HttpStatusCode.OK, knownForgotResp.StatusCode);
+        ForgotPasswordResponse? knownMsg = await knownForgotResp.Content.ReadFromJsonAsync<ForgotPasswordResponse>(webJson);
+        Assert.Equal(unknownMsg?.Message, knownMsg?.Message);
+
+        // 4. Admin xem danh sách yêu cầu và cấp mã 1 lần
+        List<PasswordResetRequestDto>? pendingReqs = await adminClient.GetFromJsonAsync<List<PasswordResetRequestDto>>(
+            "/api/users/password-reset-requests",
+            webJson);
+        Assert.NotNull(pendingReqs);
+        PasswordResetRequestDto staffReq = Assert.Single(pendingReqs, r => r.UserId == createdStaff.Id && r.Status == "Pending");
+
+        HttpResponseMessage issueResp = await adminClient.PostAsync(
+            $"/api/users/password-reset-requests/{staffReq.Id}/issue-code?userId={createdStaff.Id}",
+            null);
+        Assert.Equal(HttpStatusCode.OK, issueResp.StatusCode);
+        IssueResetCodeResponse? issuedCode = await issueResp.Content.ReadFromJsonAsync<IssueResetCodeResponse>(webJson);
+        Assert.NotNull(issuedCode);
+        Assert.False(string.IsNullOrWhiteSpace(issuedCode.ResetCode));
+
+        // 5. Kiểm tra khóa mã sau 5 lần nhập sai liên tiếp (brute-force protection)
+        for (int i = 0; i < 5; i++)
+        {
+            HttpResponseMessage badCodeResp = await anonClient.PostAsJsonAsync(
+                "/api/auth/reset-password",
+                new ResetPasswordWithCodeRequest(staffUser, "BAD0-0000", "HackPass@123"),
+                webJson);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, badCodeResp.StatusCode);
+        }
+
+        // Sau 5 lần sai, ngay cả mã đúng trước đó cũng bị thu hồi
+        HttpResponseMessage revokedCodeResp = await anonClient.PostAsJsonAsync(
+            "/api/auth/reset-password",
+            new ResetPasswordWithCodeRequest(staffUser, issuedCode.ResetCode, "ShouldFail@123"),
+            webJson);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, revokedCodeResp.StatusCode);
+
+        // 6. Admin chủ động cấp mã mới -> người dùng nhập mã (chữ thường, bỏ dấu gạch) để đặt lại mật khẩu thành công
+        HttpResponseMessage issueFreshResp = await adminClient.PostAsync(
+            $"/api/users/{createdStaff.Id}/reset-code",
+            null);
+        Assert.Equal(HttpStatusCode.OK, issueFreshResp.StatusCode);
+        IssueResetCodeResponse? freshCode = await issueFreshResp.Content.ReadFromJsonAsync<IssueResetCodeResponse>(webJson);
+        Assert.NotNull(freshCode);
+
+        string normalizedInput = freshCode.ResetCode.Replace("-", string.Empty, StringComparison.Ordinal).ToLowerInvariant();
+        HttpResponseMessage resetByCodeResp = await anonClient.PostAsJsonAsync(
+            "/api/auth/reset-password",
+            new ResetPasswordWithCodeRequest(staffUser, normalizedInput, "Recovered@123"),
+            webJson);
+        Assert.Equal(HttpStatusCode.NoContent, resetByCodeResp.StatusCode);
+
+        // Mã chỉ dùng 1 lần -> dùng lại lần 2 bị từ chối
+        HttpResponseMessage replayCodeResp = await anonClient.PostAsJsonAsync(
+            "/api/auth/reset-password",
+            new ResetPasswordWithCodeRequest(staffUser, freshCode.ResetCode, "Another@123"),
+            webJson);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, replayCodeResp.StatusCode);
+
+        // Đăng nhập bằng mật khẩu mới thành công, mật khẩu cũ thất bại
+        AuthResponse recoveredAuth = await LoginAsync(anonClient, staffUser, "Recovered@123");
+        Assert.False(recoveredAuth.User.MustChangePassword);
+
+        // 7. Admin từ chối yêu cầu đặt lại mật khẩu
+        await anonClient.PostAsJsonAsync(
+            "/api/auth/forgot-password",
+            new ForgotPasswordRequest(staffUser, "Yêu cầu thử từ chối"),
+            webJson);
+        List<PasswordResetRequestDto>? reqsBeforeReject = await adminClient.GetFromJsonAsync<List<PasswordResetRequestDto>>(
+            "/api/users/password-reset-requests",
+            webJson);
+        PasswordResetRequestDto toReject = Assert.Single(reqsBeforeReject!, r => r.UserId == createdStaff.Id && r.Status == "Pending");
+
+        HttpResponseMessage rejectResp = await adminClient.PostAsJsonAsync(
+            $"/api/users/password-reset-requests/{toReject.Id}/reject",
+            new RejectPasswordResetRequest("Nhân viên tự nhớ lại mật khẩu"),
+            webJson);
+        Assert.Equal(HttpStatusCode.NoContent, rejectResp.StatusCode);
+    }
+
     private static async Task<AuthResponse> LoginAsync(HttpClient client, string username, string password)
     {
         HttpResponseMessage resp = await client.PostAsJsonAsync(

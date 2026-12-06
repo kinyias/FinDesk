@@ -42,6 +42,7 @@ public interface IAccountingDbContext
     DbSet<Role> Roles { get; }
     DbSet<User> Users { get; }
     DbSet<RefreshToken> RefreshTokens { get; }
+    DbSet<PasswordResetRequest> PasswordResetRequests { get; }
     DbSet<SystemSetting> SystemSettings { get; }
     DbSet<AuditLog> AuditLogs { get; }
     DbSet<PeriodLock> PeriodLocks { get; }

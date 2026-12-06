@@ -15,6 +15,7 @@ import type {
   CashVoucherListResponse,
   CategoryDto,
   CategoryTreeNodeDto,
+  ChangePasswordRequest,
   CompletePurchaseInvoiceRequest,
   CompleteSalesInvoiceRequest,
   CreateCashVoucherRequest,
@@ -26,9 +27,12 @@ import type {
   CurrentUserDto,
   DebtSummaryReportResponse,
   DebtType,
+  ForgotPasswordRequest,
+  ForgotPasswordResponse,
   HealthResponse,
   InventorySummaryReportResponse,
   InvoiceStatus,
+  IssueResetCodeResponse,
   LanClientsResponse,
   LoginRequest,
   OverviewDashboardResponse,
@@ -39,6 +43,7 @@ import type {
   PartnerOpenDebtResponse,
   PartnerQuickSearchDto,
   PartnerType,
+  PasswordResetRequestDto,
   PaymentMethod,
   PeriodLockDto,
   PeriodLockStatusDto,
@@ -54,6 +59,7 @@ import type {
   PurchaseInvoiceListResponse,
   PurchaseReturnDetailDto,
   PurchaseReturnListResponse,
+  ResetPasswordWithCodeRequest,
   RestoreExecutionResultDto,
   ReturnablePurchaseInfoDto,
   ReturnableSalesInfoDto,
@@ -101,6 +107,16 @@ export const apiEndpoints = {
   },
 
   getMe: async () => (await httpClient.get<CurrentUserDto>('/api/auth/me')).data,
+
+  changePassword: async (payload: ChangePasswordRequest) =>
+    (await httpClient.post<AuthResponse>('/api/auth/change-password', payload)).data,
+
+  forgotPassword: async (payload: ForgotPasswordRequest) =>
+    (await httpClient.post<ForgotPasswordResponse>('/api/auth/forgot-password', payload)).data,
+
+  resetPasswordWithCode: async (payload: ResetPasswordWithCodeRequest) => {
+    await httpClient.post('/api/auth/reset-password', payload);
+  },
 
   // Categories & Units
   getCategories: async (includeInactive = false) =>
@@ -285,8 +301,40 @@ export const apiEndpoints = {
   updateUser: async (id: string, payload: UpdateUserRequest) =>
     (await httpClient.put<UserDto>(`/api/users/${id}`, payload)).data,
 
-  resetUserPassword: async (id: string, newPassword: string) => {
-    await httpClient.post(`/api/users/${id}/reset-password`, { newPassword });
+  resetUserPassword: async (
+    id: string,
+    newPassword: string,
+    requireChangeOnNextLogin = true,
+  ) => {
+    await httpClient.post(`/api/users/${id}/reset-password`, {
+      newPassword,
+      requireChangeOnNextLogin,
+    });
+  },
+
+  issueUserResetCode: async (id: string) =>
+    (await httpClient.post<IssueResetCodeResponse>(`/api/users/${id}/reset-code`)).data,
+
+  getPasswordResetRequests: async (includeClosed = false) =>
+    (
+      await httpClient.get<PasswordResetRequestDto[]>('/api/users/password-reset-requests', {
+        params: { includeClosed },
+      })
+    ).data,
+
+  issueResetCodeForRequest: async (requestId: string, userId: string) =>
+    (
+      await httpClient.post<IssueResetCodeResponse>(
+        `/api/users/password-reset-requests/${requestId}/issue-code`,
+        null,
+        { params: { userId } },
+      )
+    ).data,
+
+  rejectPasswordResetRequest: async (requestId: string, reason?: string | null) => {
+    await httpClient.post(`/api/users/password-reset-requests/${requestId}/reject`, {
+      reason: reason || null,
+    });
   },
 
   getSystemSettings: async () =>

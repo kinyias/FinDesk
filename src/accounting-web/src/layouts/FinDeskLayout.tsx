@@ -1,12 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
+  Alert,
   Badge,
   Button,
   Dropdown,
+  Form,
+  Input,
+  Modal,
   Popover,
   Space,
   Tag,
+  message,
   type MenuProps,
 } from 'antd';
 import {
@@ -15,6 +20,8 @@ import {
   BellOutlined,
   DesktopOutlined,
   DownOutlined,
+  KeyOutlined,
+  LockOutlined,
   LogoutOutlined,
   SettingOutlined,
   ShoppingCartOutlined,
@@ -26,6 +33,7 @@ import {
 } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { apiEndpoints } from '../api/endpoints';
+import { getApiErrorMessage } from '../api/httpClient';
 import { lanSignalRClient } from '../api/signalrClient';
 import { desktopBridge } from '../bridge/desktopBridge';
 import { useAppConfigStore } from '../stores/useAppConfigStore';
@@ -39,6 +47,8 @@ export function FinDeskLayout() {
 
   const user = useAuthStore((s) => s.user);
   const refreshToken = useAuthStore((s) => s.refreshToken);
+  const setAuth = useAuthStore((s) => s.setAuth);
+  const updateUser = useAuthStore((s) => s.updateUser);
   const clearAuth = useAuthStore((s) => s.clearAuth);
 
   const mode = useAppConfigStore((s) => s.mode);
@@ -54,6 +64,29 @@ export function FinDeskLayout() {
   const lastError = useLanStatusStore((s) => s.lastError);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [changePwdOpen, setChangePwdOpen] = useState(false);
+  const [changePwdSubmitting, setChangePwdSubmitting] = useState(false);
+  const [changePwdError, setChangePwdError] = useState<string | null>(null);
+  const [changePwdForm] = Form.useForm<{
+    currentPassword: string;
+    newPassword: string;
+    confirmPassword: string;
+  }>();
+
+  const mustChangePassword = Boolean(user?.mustChangePassword);
+
+  const meQuery = useQuery({
+    queryKey: ['auth-me', user?.id],
+    queryFn: apiEndpoints.getMe,
+    enabled: Boolean(user),
+    staleTime: 60_000,
+  });
+
+  useEffect(() => {
+    if (meQuery.data) {
+      updateUser(meQuery.data);
+    }
+  }, [meQuery.data, updateUser]);
 
   const settingsQuery = useQuery({
     queryKey: ['system-settings'],
@@ -85,6 +118,35 @@ export function FinDeskLayout() {
     }
     clearAuth();
     navigate('/login', { replace: true });
+  };
+
+  const handleOpenChangePassword = () => {
+    setChangePwdError(null);
+    changePwdForm.resetFields();
+    setChangePwdOpen(true);
+  };
+
+  const handleSubmitChangePassword = async (values: {
+    currentPassword: string;
+    newPassword: string;
+    confirmPassword: string;
+  }) => {
+    setChangePwdSubmitting(true);
+    setChangePwdError(null);
+    try {
+      const updatedAuth = await apiEndpoints.changePassword({
+        currentPassword: values.currentPassword,
+        newPassword: values.newPassword,
+      });
+      setAuth(updatedAuth);
+      setChangePwdOpen(false);
+      changePwdForm.resetFields();
+      message.success('Đã đổi mật khẩu thành công.');
+    } catch (error) {
+      setChangePwdError(getApiErrorMessage(error, 'Không thể đổi mật khẩu.'));
+    } finally {
+      setChangePwdSubmitting(false);
+    }
   };
 
   const handleOpenLanSettings = async () => {
@@ -186,6 +248,12 @@ export function FinDeskLayout() {
       disabled: true,
     },
     { type: 'divider' },
+    {
+      key: 'change-password',
+      icon: <KeyOutlined />,
+      label: 'Đổi mật khẩu',
+      onClick: handleOpenChangePassword,
+    },
     {
       key: 'lan',
       icon: <DesktopOutlined />,
@@ -409,6 +477,109 @@ export function FinDeskLayout() {
       <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 lg:px-6 py-4">
         <Outlet />
       </main>
+
+      <Modal
+        title={
+          <span className="flex items-center gap-2">
+            <KeyOutlined className="text-[#0070F4]" />
+            {mustChangePassword ? 'Đổi mật khẩu bắt buộc' : 'Đổi mật khẩu tài khoản'}
+          </span>
+        }
+        open={mustChangePassword || changePwdOpen}
+        closable={!mustChangePassword}
+        maskClosable={!mustChangePassword}
+        keyboard={!mustChangePassword}
+        onCancel={() => {
+          if (!mustChangePassword) {
+            setChangePwdOpen(false);
+          }
+        }}
+        footer={null}
+        destroyOnClose
+      >
+        <div className="space-y-3 pt-1">
+          {mustChangePassword && (
+            <Alert
+              type="warning"
+              showIcon
+              message="Yêu cầu đặt mật khẩu mới"
+              description="Quản trị viên đã đặt lại mật khẩu cho tài khoản của bạn. Vui lòng thiết lập mật khẩu riêng mới để tiếp tục sử dụng FinDesk."
+            />
+          )}
+
+          {changePwdError && <Alert type="error" showIcon message={changePwdError} />}
+
+          <Form
+            form={changePwdForm}
+            layout="vertical"
+            onFinish={(vals) => void handleSubmitChangePassword(vals)}
+            requiredMark={false}
+          >
+            <Form.Item
+              name="currentPassword"
+              label={<span className="text-xs font-medium">Mật khẩu hiện tại</span>}
+              rules={[{ required: true, message: 'Vui lòng nhập mật khẩu hiện tại' }]}
+            >
+              <Input.Password
+                prefix={<LockOutlined className="text-slate-400" />}
+                placeholder="Nhập mật khẩu hiện tại"
+                autoComplete="current-password"
+              />
+            </Form.Item>
+
+            <Form.Item
+              name="newPassword"
+              label={<span className="text-xs font-medium">Mật khẩu mới</span>}
+              rules={[
+                { required: true, message: 'Vui lòng nhập mật khẩu mới' },
+                { min: 6, message: 'Mật khẩu mới tối thiểu 6 ký tự' },
+              ]}
+            >
+              <Input.Password
+                prefix={<LockOutlined className="text-slate-400" />}
+                placeholder="Tối thiểu 6 ký tự"
+                autoComplete="new-password"
+              />
+            </Form.Item>
+
+            <Form.Item
+              name="confirmPassword"
+              label={<span className="text-xs font-medium">Xác nhận mật khẩu mới</span>}
+              dependencies={['newPassword']}
+              rules={[
+                { required: true, message: 'Vui lòng xác nhận mật khẩu mới' },
+                ({ getFieldValue }) => ({
+                  validator(_, value) {
+                    if (!value || getFieldValue('newPassword') === value) {
+                      return Promise.resolve();
+                    }
+                    return Promise.reject(new Error('Mật khẩu xác nhận không khớp'));
+                  },
+                }),
+              ]}
+            >
+              <Input.Password
+                prefix={<LockOutlined className="text-slate-400" />}
+                placeholder="Nhập lại mật khẩu mới"
+                autoComplete="new-password"
+              />
+            </Form.Item>
+
+            <div className="flex justify-end gap-2 pt-1">
+              {mustChangePassword ? (
+                <Button danger onClick={() => void handleLogout()}>
+                  Đăng xuất
+                </Button>
+              ) : (
+                <Button onClick={() => setChangePwdOpen(false)}>Hủy</Button>
+              )}
+              <Button type="primary" htmlType="submit" loading={changePwdSubmitting}>
+                Lưu mật khẩu mới
+              </Button>
+            </div>
+          </Form>
+        </div>
+      </Modal>
     </div>
   );
 }
