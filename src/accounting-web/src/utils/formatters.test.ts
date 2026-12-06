@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   extractHostLabel,
   formatCompactVnd,
+  formatLockDateVn,
   formatQty,
   formatServerDisplayLabel,
   formatVnd,
+  isDateInLockedPeriod,
   roundMoney,
 } from './formatters';
 
@@ -48,5 +50,13 @@ describe('Vietnamese currency & quantity formatters', () => {
     expect(roundMoney(-19.995)).toBe(-20);
     expect(roundMoney(0)).toBe(0);
     expect(roundMoney(Number.NaN)).toBe(0);
+  });
+
+  it('evaluates period lock date boundaries in Vietnam timezone (+07:00)', () => {
+    expect(isDateInLockedPeriod('2026-11-30T16:59:59Z', '2026-11-30')).toBe(true);
+    expect(isDateInLockedPeriod('2026-11-30T17:00:00Z', '2026-11-30')).toBe(false);
+    expect(isDateInLockedPeriod('2026-12-01T00:00:00Z', '2026-11-30')).toBe(false);
+    expect(isDateInLockedPeriod('2026-12-01T00:00:00Z', null)).toBe(false);
+    expect(formatLockDateVn('2026-11-30')).toBe('30/11/2026');
   });
 });

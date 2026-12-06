@@ -16,6 +16,7 @@ import {
   Table,
   Tabs,
   Tag,
+  Tooltip,
   message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
@@ -46,9 +47,11 @@ import type {
 } from '../../types/api';
 import {
   formatDateTime,
+  formatLockDateVn,
   formatQty,
   formatUnitPrice,
   formatVnd,
+  isDateInLockedPeriod,
 } from '../../utils/formatters';
 
 function renderStatusTag(status: InvoiceStatus) {
@@ -65,9 +68,10 @@ function ExpandedPurchaseRow({
   invoiceId,
   canViewCost,
   canManage,
+  currentLockDate,
   onEditDraft,
   onCompleteDraft,
-  onDeleteDraft,
+  onDeleteInvoice,
   onReturnPurchase,
   onRequestCancel,
   completing,
@@ -76,9 +80,10 @@ function ExpandedPurchaseRow({
   invoiceId: string;
   canViewCost: boolean;
   canManage: boolean;
+  currentLockDate?: string | null;
   onEditDraft: (id: string) => void;
   onCompleteDraft: (id: string) => void;
-  onDeleteDraft: (id: string) => void;
+  onDeleteInvoice: (id: string) => void;
   onReturnPurchase: (id: string) => void;
   onRequestCancel: (detail: PurchaseInvoiceDetailDto) => void;
   completing: boolean;
@@ -328,11 +333,26 @@ function ExpandedPurchaseRow({
             okText="Xóa"
             cancelText="Đóng"
             okButtonProps={{ danger: true }}
-            onConfirm={() => onDeleteDraft(detail.id)}
+            onConfirm={() => onDeleteInvoice(detail.id)}
+            disabled={isDateInLockedPeriod(detail.invoiceDate, currentLockDate)}
           >
-            <Button size="small" danger icon={<DeleteOutlined />} loading={deleting}>
-              Xóa phiếu tạm
-            </Button>
+            <Tooltip
+              title={
+                isDateInLockedPeriod(detail.invoiceDate, currentLockDate)
+                  ? `Đã khóa sổ đến hết ngày ${formatLockDateVn(currentLockDate)}`
+                  : undefined
+              }
+            >
+              <Button
+                size="small"
+                danger
+                icon={<DeleteOutlined />}
+                loading={deleting}
+                disabled={isDateInLockedPeriod(detail.invoiceDate, currentLockDate)}
+              >
+                Xóa phiếu tạm
+              </Button>
+            </Tooltip>
           </Popconfirm>
         </Space>
       )}
@@ -353,6 +373,64 @@ function ExpandedPurchaseRow({
           >
             Hủy phiếu nhập
           </Button>
+          <Popconfirm
+            title={`Xóa phiếu nhập ${detail.code}?`}
+            description="Hoàn tồn kho, tính lại giá vốn MAC, đảo công nợ NCC và xóa phiếu chi gắn trực tiếp (nếu chưa khóa sổ)."
+            okText="Xóa phiếu"
+            cancelText="Đóng"
+            okButtonProps={{ danger: true }}
+            onConfirm={() => onDeleteInvoice(detail.id)}
+            disabled={isDateInLockedPeriod(detail.invoiceDate, currentLockDate)}
+          >
+            <Tooltip
+              title={
+                isDateInLockedPeriod(detail.invoiceDate, currentLockDate)
+                  ? `Đã khóa sổ đến hết ngày ${formatLockDateVn(currentLockDate)}`
+                  : undefined
+              }
+            >
+              <Button
+                size="small"
+                danger
+                icon={<DeleteOutlined />}
+                loading={deleting}
+                disabled={isDateInLockedPeriod(detail.invoiceDate, currentLockDate)}
+              >
+                Xóa
+              </Button>
+            </Tooltip>
+          </Popconfirm>
+        </Space>
+      )}
+      {canManage && detail.status === 'Cancelled' && (
+        <Space wrap size={8}>
+          <Popconfirm
+            title={`Xóa phiếu nhập đã hủy ${detail.code}?`}
+            description="Xóa bỏ hẳn chứng từ và các bút toán sổ kho/công nợ liên quan (nếu chưa khóa sổ)."
+            okText="Xóa phiếu"
+            cancelText="Đóng"
+            okButtonProps={{ danger: true }}
+            onConfirm={() => onDeleteInvoice(detail.id)}
+            disabled={isDateInLockedPeriod(detail.invoiceDate, currentLockDate)}
+          >
+            <Tooltip
+              title={
+                isDateInLockedPeriod(detail.invoiceDate, currentLockDate)
+                  ? `Đã khóa sổ đến hết ngày ${formatLockDateVn(currentLockDate)}`
+                  : undefined
+              }
+            >
+              <Button
+                size="small"
+                danger
+                icon={<DeleteOutlined />}
+                loading={deleting}
+                disabled={isDateInLockedPeriod(detail.invoiceDate, currentLockDate)}
+              >
+                Xóa
+              </Button>
+            </Tooltip>
+          </Popconfirm>
         </Space>
       )}
     </div>
@@ -386,6 +464,12 @@ export function PurchaseInvoicesPage() {
     'paidAmount',
     'status',
   ]);
+
+  const periodLockQuery = useQuery({
+    queryKey: ['period-lock-status'],
+    queryFn: apiEndpoints.getPeriodLockStatus,
+    staleTime: 60_000,
+  });
 
   const suppliersQuery = useQuery({
     queryKey: ['partners', 'suppliers-filter'],
@@ -431,10 +515,16 @@ export function PurchaseInvoicesPage() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => apiEndpoints.deletePurchaseDraft(id),
+    mutationFn: (id: string) => apiEndpoints.deletePurchaseInvoice(id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['purchase-invoices'] });
-      message.success('Đã xóa phiếu nhập tạm.');
+      void queryClient.invalidateQueries({ queryKey: ['purchase-invoice-detail'] });
+      void queryClient.invalidateQueries({ queryKey: ['products'] });
+      void queryClient.invalidateQueries({ queryKey: ['products-quick-search'] });
+      void queryClient.invalidateQueries({ queryKey: ['partners'] });
+      void queryClient.invalidateQueries({ queryKey: ['cash-vouchers'] });
+      void queryClient.invalidateQueries({ queryKey: ['open-debt-invoices'] });
+      message.success('Đã xóa phiếu nhập và đồng bộ lại tồn kho / giá vốn MAC.');
     },
     onError: (err) => message.error(getApiErrorMessage(err)),
   });
@@ -681,9 +771,10 @@ export function PurchaseInvoicesPage() {
               invoiceId={record.id}
               canViewCost={canViewCost}
               canManage={canManage}
+              currentLockDate={periodLockQuery.data?.currentLockDate}
               onEditDraft={(id) => navigate(`/purchases/${id}/edit`)}
               onCompleteDraft={(id) => completeMutation.mutate(id)}
-              onDeleteDraft={(id) => deleteMutation.mutate(id)}
+              onDeleteInvoice={(id) => deleteMutation.mutate(id)}
               onReturnPurchase={(id) => navigate(`/returns/purchases/new?purchaseInvoiceId=${id}`)}
               onRequestCancel={(detail) => {
                 setCancelTarget(detail);

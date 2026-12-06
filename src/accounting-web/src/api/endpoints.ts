@@ -262,6 +262,10 @@ export const apiEndpoints = {
   cancelCashVoucher: async (id: string, cancelReason: string) =>
     (await httpClient.post<CashVoucherDto>(`/api/cash-vouchers/${id}/cancel`, { cancelReason })).data,
 
+  deleteCashVoucher: async (id: string) => {
+    await httpClient.delete(`/api/cash-vouchers/${id}`);
+  },
+
   // Users & Settings
   getUsers: async () => (await httpClient.get<UserDto[]>('/api/users')).data,
 
@@ -312,6 +316,10 @@ export const apiEndpoints = {
     await httpClient.delete(`/api/purchase-invoices/${id}`);
   },
 
+  deletePurchaseInvoice: async (id: string) => {
+    await httpClient.delete(`/api/purchase-invoices/${id}`);
+  },
+
   completePurchaseInvoice: async (id: string, payload?: CompletePurchaseInvoiceRequest) =>
     (await httpClient.post<PurchaseInvoiceDetailDto>(`/api/purchase-invoices/${id}/complete`, payload ?? {})).data,
 
@@ -344,6 +352,10 @@ export const apiEndpoints = {
   createPurchaseReturn: async (payload: CreatePurchaseReturnRequest) =>
     (await httpClient.post<PurchaseReturnDetailDto>('/api/purchase-returns', payload)).data,
 
+  deletePurchaseReturn: async (id: string) => {
+    await httpClient.delete(`/api/purchase-returns/${id}`);
+  },
+
   // Sales Invoices (POS & Danh sách)
   getSalesInvoices: async (params?: {
     fromDate?: string;
@@ -365,6 +377,10 @@ export const apiEndpoints = {
     (await httpClient.put<SalesInvoiceDetailDto>(`/api/sales-invoices/${id}`, payload)).data,
 
   deleteSalesDraft: async (id: string) => {
+    await httpClient.delete(`/api/sales-invoices/${id}`);
+  },
+
+  deleteSalesInvoice: async (id: string) => {
     await httpClient.delete(`/api/sales-invoices/${id}`);
   },
 
@@ -399,6 +415,10 @@ export const apiEndpoints = {
 
   createSalesReturn: async (payload: CreateSalesReturnRequest) =>
     (await httpClient.post<SalesReturnDetailDto>('/api/sales-returns', payload)).data,
+
+  deleteSalesReturn: async (id: string) => {
+    await httpClient.delete(`/api/sales-returns/${id}`);
+  },
 
   // Reports (Công nợ & Xuất-Nhập-Tồn / Thẻ kho)
   getDebtSummaryReport: async (params?: {

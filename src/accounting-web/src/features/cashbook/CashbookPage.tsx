@@ -9,15 +9,18 @@ import {
   Form,
   Input,
   Modal,
+  Popconfirm,
   Radio,
   Select,
   Space,
   Switch,
   Tag,
+  Tooltip,
   message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
+  DeleteOutlined,
   DownOutlined,
   EyeOutlined,
   MinusOutlined,
@@ -47,7 +50,12 @@ import type {
   VoucherCategory,
   VoucherType,
 } from '../../types/api';
-import { formatDateTime, formatVnd } from '../../utils/formatters';
+import {
+  formatDateTime,
+  formatLockDateVn,
+  formatVnd,
+  isDateInLockedPeriod,
+} from '../../utils/formatters';
 import { DebtSettlementModal } from './DebtSettlementModal';
 
 const CATEGORY_FILTER_OPTIONS: Array<{ value: VoucherCategory; label: string }> = [
@@ -130,6 +138,12 @@ export function CashbookPage() {
     staleTime: 60_000,
   });
 
+  const periodLockQuery = useQuery({
+    queryKey: ['period-lock-status'],
+    queryFn: apiEndpoints.getPeriodLockStatus,
+    staleTime: 60_000,
+  });
+
   const createMutation = useMutation({
     mutationFn: (payload: CreateCashVoucherRequest) => apiEndpoints.createCashVoucher(payload),
     onSuccess: (created) => {
@@ -156,6 +170,23 @@ export function CashbookPage() {
       message.success(`Đã hủy phiếu ${res.code} và đảo bút toán công nợ / hóa đơn.`);
       setCancelTarget(null);
       setCancelReason('');
+    },
+    onError: (err) => message.error(getApiErrorMessage(err)),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => apiEndpoints.deleteCashVoucher(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['cash-vouchers'] });
+      void queryClient.invalidateQueries({ queryKey: ['partners'] });
+      void queryClient.invalidateQueries({ queryKey: ['sales-invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['sales-invoice-detail'] });
+      void queryClient.invalidateQueries({ queryKey: ['purchase-invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['purchase-invoice-detail'] });
+      void queryClient.invalidateQueries({ queryKey: ['sales-returns'] });
+      void queryClient.invalidateQueries({ queryKey: ['purchase-returns'] });
+      void queryClient.invalidateQueries({ queryKey: ['open-debt-invoices'] });
+      message.success('Đã xóa phiếu thu/chi và đồng bộ lại công nợ / hóa đơn.');
     },
     onError: (err) => message.error(getApiErrorMessage(err)),
   });
@@ -515,6 +546,45 @@ export function CashbookPage() {
                   >
                     Hủy phiếu
                   </Button>
+                )}
+
+                {canCancel && (
+                  <Popconfirm
+                    title={`Xóa ${record.voucherTypeLabel.toLowerCase()} ${record.code}?`}
+                    description="Hoàn tác phân bổ hóa đơn, công nợ đối tác và tồn quỹ liên quan (nếu chưa khóa sổ)."
+                    okText="Xóa phiếu"
+                    cancelText="Đóng"
+                    okButtonProps={{ danger: true }}
+                    onConfirm={() => deleteMutation.mutate(record.id)}
+                    disabled={isDateInLockedPeriod(
+                      record.voucherDate,
+                      periodLockQuery.data?.currentLockDate,
+                    )}
+                  >
+                    <Tooltip
+                      title={
+                        isDateInLockedPeriod(
+                          record.voucherDate,
+                          periodLockQuery.data?.currentLockDate,
+                        )
+                          ? `Đã khóa sổ đến hết ngày ${formatLockDateVn(periodLockQuery.data?.currentLockDate)}`
+                          : undefined
+                      }
+                    >
+                      <Button
+                        size="small"
+                        danger
+                        icon={<DeleteOutlined />}
+                        loading={deleteMutation.isPending}
+                        disabled={isDateInLockedPeriod(
+                          record.voucherDate,
+                          periodLockQuery.data?.currentLockDate,
+                        )}
+                      >
+                        Xóa phiếu
+                      </Button>
+                    </Tooltip>
+                  </Popconfirm>
                 )}
               </Space>
             </div>

@@ -17,6 +17,7 @@ import {
   Table,
   Tabs,
   Tag,
+  Tooltip,
   message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
@@ -56,9 +57,11 @@ import type {
 } from '../../types/api';
 import {
   formatDateTime,
+  formatLockDateVn,
   formatQty,
   formatUnitPrice,
   formatVnd,
+  isDateInLockedPeriod,
 } from '../../utils/formatters';
 
 function renderStatusTag(status: InvoiceStatus) {
@@ -75,9 +78,10 @@ function ExpandedSalesRow({
   invoiceId,
   canViewCost,
   canCancel,
+  currentLockDate,
   onOpenDraftInPos,
   onQuickCompleteDraft,
-  onDeleteDraft,
+  onDeleteInvoice,
   onReturnSales,
   onRequestCancel,
   onPrintDirect,
@@ -88,9 +92,10 @@ function ExpandedSalesRow({
   invoiceId: string;
   canViewCost: boolean;
   canCancel: boolean;
+  currentLockDate?: string | null;
   onOpenDraftInPos: (detail: SalesInvoiceDetailDto) => void;
   onQuickCompleteDraft: (detail: SalesInvoiceDetailDto) => void;
-  onDeleteDraft: (id: string) => void;
+  onDeleteInvoice: (id: string) => void;
   onReturnSales: (id: string) => void;
   onRequestCancel: (detail: SalesInvoiceDetailDto) => void;
   onPrintDirect: (
@@ -325,13 +330,28 @@ function ExpandedSalesRow({
               </Button>
               <Popconfirm
                 title="Xóa phiếu tạm này?"
-                onConfirm={() => onDeleteDraft(detail.id)}
+                onConfirm={() => onDeleteInvoice(detail.id)}
                 okText="Xóa"
                 cancelText="Đóng"
+                disabled={isDateInLockedPeriod(detail.invoiceDate, currentLockDate)}
               >
-                <Button size="small" danger icon={<DeleteOutlined />} loading={deleting}>
-                  Xóa tạm
-                </Button>
+                <Tooltip
+                  title={
+                    isDateInLockedPeriod(detail.invoiceDate, currentLockDate)
+                      ? `Đã khóa sổ đến hết ngày ${formatLockDateVn(currentLockDate)}`
+                      : undefined
+                  }
+                >
+                  <Button
+                    size="small"
+                    danger
+                    icon={<DeleteOutlined />}
+                    loading={deleting}
+                    disabled={isDateInLockedPeriod(detail.invoiceDate, currentLockDate)}
+                  >
+                    Xóa tạm
+                  </Button>
+                </Tooltip>
               </Popconfirm>
             </>
           )}
@@ -405,16 +425,75 @@ function ExpandedSalesRow({
                 Khách trả hàng
               </Button>
               {canCancel && (
+                <>
+                  <Button
+                    size="small"
+                    danger
+                    icon={<StopOutlined />}
+                    onClick={() => onRequestCancel(detail)}
+                  >
+                    Hủy phiếu
+                  </Button>
+                  <Popconfirm
+                    title={`Xóa hóa đơn ${detail.code}?`}
+                    description="Hoàn tồn kho, tính lại giá vốn MAC, đảo công nợ và xóa phiếu thu gắn trực tiếp (nếu chưa khóa sổ)."
+                    okText="Xóa hóa đơn"
+                    cancelText="Đóng"
+                    okButtonProps={{ danger: true }}
+                    onConfirm={() => onDeleteInvoice(detail.id)}
+                    disabled={isDateInLockedPeriod(detail.invoiceDate, currentLockDate)}
+                  >
+                    <Tooltip
+                      title={
+                        isDateInLockedPeriod(detail.invoiceDate, currentLockDate)
+                          ? `Đã khóa sổ đến hết ngày ${formatLockDateVn(currentLockDate)}`
+                          : undefined
+                      }
+                    >
+                      <Button
+                        size="small"
+                        danger
+                        icon={<DeleteOutlined />}
+                        loading={deleting}
+                        disabled={isDateInLockedPeriod(detail.invoiceDate, currentLockDate)}
+                      >
+                        Xóa
+                      </Button>
+                    </Tooltip>
+                  </Popconfirm>
+                </>
+              )}
+            </>
+          )}
+
+          {detail.status === 'Cancelled' && canCancel && (
+            <Popconfirm
+              title={`Xóa hóa đơn đã hủy ${detail.code}?`}
+              description="Xóa bỏ hẳn chứng từ và các bút toán sổ kho/công nợ liên quan (nếu chưa khóa sổ)."
+              okText="Xóa hóa đơn"
+              cancelText="Đóng"
+              okButtonProps={{ danger: true }}
+              onConfirm={() => onDeleteInvoice(detail.id)}
+              disabled={isDateInLockedPeriod(detail.invoiceDate, currentLockDate)}
+            >
+              <Tooltip
+                title={
+                  isDateInLockedPeriod(detail.invoiceDate, currentLockDate)
+                    ? `Đã khóa sổ đến hết ngày ${formatLockDateVn(currentLockDate)}`
+                    : undefined
+                }
+              >
                 <Button
                   size="small"
                   danger
-                  icon={<StopOutlined />}
-                  onClick={() => onRequestCancel(detail)}
+                  icon={<DeleteOutlined />}
+                  loading={deleting}
+                  disabled={isDateInLockedPeriod(detail.invoiceDate, currentLockDate)}
                 >
-                  Hủy phiếu
+                  Xóa
                 </Button>
-              )}
-            </>
+              </Tooltip>
+            </Popconfirm>
           )}
         </Space>
       </div>
@@ -637,6 +716,12 @@ export function SalesInvoicesPage() {
       }),
   });
 
+  const periodLockQuery = useQuery({
+    queryKey: ['period-lock-status'],
+    queryFn: apiEndpoints.getPeriodLockStatus,
+    staleTime: 60_000,
+  });
+
   const invalidateSalesCaches = () => {
     void queryClient.invalidateQueries({ queryKey: ['sales-invoices'] });
     void queryClient.invalidateQueries({ queryKey: ['sales-invoice-detail'] });
@@ -644,6 +729,7 @@ export function SalesInvoicesPage() {
     void queryClient.invalidateQueries({ queryKey: ['products-quick-search'] });
     void queryClient.invalidateQueries({ queryKey: ['partners'] });
     void queryClient.invalidateQueries({ queryKey: ['cash-vouchers'] });
+    void queryClient.invalidateQueries({ queryKey: ['open-debt-invoices'] });
   };
 
   const completeMutation = useMutation({
@@ -658,12 +744,12 @@ export function SalesInvoicesPage() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: apiEndpoints.deleteSalesDraft,
+    mutationFn: apiEndpoints.deleteSalesInvoice,
     onSuccess: () => {
-      void message.success('Đã xóa phiếu tạm.');
+      void message.success('Đã xóa hóa đơn bán hàng và đồng bộ tồn kho/công nợ.');
       invalidateSalesCaches();
     },
-    onError: (err) => void message.error(getApiErrorMessage(err, 'Không thể xóa phiếu tạm.')),
+    onError: (err) => void message.error(getApiErrorMessage(err, 'Không thể xóa hóa đơn.')),
   });
 
   const cancelMutation = useMutation({
@@ -920,6 +1006,7 @@ export function SalesInvoicesPage() {
               invoiceId={record.id}
               canViewCost={canViewCost}
               canCancel={canCancel}
+              currentLockDate={periodLockQuery.data?.currentLockDate}
               onOpenDraftInPos={(detail) => {
                 const matched = customersQuery.data?.find((c) => c.id === detail.customerId);
                 loadDraftIntoTab(detail, matched);
@@ -930,7 +1017,7 @@ export function SalesInvoicesPage() {
                 setCompletePaidAmount(detail.totalAmount);
                 setCompleteMethod('Cash');
               }}
-              onDeleteDraft={(id) => deleteMutation.mutate(id)}
+              onDeleteInvoice={(id) => deleteMutation.mutate(id)}
               onReturnSales={(id) => navigate(`/returns/sales/new?salesInvoiceId=${id}`)}
               onRequestCancel={(detail) => {
                 setCancelTarget(detail);

@@ -228,3 +228,26 @@ export function formatBytes(bytes: number | null | undefined): string {
   }
   return `${value >= 100 ? value.toFixed(0) : value.toFixed(1)} ${units[unitIdx]}`;
 }
+
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+export function isDateInLockedPeriod(
+  isoDate: string | null | undefined,
+  lockDateYmd: string | null | undefined,
+): boolean {
+  if (!isoDate || !lockDateYmd) {
+    return false;
+  }
+  const ms = Date.parse(isoDate);
+  if (Number.isNaN(ms)) {
+    return false;
+  }
+  const vnYmd = new Date(ms + VN_OFFSET_MS).toISOString().slice(0, 10);
+  return vnYmd <= lockDateYmd;
+}
+
+export function formatLockDateVn(lockDateYmd: string | null | undefined): string {
+  if (!lockDateYmd) return '';
+  const [y, m, d] = lockDateYmd.split('-');
+  return y && m && d ? `${d}/${m}/${y}` : lockDateYmd;
+}

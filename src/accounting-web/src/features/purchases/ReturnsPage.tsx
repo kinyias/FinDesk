@@ -1,19 +1,26 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Button,
   DatePicker,
   Descriptions,
+  Popconfirm,
   Segmented,
   Select,
+  Space,
   Spin,
   Table,
   Tabs,
   Tag,
+  Tooltip,
+  message,
 } from 'antd';
+import { DeleteOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import type { Dayjs } from 'dayjs';
 import { apiEndpoints } from '../../api/endpoints';
+import { getApiErrorMessage } from '../../api/httpClient';
 import {
   CompactDataTable,
   renderMoneyCell,
@@ -35,17 +42,27 @@ import type {
 } from '../../types/api';
 import {
   formatDateTime,
+  formatLockDateVn,
   formatQty,
   formatUnitPrice,
   formatVnd,
+  isDateInLockedPeriod,
 } from '../../utils/formatters';
 
 function ExpandedPurchaseReturnRow({
   returnId,
   canViewCost,
+  canDelete,
+  currentLockDate,
+  onDelete,
+  deleting,
 }: {
   returnId: string;
   canViewCost: boolean;
+  canDelete: boolean;
+  currentLockDate?: string | null;
+  onDelete: (id: string) => void;
+  deleting: boolean;
 }) {
   const detailQuery = useQuery({
     queryKey: ['purchase-return-detail', returnId],
@@ -172,6 +189,38 @@ function ExpandedPurchaseReturnRow({
         </Descriptions.Item>
       </Descriptions>
 
+      {canDelete && (
+        <Space wrap size={8}>
+          <Popconfirm
+            title={`Xóa phiếu trả hàng nhập ${detail.code}?`}
+            description="Hoàn lại tồn kho, tính lại giá vốn MAC, khôi phục công nợ NCC và xóa phiếu thu hoàn tiền gắn kèm (nếu chưa khóa sổ)."
+            okText="Xóa phiếu"
+            cancelText="Đóng"
+            okButtonProps={{ danger: true }}
+            onConfirm={() => onDelete(detail.id)}
+            disabled={isDateInLockedPeriod(detail.returnDate, currentLockDate)}
+          >
+            <Tooltip
+              title={
+                isDateInLockedPeriod(detail.returnDate, currentLockDate)
+                  ? `Đã khóa sổ đến hết ngày ${formatLockDateVn(currentLockDate)}`
+                  : undefined
+              }
+            >
+              <Button
+                size="small"
+                danger
+                icon={<DeleteOutlined />}
+                loading={deleting}
+                disabled={isDateInLockedPeriod(detail.returnDate, currentLockDate)}
+              >
+                Xóa phiếu trả
+              </Button>
+            </Tooltip>
+          </Popconfirm>
+        </Space>
+      )}
+
       <Tabs
         size="small"
         items={[
@@ -213,9 +262,17 @@ function ExpandedPurchaseReturnRow({
 function ExpandedSalesReturnRow({
   returnId,
   canViewCost,
+  canDelete,
+  currentLockDate,
+  onDelete,
+  deleting,
 }: {
   returnId: string;
   canViewCost: boolean;
+  canDelete: boolean;
+  currentLockDate?: string | null;
+  onDelete: (id: string) => void;
+  deleting: boolean;
 }) {
   const detailQuery = useQuery({
     queryKey: ['sales-return-detail', returnId],
@@ -347,6 +404,38 @@ function ExpandedSalesReturnRow({
         </Descriptions.Item>
       </Descriptions>
 
+      {canDelete && (
+        <Space wrap size={8}>
+          <Popconfirm
+            title={`Xóa phiếu trả hàng bán ${detail.code}?`}
+            description="Trừ lại tồn kho đã nhập trả, tính lại giá vốn MAC, khôi phục công nợ KH và xóa phiếu chi hoàn tiền gắn kèm (nếu chưa khóa sổ)."
+            okText="Xóa phiếu"
+            cancelText="Đóng"
+            okButtonProps={{ danger: true }}
+            onConfirm={() => onDelete(detail.id)}
+            disabled={isDateInLockedPeriod(detail.returnDate, currentLockDate)}
+          >
+            <Tooltip
+              title={
+                isDateInLockedPeriod(detail.returnDate, currentLockDate)
+                  ? `Đã khóa sổ đến hết ngày ${formatLockDateVn(currentLockDate)}`
+                  : undefined
+              }
+            >
+              <Button
+                size="small"
+                danger
+                icon={<DeleteOutlined />}
+                loading={deleting}
+                disabled={isDateInLockedPeriod(detail.returnDate, currentLockDate)}
+              >
+                Xóa phiếu trả
+              </Button>
+            </Tooltip>
+          </Popconfirm>
+        </Space>
+      )}
+
       <Tabs
         size="small"
         items={[
@@ -388,10 +477,50 @@ function ExpandedSalesReturnRow({
 export function ReturnsPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const canViewCost = Boolean(user?.canViewCostAndProfit);
   const canManagePurchases = user?.role === 'Admin' || user?.role === 'Accountant';
+  const canDeleteReturns = user?.role === 'Admin' || user?.role === 'Accountant';
   const canUsePurchaseReturns = canViewCost && canManagePurchases;
+
+  const periodLockQuery = useQuery({
+    queryKey: ['period-lock-status'],
+    queryFn: apiEndpoints.getPeriodLockStatus,
+    staleTime: 60_000,
+  });
+
+  const invalidateAfterReturnDelete = () => {
+    void queryClient.invalidateQueries({ queryKey: ['sales-returns'] });
+    void queryClient.invalidateQueries({ queryKey: ['sales-return-detail'] });
+    void queryClient.invalidateQueries({ queryKey: ['purchase-returns'] });
+    void queryClient.invalidateQueries({ queryKey: ['purchase-return-detail'] });
+    void queryClient.invalidateQueries({ queryKey: ['sales-invoices'] });
+    void queryClient.invalidateQueries({ queryKey: ['purchase-invoices'] });
+    void queryClient.invalidateQueries({ queryKey: ['products'] });
+    void queryClient.invalidateQueries({ queryKey: ['products-quick-search'] });
+    void queryClient.invalidateQueries({ queryKey: ['partners'] });
+    void queryClient.invalidateQueries({ queryKey: ['cash-vouchers'] });
+    void queryClient.invalidateQueries({ queryKey: ['open-debt-invoices'] });
+  };
+
+  const deleteSalesReturnMutation = useMutation({
+    mutationFn: apiEndpoints.deleteSalesReturn,
+    onSuccess: () => {
+      invalidateAfterReturnDelete();
+      void message.success('Đã xóa phiếu trả hàng bán và đồng bộ tồn kho / công nợ.');
+    },
+    onError: (err) => void message.error(getApiErrorMessage(err, 'Không thể xóa phiếu trả hàng bán.')),
+  });
+
+  const deletePurchaseReturnMutation = useMutation({
+    mutationFn: apiEndpoints.deletePurchaseReturn,
+    onSuccess: () => {
+      invalidateAfterReturnDelete();
+      void message.success('Đã xóa phiếu trả hàng nhập và đồng bộ tồn kho / giá vốn MAC.');
+    },
+    onError: (err) => void message.error(getApiErrorMessage(err, 'Không thể xóa phiếu trả hàng nhập.')),
+  });
 
   const initialTab =
     searchParams.get('tab') === 'purchases' && canUsePurchaseReturns ? 'purchases' : 'sales';
@@ -817,7 +946,14 @@ export function ReturnsPage() {
           locale={{ emptyText: 'Chưa có phiếu khách trả hàng bán nào phù hợp bộ lọc.' }}
           expandable={{
             expandedRowRender: (record) => (
-              <ExpandedSalesReturnRow returnId={record.id} canViewCost={canViewCost} />
+              <ExpandedSalesReturnRow
+                returnId={record.id}
+                canViewCost={canViewCost}
+                canDelete={canDeleteReturns}
+                currentLockDate={periodLockQuery.data?.currentLockDate}
+                onDelete={(id) => deleteSalesReturnMutation.mutate(id)}
+                deleting={deleteSalesReturnMutation.isPending}
+              />
             ),
           }}
         />
@@ -840,7 +976,14 @@ export function ReturnsPage() {
           locale={{ emptyText: 'Chưa có phiếu trả hàng nhập nào phù hợp bộ lọc.' }}
           expandable={{
             expandedRowRender: (record) => (
-              <ExpandedPurchaseReturnRow returnId={record.id} canViewCost={canViewCost} />
+              <ExpandedPurchaseReturnRow
+                returnId={record.id}
+                canViewCost={canViewCost}
+                canDelete={canDeleteReturns}
+                currentLockDate={periodLockQuery.data?.currentLockDate}
+                onDelete={(id) => deletePurchaseReturnMutation.mutate(id)}
+                deleting={deletePurchaseReturnMutation.isPending}
+              />
             ),
           }}
         />
