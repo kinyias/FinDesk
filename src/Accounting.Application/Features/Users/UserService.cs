@@ -1,6 +1,7 @@
 using Accounting.Application.Abstractions;
 using Accounting.Application.Common.Exceptions;
 using Accounting.Domain.Entities.System;
+using Accounting.Domain.Enums;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 
@@ -127,6 +128,7 @@ public sealed class UserService(
         await updateValidator.ValidateAndThrowAsync(request, cancellationToken);
 
         User user = await dbContext.Users
+            .Include(u => u.Role)
             .FirstOrDefaultAsync(u => u.Id == id, cancellationToken)
             ?? throw new NotFoundException($"Không tìm thấy người dùng với ID '{id}'.");
 
@@ -134,18 +136,60 @@ public sealed class UserService(
             .FirstOrDefaultAsync(r => r.Id == request.RoleId, cancellationToken)
             ?? throw new NotFoundException($"Không tìm thấy vai trò với ID '{request.RoleId}'.");
 
+        if (user.IsActive &&
+            user.Role?.RoleCode == UserRole.Admin &&
+            (!request.IsActive || role.RoleCode != UserRole.Admin))
+        {
+            int otherActiveAdmins = await dbContext.Users
+                .CountAsync(
+                    u => u.Id != id &&
+                         u.IsActive &&
+                         u.Role != null &&
+                         u.Role.RoleCode == UserRole.Admin,
+                    cancellationToken);
+
+            if (otherActiveAdmins == 0)
+            {
+                throw new BusinessRuleException(
+                    "Hệ thống phải duy trì ít nhất một Quản trị viên (Admin) đang hoạt động.",
+                    "CANNOT_REMOVE_LAST_ADMIN");
+            }
+        }
+
         if (currentUserService.UserId == id && !request.IsActive)
         {
             throw new BusinessRuleException("Không thể tự khóa tài khoản đang đăng nhập.", "CANNOT_DISABLE_SELF");
         }
+
+        if (currentUserService.UserId == id &&
+            user.Role?.RoleCode == UserRole.Admin &&
+            role.RoleCode != UserRole.Admin)
+        {
+            throw new BusinessRuleException("Không thể tự hạ quyền tài khoản Quản trị viên đang đăng nhập.", "CANNOT_DEMOTE_SELF");
+        }
+
+        DateTimeOffset now = dateTimeProvider.UtcNow;
+        bool shouldRevokeTokens = (user.IsActive && !request.IsActive) || user.RoleId != role.Id;
 
         user.FullName = request.FullName.Trim();
         user.Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim();
         user.Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
         user.RoleId = role.Id;
         user.IsActive = request.IsActive;
-        user.UpdatedAt = dateTimeProvider.UtcNow;
+        user.UpdatedAt = now;
         user.UpdatedBy = currentUserService.Username;
+
+        if (shouldRevokeTokens)
+        {
+            List<RefreshToken> activeTokens = await dbContext.RefreshTokens
+                .Where(rt => rt.UserId == id && rt.RevokedAt == null && rt.ExpiresAt > now)
+                .ToListAsync(cancellationToken);
+
+            foreach (RefreshToken token in activeTokens)
+            {
+                token.RevokedAt = now;
+            }
+        }
 
         await dbContext.SaveChangesAsync(cancellationToken);
 

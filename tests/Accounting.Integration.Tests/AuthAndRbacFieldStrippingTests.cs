@@ -294,6 +294,95 @@ public sealed class AuthAndRbacFieldStrippingTests(FinDeskWebApplicationFactory 
         Assert.DoesNotContain("totalPayables", overviewJson, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task UserLifecycle_ProtectsLastActiveAdmin_BlocksSelfDemote_AndRevokesTokensOnDeactivateOrRoleChange()
+    {
+        JsonSerializerOptions webJson = new(JsonSerializerDefaults.Web)
+        {
+            Converters = { new JsonStringEnumConverter() }
+        };
+
+        using HttpClient adminClient = factory.CreateClient();
+        AuthResponse adminAuth = await LoginAsync(adminClient, "admin", "Admin@123");
+        adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAuth.AccessToken);
+
+        string tag = Guid.NewGuid().ToString("N")[..6].ToLowerInvariant();
+        List<RoleDto>? roles = await adminClient.GetFromJsonAsync<List<RoleDto>>("/api/roles", webJson);
+        Assert.NotNull(roles);
+        Guid adminRoleId = roles.First(r => r.Name == "Admin").Id;
+        Guid accountantRoleId = roles.First(r => r.Name == "Accountant").Id;
+        Guid salesRoleId = roles.First(r => r.Name == "SalesStaff").Id;
+
+        // 1. Khi chỉ có 1 Admin duy nhất hoạt động -> chặn khóa hoặc hạ quyền Admin cuối cùng (CANNOT_REMOVE_LAST_ADMIN)
+        HttpResponseMessage lastAdminDemote = await adminClient.PutAsJsonAsync($"/api/users/{adminAuth.User.Id}",
+            new UpdateUserRequest(adminAuth.User.FullName, adminAuth.User.Email, adminAuth.User.Phone, accountantRoleId, true),
+            webJson);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, lastAdminDemote.StatusCode);
+        Assert.Contains("CANNOT_REMOVE_LAST_ADMIN", await lastAdminDemote.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
+        // 2. Tạo Admin thứ 2 -> Admin thứ 2 tự hạ quyền chính mình phải bị chặn (CANNOT_DEMOTE_SELF), rồi khóa Admin thứ 2 lại để giữ nguyên DB sạch
+        string secondAdminUser = $"adm2_{tag}";
+        UserDto secondAdmin = await (await adminClient.PostAsJsonAsync("/api/users",
+            new CreateUserRequest(secondAdminUser, "Admin2@123", "Admin Phụ", null, null, adminRoleId, true),
+            webJson)).Content.ReadFromJsonAsync<UserDto>(webJson)
+            ?? throw new InvalidOperationException("Failed to create second admin.");
+
+        using (HttpClient secondAdminClient = factory.CreateClient())
+        {
+            AuthResponse secondAuth = await LoginAsync(secondAdminClient, secondAdminUser, "Admin2@123");
+            secondAdminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", secondAuth.AccessToken);
+
+            HttpResponseMessage selfDemoteResp = await secondAdminClient.PutAsJsonAsync($"/api/users/{secondAdmin.Id}",
+                new UpdateUserRequest(secondAdmin.FullName, null, null, accountantRoleId, true),
+                webJson);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, selfDemoteResp.StatusCode);
+            Assert.Contains("CANNOT_DEMOTE_SELF", await selfDemoteResp.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
+
+        HttpResponseMessage disableSecondResp = await adminClient.PutAsJsonAsync($"/api/users/{secondAdmin.Id}",
+            new UpdateUserRequest(secondAdmin.FullName, null, null, adminRoleId, false),
+            webJson);
+        disableSecondResp.EnsureSuccessStatusCode();
+
+        // 3. Đổi role user đang hoạt động -> thu hồi ngay RefreshToken cũ
+        string staffUser = $"life_staff_{tag}";
+        UserDto createdStaff = await (await adminClient.PostAsJsonAsync("/api/users",
+            new CreateUserRequest(staffUser, "Staff@123", "NV Đời Sống Token", null, null, salesRoleId, true),
+            webJson)).Content.ReadFromJsonAsync<UserDto>(webJson)
+            ?? throw new InvalidOperationException("Failed to create staff user.");
+
+        using HttpClient staffClient = factory.CreateClient();
+        AuthResponse staffAuth1 = await LoginAsync(staffClient, staffUser, "Staff@123");
+
+        HttpResponseMessage changeRoleResp = await adminClient.PutAsJsonAsync($"/api/users/{createdStaff.Id}",
+            new UpdateUserRequest(createdStaff.FullName, null, null, accountantRoleId, true),
+            webJson);
+        changeRoleResp.EnsureSuccessStatusCode();
+
+        HttpResponseMessage refreshAfterRoleChange = await staffClient.PostAsJsonAsync(
+            "/api/auth/refresh",
+            new RefreshTokenRequest(staffAuth1.RefreshToken),
+            webJson);
+        Assert.Equal(HttpStatusCode.Unauthorized, refreshAfterRoleChange.StatusCode);
+
+        // 4. Đăng nhập lại rồi khóa tài khoản -> thu hồi RefreshToken VÀ GET /api/auth/me trả 401
+        AuthResponse staffAuth2 = await LoginAsync(staffClient, staffUser, "Staff@123");
+        staffClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", staffAuth2.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, (await staffClient.GetAsync("/api/auth/me")).StatusCode);
+
+        HttpResponseMessage deactivateResp = await adminClient.PutAsJsonAsync($"/api/users/{createdStaff.Id}",
+            new UpdateUserRequest(createdStaff.FullName, null, null, accountantRoleId, false),
+            webJson);
+        deactivateResp.EnsureSuccessStatusCode();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await staffClient.GetAsync("/api/auth/me")).StatusCode);
+        HttpResponseMessage refreshAfterDeactivate = await staffClient.PostAsJsonAsync(
+            "/api/auth/refresh",
+            new RefreshTokenRequest(staffAuth2.RefreshToken),
+            webJson);
+        Assert.Equal(HttpStatusCode.Unauthorized, refreshAfterDeactivate.StatusCode);
+    }
+
     private static async Task<AuthResponse> LoginAsync(HttpClient client, string username, string password)
     {
         HttpResponseMessage resp = await client.PostAsJsonAsync(

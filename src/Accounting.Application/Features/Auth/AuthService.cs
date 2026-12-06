@@ -194,6 +194,11 @@ public sealed class AuthService(
             throw new UnauthorizedException("Không tìm thấy thông tin người dùng hiện tại.");
         }
 
+        if (!user.IsActive)
+        {
+            throw new UnauthorizedException("Tài khoản đã bị khóa hoặc ngừng hoạt động.");
+        }
+
         return MapUser(user);
     }
 
