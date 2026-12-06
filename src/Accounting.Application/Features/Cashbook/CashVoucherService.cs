@@ -518,6 +518,22 @@ public sealed class CashVoucherService(
                 partner = await dbContext.Partners
                     .FirstOrDefaultAsync(p => p.Id == request.PartnerId.Value, cancellationToken)
                     ?? throw new NotFoundException($"Không tìm thấy đối tác với ID '{request.PartnerId.Value}'.");
+
+                if (request.Category == VoucherCategory.CustomerDebtCollection &&
+                    partner.PartnerType == PartnerType.Supplier)
+                {
+                    throw new BusinessRuleException(
+                        "Không thể lập phiếu thu nợ khách hàng cho đối tác chỉ là Nhà cung cấp.",
+                        "PARTNER_TYPE_MISMATCH");
+                }
+
+                if (request.Category == VoucherCategory.SupplierDebtPayment &&
+                    partner.PartnerType == PartnerType.Customer)
+                {
+                    throw new BusinessRuleException(
+                        "Không thể lập phiếu trả nợ nhà cung cấp cho đối tác chỉ là Khách hàng.",
+                        "PARTNER_TYPE_MISMATCH");
+                }
             }
 
             CashVoucher voucher = new()
@@ -632,6 +648,8 @@ public sealed class CashVoucherService(
         await using IAsyncDisposable tx = await dbContext.BeginTransactionAsync(cancellationToken);
         try
         {
+            await dbContext.AcquireTransactionLockAsync($"CASH_VOUCHER_CANCEL_{id:N}", cancellationToken);
+
             CashVoucher voucher = await dbContext.CashVouchers
                 .Include(v => v.Allocations)
                 .FirstOrDefaultAsync(v => v.Id == id, cancellationToken)

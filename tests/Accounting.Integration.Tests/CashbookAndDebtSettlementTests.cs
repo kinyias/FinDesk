@@ -435,6 +435,90 @@ public sealed class CashbookAndDebtSettlementTests(FinDeskWebApplicationFactory 
         Assert.Equal(800_000m, supplierAfter!.CurrentPayable!.Value);
     }
 
+    [Fact]
+    public async Task PartnerTypeConstraints_AndConcurrentVoucherCancelSerialization_HoldUnderConcurrency()
+    {
+        using HttpClient client = factory.CreateClient();
+        AuthResponse adminAuth = await LoginAsync(client, "admin", "Admin@123");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAuth.AccessToken);
+
+        string tag = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        DateTimeOffset d1 = new(2026, 7, 20, 9, 0, 0, TimeSpan.FromHours(7));
+
+        PartnerDto supplier = await PostJsonAsync<PartnerDto>(client, "/api/partners", new CreatePartnerRequest(
+            null, $"NCC Type {tag}", PartnerType.Supplier, $"0983{tag}", null, null, null, null, 0m, 500_000m));
+
+        PartnerDto customer = await PostJsonAsync<PartnerDto>(client, "/api/partners", new CreatePartnerRequest(
+            null, $"KH Type {tag}", PartnerType.Customer, $"0984{tag}", null, null, null, null, 300_000m, 0m));
+
+        // 1. Chặn lập phiếu Thu nợ KH cho đối tác chỉ là NCC và phiếu Trả nợ NCC cho đối tác chỉ là KH
+        HttpResponseMessage recOnSup = await client.PostAsJsonAsync("/api/cash-vouchers",
+            new CreateCashVoucherRequest(
+                VoucherType.Receipt,
+                VoucherCategory.CustomerDebtCollection,
+                supplier.Id,
+                100_000m,
+                PaymentMethod.Cash,
+                d1,
+                "Thu nợ sai NCC"),
+            WebJsonOptions);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, recOnSup.StatusCode);
+        Assert.Contains("PARTNER_TYPE_MISMATCH", await recOnSup.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
+        HttpResponseMessage payOnCust = await client.PostAsJsonAsync("/api/cash-vouchers",
+            new CreateCashVoucherRequest(
+                VoucherType.Payment,
+                VoucherCategory.SupplierDebtPayment,
+                customer.Id,
+                100_000m,
+                PaymentMethod.Cash,
+                d1,
+                "Trả nợ sai KH"),
+            WebJsonOptions);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, payOnCust.StatusCode);
+        Assert.Contains("PARTNER_TYPE_MISMATCH", await payOnCust.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
+        // 2. Chặn chuyển Customer còn nợ sang Supplier và ngược lại
+        HttpResponseMessage switchCust = await client.PutAsJsonAsync($"/api/partners/{customer.Id}",
+            new UpdatePartnerRequest(customer.Code, customer.Name, PartnerType.Supplier, customer.Phone, null, null, null, null, true),
+            WebJsonOptions);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, switchCust.StatusCode);
+        Assert.Contains("PARTNER_TYPE_HAS_ACTIVE_DEBT", await switchCust.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
+        HttpResponseMessage switchSup = await client.PutAsJsonAsync($"/api/partners/{supplier.Id}",
+            new UpdatePartnerRequest(supplier.Code, supplier.Name, PartnerType.Customer, supplier.Phone, null, null, null, null, true),
+            WebJsonOptions);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, switchSup.StatusCode);
+        Assert.Contains("PARTNER_TYPE_HAS_ACTIVE_DEBT", await switchSup.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
+        // 3. Hủy đồng thời cùng 1 phiếu thu công nợ -> chỉ 1 request thành công (200), request còn lại bị chặn (422), công nợ hoàn tác đúng 1 lần
+        CashVoucherDto voucher = await PostJsonAsync<CashVoucherDto>(client, "/api/cash-vouchers",
+            new CreateCashVoucherRequest(
+                VoucherType.Receipt,
+                VoucherCategory.CustomerDebtCollection,
+                customer.Id,
+                200_000m,
+                PaymentMethod.Cash,
+                d1,
+                "Thu nợ chuẩn bị hủy đồng thời"));
+
+        Task<HttpResponseMessage> cancel1 = client.PostAsJsonAsync(
+            $"/api/cash-vouchers/{voucher.Id}/cancel",
+            new CancelCashVoucherRequest("Hủy đồng thời 1"),
+            WebJsonOptions);
+        Task<HttpResponseMessage> cancel2 = client.PostAsJsonAsync(
+            $"/api/cash-vouchers/{voucher.Id}/cancel",
+            new CancelCashVoucherRequest("Hủy đồng thời 2"),
+            WebJsonOptions);
+
+        HttpResponseMessage[] responses = await Task.WhenAll(cancel1, cancel2);
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.UnprocessableEntity);
+
+        PartnerDto? customerAfterConcurrentCancel = await client.GetFromJsonAsync<PartnerDto>($"/api/partners/{customer.Id}", WebJsonOptions);
+        Assert.Equal(300_000m, customerAfterConcurrentCancel!.CurrentReceivable);
+    }
+
     private static async Task<AuthResponse> LoginAsync(HttpClient client, string username, string password)
     {
         HttpResponseMessage resp = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(username, password));

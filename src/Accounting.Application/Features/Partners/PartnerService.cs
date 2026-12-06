@@ -446,6 +446,20 @@ public sealed class PartnerService(
             }
         }
 
+        if (request.PartnerType == PartnerType.Supplier && partner.CurrentReceivable != 0m)
+        {
+            throw new BusinessRuleException(
+                "Không thể chuyển đối tác sang chỉ là Nhà cung cấp khi vẫn còn số dư công nợ phải thu khách hàng.",
+                "PARTNER_TYPE_HAS_ACTIVE_DEBT");
+        }
+
+        if (request.PartnerType == PartnerType.Customer && partner.CurrentPayable != 0m)
+        {
+            throw new BusinessRuleException(
+                "Không thể chuyển đối tác sang chỉ là Khách hàng khi vẫn còn số dư công nợ phải trả nhà cung cấp.",
+                "PARTNER_TYPE_HAS_ACTIVE_DEBT");
+        }
+
         string code = request.Code.Trim().ToUpperInvariant();
         bool codeExists = await dbContext.Partners
             .AnyAsync(p => p.Id != id && p.Code == code, cancellationToken);
