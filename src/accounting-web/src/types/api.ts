@@ -647,6 +647,7 @@ export interface SalesInvoiceItemDetailDto {
   unitCostSnapshot?: number | null;
   profit?: number | null;
   notes: string | null;
+  currentStock?: number;
 }
 
 export interface SalesInvoicePaymentVoucherDto {

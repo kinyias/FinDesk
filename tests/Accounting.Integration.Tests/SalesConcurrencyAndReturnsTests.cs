@@ -347,6 +347,24 @@ public sealed class SalesConcurrencyAndReturnsTests(FinDeskWebApplicationFactory
                 new CancelSalesInvoiceRequest("Hủy lại"),
                 WebJsonOptions);
             Assert.Equal(HttpStatusCode.UnprocessableEntity, duplicateCancel.StatusCode);
+
+            // 7. Tạo phiếu tạm (Draft) và kiểm tra GET chi tiết trả kèm CurrentStock hiện tại của từng mặt hàng
+            SalesInvoiceDetailDto draftInvoice = await PostJsonAsync<SalesInvoiceDetailDto>(
+                salesClient,
+                "/api/sales-invoices",
+                new SaveSalesInvoiceRequest(
+                    customer.Id,
+                    tBase.AddDays(5),
+                    null,
+                    null,
+                    null,
+                    0m,
+                    0m,
+                    PaymentMethod.Cash,
+                    "Phiếu tạm kiểm tồn",
+                    [new SaveSalesInvoiceItemRequest(product.Id, 2m, 160_000m, 0m)]));
+            Assert.Equal(InvoiceStatus.Draft, draftInvoice.Status);
+            Assert.Equal(16m, draftInvoice.Items[0].CurrentStock);
         }
         finally
         {

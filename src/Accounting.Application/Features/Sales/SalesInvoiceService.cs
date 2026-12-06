@@ -68,7 +68,8 @@ public sealed record SalesInvoiceItemDetailDto(
     decimal TotalLineAmount,
     [property: CostSensitive] decimal? UnitCostSnapshot,
     [property: CostSensitive] decimal? Profit,
-    string? Notes);
+    string? Notes,
+    decimal CurrentStock = 0m);
 
 public sealed record SalesInvoicePaymentVoucherDto(
     Guid Id,
@@ -1318,7 +1319,8 @@ public sealed class SalesInvoiceService(
                         i.DiscountAmount,
                         i.TotalLineAmount,
                         UnitCostSnapshot = canViewCost ? i.UnitCostSnapshot : (decimal?)null,
-                        i.Notes
+                        i.Notes,
+                        CurrentStock = i.Product != null ? i.Product.CurrentStock : 0m
                     })
                     .ToList()
             })
@@ -1421,7 +1423,8 @@ public sealed class SalesInvoiceService(
                 i.TotalLineAmount,
                 canViewCost ? i.UnitCostSnapshot : null,
                 lineProfit,
-                i.Notes);
+                i.Notes,
+                i.CurrentStock);
         }).ToList();
 
         decimal? invoiceProfit = canViewCost

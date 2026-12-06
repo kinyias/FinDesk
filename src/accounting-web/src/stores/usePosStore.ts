@@ -441,7 +441,7 @@ export const usePosStore = create<PosStoreState>()(
             name: item.productName,
             unitName: item.unitName,
             specification: item.specification,
-            currentStock: state.liveStockByProductId[item.productId] ?? 0,
+            currentStock: state.liveStockByProductId[item.productId] ?? item.currentStock ?? 0,
             quantity: item.quantity,
             unitPrice: item.unitPrice,
             discountMode: 'vnd',

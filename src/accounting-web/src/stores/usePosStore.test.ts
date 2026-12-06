@@ -131,4 +131,53 @@ describe('usePosStore & POS calculations', () => {
     expect(totals.totalAmount).toBe(50);
     expect(totals.effectivePaid).toBe(50);
   });
+
+  it('restores item.currentStock from draft DTO when liveStockByProductId cache is empty', () => {
+    const store = usePosStore.getState();
+    store.loadDraftIntoTab({
+      id: 'draft-1',
+      code: 'HD-DRAFT-001',
+      customerId: vipCustomer.id,
+      customerCode: vipCustomer.code,
+      customerName: vipCustomer.name,
+      customerPhone: vipCustomer.phone,
+      invoiceDate: '2026-12-01T09:00:00Z',
+      recipientName: null,
+      deliveryPhone: null,
+      deliveryAddress: null,
+      subTotal: 500_000,
+      discount: 0,
+      totalAmount: 500_000,
+      paidAmount: 0,
+      oldDebt: 1_500_000,
+      newDebt: 2_000_000,
+      status: 'Draft',
+      notes: null,
+      cancelReason: null,
+      cancelledAt: null,
+      cancelledBy: null,
+      createdAt: '2026-12-01T09:00:00Z',
+      createdBy: 'sales',
+      items: [
+        {
+          id: 'line-1',
+          productId: 'prod-draft-stock',
+          productSku: 'SP-DRAFT',
+          productName: 'Thép ống 60',
+          unitName: 'Cây',
+          specification: null,
+          quantity: 2,
+          unitPrice: 250_000,
+          discountAmount: 0,
+          totalLineAmount: 500_000,
+          notes: null,
+          currentStock: 18,
+        },
+      ],
+      paymentVouchers: [],
+    });
+
+    const active = usePosStore.getState().tabs.find((t) => t.draftInvoiceId === 'draft-1')!;
+    expect(active.items[0].currentStock).toBe(18);
+  });
 });
