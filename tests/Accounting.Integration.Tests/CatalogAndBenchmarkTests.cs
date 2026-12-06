@@ -56,13 +56,36 @@ public sealed class CatalogAndBenchmarkTests(
             250_000m,
             10m,
             "40x40",
-            null,
+            "Ghi chú tạo mới",
             50m,
             195_000m));
 
         Assert.StartsWith("SP-", autoSkuProduct.Sku, StringComparison.Ordinal);
         Assert.Equal(50m, autoSkuProduct.CurrentStock);
         Assert.Equal(195_000m, autoSkuProduct.CurrentAvgCost);
+        Assert.Equal("Ghi chú tạo mới", autoSkuProduct.Notes);
+
+        // Sửa hàng hóa và xác minh Notes được trả về qua GET và lưu đúng
+        HttpResponseMessage updateResp = await client.PutAsJsonAsync(
+            $"/api/products/{autoSkuProduct.Id}",
+            new UpdateProductRequest(
+                autoSkuProduct.Sku,
+                autoSkuProduct.Barcode,
+                autoSkuProduct.Name,
+                autoSkuProduct.CategoryId,
+                autoSkuProduct.UnitId,
+                autoSkuProduct.DefaultSalePrice,
+                autoSkuProduct.MinStock,
+                autoSkuProduct.Specification,
+                "Ghi chú sau cập nhật",
+                true),
+            WebJsonOptions);
+        Assert.Equal(HttpStatusCode.OK, updateResp.StatusCode);
+        ProductSummaryDto? updatedProduct = await updateResp.Content.ReadFromJsonAsync<ProductSummaryDto>(WebJsonOptions);
+        Assert.Equal("Ghi chú sau cập nhật", updatedProduct?.Notes);
+
+        ProductSummaryDto? fetchedProduct = await client.GetFromJsonAsync<ProductSummaryDto>($"/api/products/{autoSkuProduct.Id}", WebJsonOptions);
+        Assert.Equal("Ghi chú sau cập nhật", fetchedProduct?.Notes);
 
         // Soft delete sản phẩm đã có giao dịch tồn đầu kỳ -> IsActive = false
         HttpResponseMessage softDelResp = await client.DeleteAsync($"/api/products/{autoSkuProduct.Id}");

@@ -162,32 +162,43 @@ export function DebtSettlementModal({
     },
   });
 
+  const computeNextAmount = (
+    prevRows: EditableAllocationRow[],
+    nextRows: EditableAllocationRow[],
+    currentAmount: number,
+  ) => {
+    const prevSum = roundMoney(
+      prevRows.reduce((acc, x) => acc + (x.selected ? x.allocatedAmount : 0), 0),
+    );
+    const nextSum = roundMoney(
+      nextRows.reduce((acc, x) => acc + (x.selected ? x.allocatedAmount : 0), 0),
+    );
+    if (currentAmount > prevSum) {
+      return nextSum > currentAmount ? nextSum : currentAmount;
+    }
+    return nextSum;
+  };
+
   const handleToggleInvoice = (invoiceId: string, checked: boolean) => {
     setAutoFifo(false);
-    setRows((prev) => {
-      const next = prev.map((r) => {
-        if (r.invoiceId !== invoiceId) return r;
-        const allocated = checked ? r.remainingAmount : 0;
-        return { ...r, selected: checked, allocatedAmount: allocated };
-      });
-      const sum = roundMoney(next.reduce((acc, x) => acc + (x.selected ? x.allocatedAmount : 0), 0));
-      setAmount(sum);
-      return next;
+    const next = rows.map((r) => {
+      if (r.invoiceId !== invoiceId) return r;
+      const allocated = checked ? r.remainingAmount : 0;
+      return { ...r, selected: checked, allocatedAmount: allocated };
     });
+    setRows(next);
+    setAmount(computeNextAmount(rows, next, amount));
   };
 
   const handleEditAllocated = (invoiceId: string, val: number) => {
     setAutoFifo(false);
-    setRows((prev) => {
-      const next = prev.map((r) => {
-        if (r.invoiceId !== invoiceId) return r;
-        const clamped = Math.max(0, Math.min(r.remainingAmount, roundMoney(val)));
-        return { ...r, selected: clamped > 0, allocatedAmount: clamped };
-      });
-      const sum = roundMoney(next.reduce((acc, x) => acc + (x.selected ? x.allocatedAmount : 0), 0));
-      setAmount(sum);
-      return next;
+    const next = rows.map((r) => {
+      if (r.invoiceId !== invoiceId) return r;
+      const clamped = Math.max(0, Math.min(r.remainingAmount, roundMoney(val)));
+      return { ...r, selected: clamped > 0, allocatedAmount: clamped };
     });
+    setRows(next);
+    setAmount(computeNextAmount(rows, next, amount));
   };
 
   const currentDebt =
@@ -303,6 +314,15 @@ export function DebtSettlementModal({
                   const d =
                     next === 'Receivable' ? partner.currentReceivable : (partner.currentPayable ?? 0);
                   setAmount(Math.max(0, roundMoney(d)));
+                  const defaultReceivableDesc = `Thu nợ khách hàng ${partner.name}`;
+                  const defaultPayableDesc = `Trả nợ nhà cung cấp ${partner.name}`;
+                  setDescription((prev) => {
+                    const trimmed = prev.trim();
+                    if (!trimmed || trimmed === defaultReceivableDesc || trimmed === defaultPayableDesc) {
+                      return next === 'Receivable' ? defaultReceivableDesc : defaultPayableDesc;
+                    }
+                    return prev;
+                  });
                   setAutoFifo(true);
                 }}
               >
@@ -348,12 +368,22 @@ export function DebtSettlementModal({
               >
                 Thanh toán 100% nợ hiện tại
               </Button>
-              <div className="text-[11px] text-slate-500">
-                Còn lại sau TT:{' '}
-                <strong className="tabular-nums text-slate-800">
-                  {formatVnd(Math.max(0, roundMoney(currentDebt - amount)))}
-                </strong>
-              </div>
+              {(() => {
+                const remainingAfter = roundMoney(currentDebt - amount);
+                return (
+                  <div className="text-[11px] text-slate-500">
+                    Còn lại sau TT:{' '}
+                    <strong
+                      className={`tabular-nums ${remainingAfter < 0 ? 'text-amber-600' : 'text-slate-800'}`}
+                    >
+                      {formatVnd(remainingAfter)}
+                    </strong>
+                    {remainingAfter < 0 && (
+                      <span className="ml-1 text-amber-600">(vượt nợ hiện tại)</span>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           </div>
 

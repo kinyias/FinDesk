@@ -119,6 +119,7 @@ export interface ProductSummaryDto {
   minStock: number;
   specification: string | null;
   isActive: boolean;
+  notes?: string | null;
 }
 
 export interface ProductQuickSearchDto {

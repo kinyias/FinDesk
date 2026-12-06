@@ -94,6 +94,7 @@ export function ProductFormModal({
         defaultSalePrice: editingProduct.defaultSalePrice,
         minStock: editingProduct.minStock,
         specification: editingProduct.specification ?? '',
+        notes: editingProduct.notes ?? '',
         isActive: editingProduct.isActive,
       });
     } else {
@@ -245,6 +246,10 @@ export function ProductFormModal({
 
           <Form.Item name="specification" label="Quy cách (hiện trên phiếu giao hàng)">
             <Input placeholder="VD: 6 mét / cây, thùng 24 lon" />
+          </Form.Item>
+
+          <Form.Item name="notes" label="Ghi chú" className="sm:col-span-2">
+            <Input.TextArea rows={2} placeholder="Ghi chú thêm về hàng hóa..." />
           </Form.Item>
 
           {isEditing && (

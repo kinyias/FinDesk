@@ -235,7 +235,8 @@ public sealed class ProductService(
             p.CurrentStock,
             p.MinStock,
             p.Specification,
-            p.IsActive));
+            p.IsActive,
+            p.Notes));
 
     public async Task<IReadOnlyList<ProductQuickSearchDto>> QuickSearchAsync(
         string query,
@@ -392,7 +393,8 @@ public sealed class ProductService(
             product.CurrentStock,
             product.MinStock,
             product.Specification,
-            product.IsActive);
+            product.IsActive,
+            product.Notes);
     }
 
     public async Task<ProductSummaryDto> UpdateAsync(
@@ -468,7 +470,8 @@ public sealed class ProductService(
             product.CurrentStock,
             product.MinStock,
             product.Specification,
-            product.IsActive);
+            product.IsActive,
+            product.Notes);
     }
 
     public async Task<DeleteProductResult> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
@@ -601,7 +604,8 @@ public sealed class ProductService(
                 product.CurrentStock,
                 product.MinStock,
                 product.Specification,
-                product.IsActive);
+                product.IsActive,
+                product.Notes);
         }
         catch
         {

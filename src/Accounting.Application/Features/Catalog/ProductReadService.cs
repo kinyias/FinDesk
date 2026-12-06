@@ -19,7 +19,8 @@ public sealed record ProductSummaryDto(
     decimal CurrentStock,
     decimal MinStock,
     string? Specification,
-    bool IsActive);
+    bool IsActive,
+    string? Notes = null);
 
 public interface IProductReadService
 {
@@ -52,7 +53,8 @@ public sealed class ProductReadService(
                 p.CurrentStock,
                 p.MinStock,
                 p.Specification,
-                p.IsActive))
+                p.IsActive,
+                p.Notes))
             .ToListAsync(cancellationToken);
     }
 
@@ -77,7 +79,8 @@ public sealed class ProductReadService(
                 p.CurrentStock,
                 p.MinStock,
                 p.Specification,
-                p.IsActive))
+                p.IsActive,
+                p.Notes))
             .FirstOrDefaultAsync(cancellationToken);
 
         return dto ?? throw new NotFoundException($"Không tìm thấy hàng hóa với ID '{id}'.");
