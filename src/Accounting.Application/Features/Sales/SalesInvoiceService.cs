@@ -867,6 +867,7 @@ public sealed class SalesInvoiceService(
                 .Where(pid => latestDateByProduct.TryGetValue(pid, out DateTimeOffset maxDate) && invoiceDateUtc < maxDate)
                 .ToList();
 
+            int cancelLineIndex = 0;
             foreach (SalesInvoiceItem item in invoice.Items)
             {
                 Product product = productMap[item.ProductId];
@@ -892,7 +893,7 @@ public sealed class SalesInvoiceService(
                     AvgCostAfter = newAvgCost,
                     Notes = $"Hủy hóa đơn bán hàng {invoice.Code}: {reason}",
                     IsVoided = false,
-                    CreatedAt = now,
+                    CreatedAt = now.AddTicks((cancelLineIndex++) * 10L),
                     CreatedBy = actor
                 });
 
@@ -1073,8 +1074,9 @@ public sealed class SalesInvoiceService(
         decimal subTotal = 0m;
         List<SalesInvoiceItem> itemList = invoice.Items.ToList();
 
-        foreach (SalesInvoiceItem item in itemList)
+        for (int i = 0; i < itemList.Count; i++)
         {
+            SalesInvoiceItem item = itemList[i];
             Product product = productMap[item.ProductId];
             if (!product.IsActive)
             {
@@ -1125,7 +1127,7 @@ public sealed class SalesInvoiceService(
                 AvgCostAfter = snapshotCost,
                 Notes = $"Bán hàng {invoice.Code} — {customer.Name}",
                 IsVoided = false,
-                CreatedAt = now,
+                CreatedAt = now.AddTicks(i * 10L),
                 CreatedBy = actor
             });
 

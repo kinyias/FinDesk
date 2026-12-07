@@ -457,6 +457,7 @@ public sealed class PurchaseReturnService(
 
             Dictionary<Guid, decimal> pendingReturnQtyByLine = new();
             decimal totalReturnAmount = 0m;
+            int returnLineIndex = 0;
 
             foreach (CreatePurchaseReturnItemRequest reqItem in request.Items)
             {
@@ -567,7 +568,7 @@ public sealed class PurchaseReturnService(
                         ? $"Trả hàng nhập {returnDoc.Code} (theo {sourceInvoice.Code})"
                         : $"Trả hàng nhập {returnDoc.Code} — {supplier.Name}",
                     IsVoided = false,
-                    CreatedAt = now,
+                    CreatedAt = now.AddTicks((returnLineIndex++) * 10L),
                     CreatedBy = actor
                 });
 

@@ -446,6 +446,7 @@ public sealed class SalesReturnService(
             Dictionary<Guid, decimal> pendingByLineId = new();
             Dictionary<Guid, decimal> pendingAmountByLineId = new();
             decimal totalReturnAmount = 0m;
+            int returnLineIndex = 0;
 
             foreach (CreateSalesReturnItemRequest reqItem in request.Items)
             {
@@ -539,7 +540,7 @@ public sealed class SalesReturnService(
                     AvgCostAfter = newAvgCost,
                     Notes = $"Khách trả hàng bán {returnDoc.Code} (hóa đơn {sourceInvoice.Code})",
                     IsVoided = false,
-                    CreatedAt = now,
+                    CreatedAt = now.AddTicks((returnLineIndex++) * 10L),
                     CreatedBy = actor
                 });
 

@@ -274,6 +274,7 @@ public static class MovingAverageCostCalculator
                 InventoryRefType.CancelPurchase => 1,
                 _ => 2
             })
+            .ThenBy(e => e.CreatedAt)
             .ThenBy(e => e.Id)
             .ToList();
 

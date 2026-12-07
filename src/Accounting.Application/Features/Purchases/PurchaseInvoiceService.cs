@@ -856,12 +856,14 @@ public sealed class PurchaseInvoiceService(
             // Ghi bút toán đảo CancelPurchase ngay sau bút toán Purchase gốc (theo TransactionDate + CreatedAt gốc)
             // để SQL ORDER BY và Replay luôn ghép cặp hủy trước các chứng từ bán phát sinh cùng ngày
             DateTimeOffset cancelTransactionDate = invoice.InvoiceDate.ToUniversalTime();
+            int cancelLineIndex = 0;
             foreach (PurchaseInvoiceItem item in invoice.Items)
             {
                 decimal effectiveTotalCost = AccountingMath.RoundMoney(item.TotalLineAmount + item.AllocatedCost);
+                long offsetTicks = (++cancelLineIndex) * 10L;
                 DateTimeOffset cancelTxCreatedAt = origCreatedAtByProduct.TryGetValue(item.ProductId, out DateTimeOffset origCreatedAt)
-                    ? origCreatedAt.AddTicks(10)
-                    : now;
+                    ? origCreatedAt.AddTicks(offsetTicks)
+                    : now.AddTicks(offsetTicks);
 
                 dbContext.InventoryTransactions.Add(new InventoryTransaction
                 {
@@ -1091,7 +1093,7 @@ public sealed class PurchaseInvoiceService(
                 AvgCostAfter = newAvgCost,
                 Notes = $"Nhập hàng {invoice.Code} — {supplier.Name}",
                 IsVoided = false,
-                CreatedAt = now,
+                CreatedAt = now.AddTicks(i * 10L),
                 CreatedBy = actor
             });
 

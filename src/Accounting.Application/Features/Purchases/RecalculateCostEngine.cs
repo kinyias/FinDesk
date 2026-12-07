@@ -199,6 +199,49 @@ public sealed class RecalculateCostEngine(
                 .ToDictionary(g => g.Key, g => g.First());
         }
 
+        // Nạp giá vốn gốc của các dòng Trả hàng nhập & Hủy phiếu nhập để không bị mất giá vốn gốc sau khi InventoryTransactions từng bị clamp
+        List<Guid> purchaseReturnIds = replayTxs
+            .Where(t => t.RefType == InventoryRefType.PurchaseReturn)
+            .Select(t => t.RefId)
+            .Distinct()
+            .ToList();
+
+        Dictionary<(Guid PurchaseReturnId, Guid ProductId), List<PurchaseReturnItem>> purchaseReturnItemsByKey = new();
+        if (purchaseReturnIds.Count > 0)
+        {
+            List<PurchaseReturnItem> purchaseReturnItems = await dbContext.PurchaseReturnItems
+                .AsNoTracking()
+                .Where(i => purchaseReturnIds.Contains(i.PurchaseReturnId) &&
+                            orderedProductIds.Contains(i.ProductId))
+                .OrderBy(i => i.Id)
+                .ToListAsync(cancellationToken);
+
+            purchaseReturnItemsByKey = purchaseReturnItems
+                .GroupBy(i => (i.PurchaseReturnId, i.ProductId))
+                .ToDictionary(g => g.Key, g => g.ToList());
+        }
+
+        List<Guid> cancelPurchaseIds = replayTxs
+            .Where(t => t.RefType == InventoryRefType.CancelPurchase)
+            .Select(t => t.RefId)
+            .Distinct()
+            .ToList();
+
+        Dictionary<(Guid PurchaseInvoiceId, Guid ProductId), List<PurchaseInvoiceItem>> cancelPurchaseItemsByKey = new();
+        if (cancelPurchaseIds.Count > 0)
+        {
+            List<PurchaseInvoiceItem> cancelPurchaseItems = await dbContext.PurchaseInvoiceItems
+                .AsNoTracking()
+                .Where(i => cancelPurchaseIds.Contains(i.PurchaseInvoiceId) &&
+                            orderedProductIds.Contains(i.ProductId))
+                .OrderBy(i => i.Id)
+                .ToListAsync(cancellationToken);
+
+            cancelPurchaseItemsByKey = cancelPurchaseItems
+                .GroupBy(i => (i.PurchaseInvoiceId, i.ProductId))
+                .ToDictionary(g => g.Key, g => g.ToList());
+        }
+
         DateTimeOffset now = dateTimeProvider.UtcNow;
         string actor = currentUserService.Username;
         Dictionary<Guid, List<InventoryTransaction>> replayByProduct = replayTxs
@@ -216,6 +259,9 @@ public sealed class RecalculateCostEngine(
             decimal startingAvgCost = prior?.AvgCostAfter ?? 0m;
 
             List<InventoryTransaction> productTxs = replayByProduct.GetValueOrDefault(productId, []);
+            Dictionary<Guid, List<PurchaseReturnItem>> remainingReturnItemsByDoc = new();
+            Dictionary<Guid, List<PurchaseInvoiceItem>> remainingCancelItemsByDoc = new();
+
             List<MovingAverageCostCalculator.LedgerReplayEntry> entries = productTxs
                 .Select(t =>
                 {
@@ -229,13 +275,50 @@ public sealed class RecalculateCostEngine(
                         ? stItem.ActualQty
                         : null;
 
+                    decimal entryUnitCost = t.UnitCost;
+                    decimal entryTotalCostChange = t.TotalCostChange;
+
+                    if (t.RefType == InventoryRefType.PurchaseReturn &&
+                        purchaseReturnItemsByKey.TryGetValue((t.RefId, productId), out List<PurchaseReturnItem>? retPool))
+                    {
+                        if (!remainingReturnItemsByDoc.TryGetValue(t.RefId, out List<PurchaseReturnItem>? remaining))
+                        {
+                            remaining = [.. retPool];
+                            remainingReturnItemsByDoc[t.RefId] = remaining;
+                        }
+
+                        PurchaseReturnItem? matched = ConsumeMatchingItem(remaining, Math.Abs(t.QtyChange), static i => i.Quantity);
+                        if (matched is not null)
+                        {
+                            entryUnitCost = AccountingMath.RoundUnitPrice(matched.ReturnUnitCost);
+                            entryTotalCostChange = -AccountingMath.RoundMoney(matched.TotalLineAmount);
+                        }
+                    }
+                    else if (t.RefType == InventoryRefType.CancelPurchase &&
+                             cancelPurchaseItemsByKey.TryGetValue((t.RefId, productId), out List<PurchaseInvoiceItem>? cancelPool))
+                    {
+                        if (!remainingCancelItemsByDoc.TryGetValue(t.RefId, out List<PurchaseInvoiceItem>? remaining))
+                        {
+                            remaining = [.. cancelPool];
+                            remainingCancelItemsByDoc[t.RefId] = remaining;
+                        }
+
+                        PurchaseInvoiceItem? matched = ConsumeMatchingItem(remaining, Math.Abs(t.QtyChange), static i => i.Quantity);
+                        if (matched is not null)
+                        {
+                            decimal effectiveTotalCost = Math.Max(0m, AccountingMath.RoundMoney(matched.TotalLineAmount + matched.AllocatedCost));
+                            entryUnitCost = AccountingMath.RoundUnitPrice(matched.NetUnitCost);
+                            entryTotalCostChange = -effectiveTotalCost;
+                        }
+                    }
+
                     return new MovingAverageCostCalculator.LedgerReplayEntry(
                         t.Id,
                         t.RefType,
                         t.RefId,
                         t.QtyChange,
-                        t.UnitCost,
-                        t.TotalCostChange,
+                        entryUnitCost,
+                        entryTotalCostChange,
                         t.TransactionDate,
                         t.CreatedAt,
                         sourceSalesInvoiceId,
@@ -313,5 +396,27 @@ public sealed class RecalculateCostEngine(
         }
 
         return results;
+    }
+
+    private static TItem? ConsumeMatchingItem<TItem>(
+        List<TItem> remaining,
+        decimal targetQty,
+        Func<TItem, decimal> qtySelector) where TItem : class
+    {
+        if (remaining.Count == 0)
+        {
+            return null;
+        }
+
+        decimal roundedTarget = AccountingMath.RoundQuantity(targetQty);
+        int matchIdx = remaining.FindIndex(item => AccountingMath.RoundQuantity(qtySelector(item)) == roundedTarget);
+        if (matchIdx < 0)
+        {
+            matchIdx = 0;
+        }
+
+        TItem matched = remaining[matchIdx];
+        remaining.RemoveAt(matchIdx);
+        return matched;
     }
 }
