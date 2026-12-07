@@ -517,6 +517,9 @@ export function PosPage() {
     };
 
     const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if (quickCustomerOpen || previewInvoice) {
+        return;
+      }
       if (e.key === 'F3') {
         e.preventDefault();
         searchInputRef.current?.focus();
@@ -576,6 +579,8 @@ export function PosPage() {
     completeMutation,
     hasBlockingStockError,
     lastCompletedInvoice,
+    previewInvoice,
+    quickCustomerOpen,
     removeCartItem,
     saveDraftMutation.isPending,
     selectedLineKey,

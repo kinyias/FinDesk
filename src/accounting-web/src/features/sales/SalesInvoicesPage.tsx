@@ -1014,7 +1014,9 @@ export function SalesInvoicesPage() {
               }}
               onQuickCompleteDraft={(detail) => {
                 setCompleteTarget(detail);
-                setCompletePaidAmount(detail.totalAmount);
+                setCompletePaidAmount(
+                  Math.min(detail.totalAmount, Math.max(0, detail.paidAmount ?? detail.totalAmount)),
+                );
                 setCompleteMethod('Cash');
               }}
               onDeleteInvoice={(id) => deleteMutation.mutate(id)}
@@ -1065,6 +1067,9 @@ export function SalesInvoicesPage() {
             <div>
               <div className="font-semibold text-slate-700 mb-1">Số tiền thu ngay</div>
               <CurrencyInput
+                allowDecimal
+                min={0}
+                max={completeTarget.totalAmount}
                 value={completePaidAmount}
                 onChange={(val) => setCompletePaidAmount(val ?? 0)}
               />
