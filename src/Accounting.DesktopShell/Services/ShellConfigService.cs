@@ -20,22 +20,26 @@ public sealed class ShellConfigService
 
     private readonly string _userConfigPath;
     private readonly string _profileName;
+    private readonly bool _isBundledProduction;
 
     public ShellConfigService(string[] args)
     {
         _profileName = ParseArg(args, "--profile") ?? "default";
+        ShellConfig? bundled = LoadBundledConfig();
+        _isBundledProduction = bundled is not null && string.IsNullOrWhiteSpace(bundled.UiUrl);
 
         string appDataRoot = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "FinDesk");
         Directory.CreateDirectory(appDataRoot);
 
+        string envSuffix = _isBundledProduction ? string.Empty : "-dev";
         string fileName = string.Equals(_profileName, "default", StringComparison.OrdinalIgnoreCase)
-            ? "client-config.json"
-            : $"client-config-{_profileName}.json";
+            ? $"client-config{envSuffix}.json"
+            : $"client-config-{_profileName}{envSuffix}.json";
 
         _userConfigPath = Path.Combine(appDataRoot, fileName);
-        CurrentConfig = LoadInitialConfig(args);
+        CurrentConfig = LoadInitialConfig(args, bundled);
     }
 
     public ShellConfig CurrentConfig { get; private set; }
@@ -62,7 +66,7 @@ public sealed class ShellConfigService
             ? "Client"
             : "Server";
         updated.ServerUrl = NormalizeUrl(updated.ServerUrl);
-        updated.UiUrl = string.IsNullOrWhiteSpace(updated.UiUrl)
+        updated.UiUrl = _isBundledProduction || string.IsNullOrWhiteSpace(updated.UiUrl)
             ? string.Empty
             : NormalizeUrl(updated.UiUrl);
         updated.IsConfigured = true;
@@ -78,7 +82,7 @@ public sealed class ShellConfigService
         {
             Mode = CurrentConfig.Mode,
             ServerUrl = NormalizeUrl(serverUrl),
-            UiUrl = CurrentConfig.UiUrl,
+            UiUrl = _isBundledProduction ? string.Empty : CurrentConfig.UiUrl,
             DeliveryPrinterName = CurrentConfig.DeliveryPrinterName,
             InvoicePrinterName = CurrentConfig.InvoicePrinterName,
             DeliveryPaperSize = CurrentConfig.DeliveryPaperSize,
@@ -244,21 +248,35 @@ public sealed class ShellConfigService
         }
     }
 
-    private ShellConfig LoadInitialConfig(string[] args)
+    private static ShellConfig? LoadBundledConfig()
     {
-        ShellConfig config = new();
-
         string bundledSettingsPath = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
-        if (File.Exists(bundledSettingsPath))
+        if (!File.Exists(bundledSettingsPath))
         {
-            ShellConfig? bundled = JsonSerializer.Deserialize<ShellConfig>(
-                File.ReadAllText(bundledSettingsPath),
-                JsonOptions);
-            if (bundled is not null)
-            {
-                config = bundled;
-            }
+            return null;
         }
+
+        return JsonSerializer.Deserialize<ShellConfig>(
+            File.ReadAllText(bundledSettingsPath),
+            JsonOptions);
+    }
+
+    private ShellConfig LoadInitialConfig(string[] args, ShellConfig? bundled)
+    {
+        ShellConfig config = bundled is not null
+            ? new ShellConfig
+            {
+                Mode = bundled.Mode,
+                ServerUrl = bundled.ServerUrl,
+                UiUrl = bundled.UiUrl,
+                DeliveryPrinterName = bundled.DeliveryPrinterName,
+                InvoicePrinterName = bundled.InvoicePrinterName,
+                DeliveryPaperSize = bundled.DeliveryPaperSize,
+                InvoicePaperSize = bundled.InvoicePaperSize,
+                SilentPrint = bundled.SilentPrint,
+                IsConfigured = bundled.IsConfigured
+            }
+            : new ShellConfig();
 
         if (File.Exists(_userConfigPath))
         {
@@ -267,7 +285,29 @@ public sealed class ShellConfigService
                 JsonOptions);
             if (userSaved is not null)
             {
-                config = userSaved;
+                if (_isBundledProduction && !string.IsNullOrWhiteSpace(userSaved.UiUrl))
+                {
+                    // Bỏ qua cấu hình Mode/ServerUrl/UiUrl tàn dư từ môi trường Dev (vd. localhost:5173)
+                    // khi chạy bản đóng gói Production, chỉ giữ lại cấu hình máy in của người dùng.
+                    config.DeliveryPrinterName = userSaved.DeliveryPrinterName;
+                    config.InvoicePrinterName = userSaved.InvoicePrinterName;
+                    config.DeliveryPaperSize = userSaved.DeliveryPaperSize;
+                    config.InvoicePaperSize = userSaved.InvoicePaperSize;
+                    config.SilentPrint = userSaved.SilentPrint;
+                    config.UiUrl = string.Empty;
+                }
+                else
+                {
+                    config = userSaved;
+                    if (_isBundledProduction)
+                    {
+                        config.UiUrl = string.Empty;
+                    }
+                    else if (string.IsNullOrWhiteSpace(config.UiUrl) && !string.IsNullOrWhiteSpace(bundled?.UiUrl))
+                    {
+                        config.UiUrl = bundled.UiUrl;
+                    }
+                }
             }
         }
 

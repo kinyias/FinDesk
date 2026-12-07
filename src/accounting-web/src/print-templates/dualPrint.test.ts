@@ -3,6 +3,7 @@ import {
   buildCompanyInfoFromSettings,
   renderDeliveryNoteDocumentHtml,
   renderSalesInvoiceDocumentHtml,
+  renderSalesQuotationDocumentHtml,
 } from './printRenderer';
 import type { PaperSize, PrintCompanyInfo } from './printTypes';
 import { normalizePaperSize } from '../stores/usePrintSettingsStore';
@@ -271,4 +272,27 @@ describe('Dual Print HTML/CSS, Delivery Note isolation, VietQR & Money-to-words'
     expect(returnHtml).toContain('Trừ trả hàng:');
     expect(returnHtml).toContain('-200.000 ₫');
   });
+
+  it.each<PaperSize>(['A4', 'A5', 'A5Landscape', 'K80'])(
+    'SalesQuotation (%s) renders BẢNG BÁO GIÁ matching SalesInvoice layout without payment/debt/QR lines',
+    (paperSize) => {
+      const invoice = makeSensitiveInvoice(2);
+      invoice.code = 'BG-261206-1200';
+      const quotationHtml = renderSalesQuotationDocumentHtml(invoice, sampleCompany, paperSize);
+
+      expect(quotationHtml).toContain('BẢNG BÁO GIÁ');
+      expect(quotationHtml).toContain('BG-261206-1200');
+      expect(quotationHtml).toContain('SKU-DEL-001');
+      expect(quotationHtml).toContain('SKU-DEL-002');
+      expect(quotationHtml).toContain('1.180.246 ₫');
+      expect(quotationHtml).toContain('Một triệu một trăm tám mươi nghìn hai trăm bốn mươi sáu đồng');
+      expect(quotationHtml).toContain('Người báo giá: Tr');
+
+      expect(quotationHtml).not.toContain('PHIẾU TÍNH TIỀN');
+      expect(quotationHtml).not.toContain('Khách đã trả:');
+      expect(quotationHtml).not.toContain('Tổng nợ hiện tại:');
+      expect(quotationHtml).not.toContain('QUÉT MÃ VIETQR');
+      expect(quotationHtml).not.toContain('<svg');
+    },
+  );
 });

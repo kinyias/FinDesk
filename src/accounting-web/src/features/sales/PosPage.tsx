@@ -5,6 +5,7 @@ import {
   Alert,
   Button,
   DatePicker,
+  Dropdown,
   Empty,
   Form,
   Input,
@@ -24,6 +25,7 @@ import {
   CheckCircleOutlined,
   CloseOutlined,
   DeleteOutlined,
+  DownOutlined,
   EnvironmentOutlined,
   EyeOutlined,
   FileTextOutlined,
@@ -39,8 +41,14 @@ import { apiEndpoints } from '../../api/endpoints';
 import { getApiErrorMessage } from '../../api/httpClient';
 import { CurrencyInput } from '../../components/CurrencyInput';
 import { DualPrintPreviewModal } from '../../print-templates/DualPrintPreviewModal';
-import { dispatchDualPrint, dispatchSinglePrint } from '../../print-templates/printDispatcher';
+import {
+  dispatchDualPrint,
+  dispatchQuotationPrint,
+  dispatchSinglePrint,
+} from '../../print-templates/printDispatcher';
+import { useAuthStore } from '../../stores/useAuthStore';
 import { usePrintSettingsStore } from '../../stores/usePrintSettingsStore';
+import { buildQuotationInvoiceFromPosTab } from './posQuotation';
 import {
   computeLineDiscountVnd,
   computeLineTotal,
@@ -104,9 +112,11 @@ export function PosPage() {
   const [previewInvoice, setPreviewInvoice] = useState<{
     invoice: SalesInvoiceDetailDto;
     mode: 'delivery' | 'invoice';
+    documentKind?: 'invoice' | 'quotation';
   } | null>(null);
   const requestedPrintModeRef = useRef<'both' | 'delivery' | 'invoice' | 'none'>('both');
   const autoPrintBothOnF9 = usePrintSettingsStore((s) => s.autoPrintBothOnF9);
+  const currentUser = useAuthStore((s) => s.user);
 
   const customersQuery = useQuery({
     queryKey: ['partners', 'customers-pos'],
@@ -354,6 +364,50 @@ export function PosPage() {
       void message.error(getApiErrorMessage(error, 'Không thể tạo nhanh khách hàng.'));
     },
   });
+
+  const handlePrintQuotation = useCallback(
+    (options?: { previewModal?: boolean; forcePreview?: boolean }) => {
+      if (activeTab.items.length === 0) {
+        void message.warning('Giỏ hàng chưa có sản phẩm nào.');
+        return;
+      }
+
+      const selectedCustomer =
+        customersQuery.data?.find((c) => c.id === activeTab.customerId) ?? walkInCustomer;
+      const quotationInvoice = buildQuotationInvoiceFromPosTab(activeTab, {
+        fallbackCustomer: selectedCustomer,
+        createdBy: currentUser?.fullName || currentUser?.username || 'Nhân viên',
+      });
+
+      if (options?.previewModal) {
+        setPreviewInvoice({
+          invoice: quotationInvoice,
+          mode: 'invoice',
+          documentKind: 'quotation',
+        });
+        return;
+      }
+
+      void dispatchQuotationPrint(quotationInvoice, {
+        settings: settingsQuery.data,
+        forcePreview: options?.forcePreview,
+      }).then((outcome) => {
+        if (outcome.success) {
+          void message.success(outcome.message);
+        } else {
+          void message.warning(outcome.message);
+        }
+      });
+    },
+    [
+      activeTab,
+      currentUser?.fullName,
+      currentUser?.username,
+      customersQuery.data,
+      settingsQuery.data,
+      walkInCustomer,
+    ],
+  );
 
   const handlePickProduct = useCallback(
     (product: ProductQuickSearchDto) => {
@@ -1297,19 +1351,52 @@ export function PosPage() {
             />
           </div>
 
-          {/* Primary Checkout & Draft Buttons */}
-          <div className="grid grid-cols-3 gap-2 pt-1">
+          {/* Primary Checkout, Quotation & Draft Buttons */}
+          <div className="space-y-2 pt-1">
+            <div className="grid grid-cols-2 gap-2">
+              <Dropdown.Button
+                size="large"
+                disabled={activeTab.items.length === 0 || completeMutation.isPending}
+                onClick={() => handlePrintQuotation()}
+                className="w-full flex [&>button:first-child]:flex-1 [&>button:first-child]:text-xs [&>button:first-child]:font-medium"
+                icon={<DownOutlined />}
+                menu={{
+                  items: [
+                    {
+                      key: 'preview-modal',
+                      icon: <EyeOutlined />,
+                      label: 'Xem trước & chọn khổ giấy',
+                    },
+                    {
+                      key: 'print-preview',
+                      icon: <PrinterOutlined />,
+                      label: 'Mở hộp thoại in / Lưu PDF',
+                    },
+                  ],
+                  onClick: ({ key }) => {
+                    if (key === 'preview-modal') {
+                      handlePrintQuotation({ previewModal: true });
+                    } else if (key === 'print-preview') {
+                      handlePrintQuotation({ forcePreview: true });
+                    }
+                  },
+                }}
+              >
+                <PrinterOutlined /> In báo giá
+              </Dropdown.Button>
+              <Button
+                size="large"
+                icon={<SaveOutlined />}
+                loading={saveDraftMutation.isPending}
+                disabled={activeTab.items.length === 0 || completeMutation.isPending}
+                onClick={() => saveDraftMutation.mutate()}
+                className="text-xs font-medium"
+              >
+                Lưu tạm
+              </Button>
+            </div>
             <Button
-              size="large"
-              icon={<SaveOutlined />}
-              loading={saveDraftMutation.isPending}
-              disabled={activeTab.items.length === 0 || completeMutation.isPending}
-              onClick={() => saveDraftMutation.mutate()}
-              className="col-span-1 text-xs font-medium"
-            >
-              Lưu tạm
-            </Button>
-            <Button
+              block
               size="large"
               type="primary"
               icon={<CheckCircleOutlined />}
@@ -1319,7 +1406,7 @@ export function PosPage() {
                 requestedPrintModeRef.current = autoPrintBothOnF9 ? 'both' : 'none';
                 completeMutation.mutate();
               }}
-              className="col-span-2 font-semibold bg-[#0070F4] hover:bg-[#0052CC]"
+              className="font-semibold bg-[#0070F4] hover:bg-[#0052CC]"
             >
               {autoPrintBothOnF9 ? 'THANH TOÁN & IN (F9)' : 'THANH TOÁN (F9)'}
             </Button>
@@ -1330,6 +1417,7 @@ export function PosPage() {
       <DualPrintPreviewModal
         invoice={previewInvoice?.invoice ?? null}
         initialMode={previewInvoice?.mode ?? 'invoice'}
+        documentKind={previewInvoice?.documentKind ?? 'invoice'}
         open={Boolean(previewInvoice)}
         onClose={() => setPreviewInvoice(null)}
         settings={settingsQuery.data}

@@ -1,4 +1,4 @@
-﻿; FinDesk (LanAccountingSuite) — Server All-in-One Installer (Inno Setup 6)
+; FinDesk (LanAccountingSuite) — Server All-in-One Installer (Inno Setup 6)
 ; Bao gồm: Accounting.Api (Windows Service LanAccountingServer) + accounting-web (wwwroot)
 ;          Accounting.DesktopShell (Mode=Server) + PostgreSQL 16 Silent Setup + WebView2 Runtime
 

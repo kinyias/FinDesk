@@ -6,6 +6,7 @@ import { printCashVoucherDocument } from './CashVoucherTemplate';
 import {
   cleanupActivePrintSession,
   dispatchDualPrint,
+  dispatchQuotationPrint,
   dispatchSinglePrint,
 } from './printDispatcher';
 
@@ -378,5 +379,31 @@ describe('printDispatcher & usePrintSettingsStore', () => {
     expect(silentSpy).not.toHaveBeenCalled();
     expect(previewSpy).toHaveBeenCalledTimes(1);
     expect(usePrintSettingsStore.getState().silentPrint).toBe(true);
+  });
+
+  it('routes dispatchQuotationPrint through invoice printer and renders BẢNG BÁO GIÁ', async () => {
+    vi.spyOn(desktopBridge, 'isDesktopShell').mockReturnValue(true);
+    const silentSpy = vi
+      .spyOn(desktopBridge, 'silentPrint')
+      .mockImplementation(async (templateType, _html, paperSize) => ({
+        success: true,
+        templateType,
+        printerName: 'CashierPrinter',
+        paperSize,
+        printStatus: 'Succeeded',
+        message: 'Printed quotation',
+      }));
+
+    const invoice = makeSampleInvoice();
+    invoice.code = 'BG-261206-2146';
+    const outcome = await dispatchQuotationPrint(invoice);
+
+    expect(outcome.success).toBe(true);
+    expect(outcome.mode).toBe('silent');
+    expect(silentSpy).toHaveBeenCalledTimes(1);
+    expect(silentSpy.mock.calls[0][0]).toBe('invoice');
+    expect(silentSpy.mock.calls[0][1]).toContain('BẢNG BÁO GIÁ');
+    expect(silentSpy.mock.calls[0][1]).not.toContain('PHIẾU TÍNH TIỀN');
+    expect(silentSpy.mock.calls[0][2]).toBe('A4');
   });
 });

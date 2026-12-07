@@ -85,6 +85,7 @@ export interface SalesInvoicePrintData {
   oldDebt: number;
   newDebt: number;
   returnCreditAmount?: number;
+  isQuotation?: boolean;
   notes: string | null;
   createdBy: string;
   items: SalesInvoicePrintItemData[];
@@ -131,6 +132,7 @@ export function toDeliveryNotePrintData(
 export function toSalesInvoicePrintData(
   invoice: SalesInvoiceDetailDto,
   company: PrintCompanyInfo,
+  options?: { isQuotation?: boolean },
 ): SalesInvoicePrintData {
   return {
     companyName: company.name,
@@ -156,6 +158,7 @@ export function toSalesInvoicePrintData(
     oldDebt: invoice.oldDebt,
     newDebt: invoice.newDebt,
     returnCreditAmount: invoice.returnCreditAmount ?? 0,
+    isQuotation: options?.isQuotation ?? false,
     notes: invoice.notes,
     createdBy: invoice.createdBy,
     items: invoice.items.map((item, idx) => ({

@@ -14,7 +14,8 @@ export interface SalesInvoiceTemplateProps {
  */
 export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTemplateProps) {
   const isK80 = paperSize === 'K80';
-  const qrTransferAmount = data.newDebt > 0 ? data.newDebt : 0;
+  const isQuotation = Boolean(data.isQuotation);
+  const qrTransferAmount = !isQuotation && data.newDebt > 0 ? data.newDebt : 0;
 
   const qrData =
     qrTransferAmount > 0 && data.bankBin && data.bankAccount
@@ -27,7 +28,11 @@ export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTem
       : null;
 
   return (
-    <div className="fd-print-sheet" data-template="sales-invoice" data-paper={paperSize}>
+    <div
+      className="fd-print-sheet"
+      data-template={isQuotation ? 'sales-quotation' : 'sales-invoice'}
+      data-paper={paperSize}
+    >
       <div className={isK80 ? 'fd-header fd-header--k80' : 'fd-header'}>
         <div>
           <div className="fd-company-name">{data.companyName}</div>
@@ -45,7 +50,7 @@ export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTem
         {!isK80 && (
           <div style={{ textAlign: 'right', flexShrink: 0 }}>
             <div style={{ fontWeight: 700, fontSize: '12px' }} className="fd-tabular">
-              Số HĐ: {data.code}
+              {isQuotation ? `Số BG: ${data.code}` : `Số HĐ: ${data.code}`}
             </div>
             <div style={{ fontSize: '11px', color: '#475569' }} className="fd-tabular">
               {formatDateTime(data.invoiceDate)}
@@ -54,7 +59,19 @@ export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTem
         )}
       </div>
 
-      <h2 className="fd-doc-title">PHIẾU TÍNH TIỀN</h2>
+      <h2 className="fd-doc-title">{isQuotation ? 'BẢNG BÁO GIÁ' : 'PHIẾU TÍNH TIỀN'}</h2>
+      {isQuotation && !isK80 && (
+        <div
+          style={{
+            textAlign: 'center',
+            fontSize: '11px',
+            color: '#475569',
+            marginBottom: '6px',
+          }}
+        >
+          (Báo giá tham khảo trước khi thanh toán)
+        </div>
+      )}
       {isK80 && (
         <div
           style={{
@@ -65,7 +82,8 @@ export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTem
           }}
           className="fd-tabular"
         >
-          Số: {data.code} · {formatDateTime(data.invoiceDate)}
+          {isQuotation ? `BG: ${data.code}` : `Số: ${data.code}`} · {formatDateTime(data.invoiceDate)}
+          {isQuotation ? ' · Tham khảo' : ''}
         </div>
       )}
 
@@ -82,7 +100,9 @@ export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTem
             {[data.recipientName, data.deliveryAddress].filter(Boolean).join(' — ')}
           </div>
         )}
-        <div>Thu ngân: {data.createdBy}</div>
+        <div>
+          {isQuotation ? 'Người báo giá' : 'Thu ngân'}: {data.createdBy}
+        </div>
         {data.notes && <div>Ghi chú: {data.notes}</div>}
       </div>
 
@@ -234,26 +254,30 @@ export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTem
                 {formatVnd(data.totalAmount)}
               </td>
             </tr>
-            <tr>
-              <td>Khách đã trả:</td>
-              <td className="fd-text-right">{formatVnd(data.paidAmount)}</td>
-            </tr>
-            {(data.returnCreditAmount ?? 0) > 0 && (
-              <tr>
-                <td>Trừ trả hàng:</td>
-                <td className="fd-text-right">-{formatVnd(data.returnCreditAmount)}</td>
-              </tr>
+            {!isQuotation && (
+              <>
+                <tr>
+                  <td>Khách đã trả:</td>
+                  <td className="fd-text-right">{formatVnd(data.paidAmount)}</td>
+                </tr>
+                {(data.returnCreditAmount ?? 0) > 0 && (
+                  <tr>
+                    <td>Trừ trả hàng:</td>
+                    <td className="fd-text-right">-{formatVnd(data.returnCreditAmount)}</td>
+                  </tr>
+                )}
+                <tr>
+                  <td>Nợ cũ:</td>
+                  <td className="fd-text-right">{formatVnd(data.oldDebt)}</td>
+                </tr>
+                <tr style={{ borderTop: '1px dashed #94a3b8' }}>
+                  <td style={{ fontWeight: 700, paddingTop: '3px' }}>Tổng nợ hiện tại:</td>
+                  <td className="fd-text-right" style={{ fontWeight: 700, paddingTop: '3px' }}>
+                    {formatVnd(data.newDebt)}
+                  </td>
+                </tr>
+              </>
             )}
-            <tr>
-              <td>Nợ cũ:</td>
-              <td className="fd-text-right">{formatVnd(data.oldDebt)}</td>
-            </tr>
-            <tr style={{ borderTop: '1px dashed #94a3b8' }}>
-              <td style={{ fontWeight: 700, paddingTop: '3px' }}>Tổng nợ hiện tại:</td>
-              <td className="fd-text-right" style={{ fontWeight: 700, paddingTop: '3px' }}>
-                {formatVnd(data.newDebt)}
-              </td>
-            </tr>
           </tbody>
         </table>
       </div>
@@ -283,14 +307,16 @@ export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTem
           }}
         >
           <div>
-            <strong>Người lập phiếu</strong>
+            <strong>{isQuotation ? 'Người báo giá' : 'Người lập phiếu'}</strong>
             <div style={{ fontSize: '10.5px', color: '#64748b' }}>(Ký, họ tên)</div>
             <div className="fd-sign-space" />
             <div style={{ fontSize: '11px' }}>{data.createdBy}</div>
           </div>
           <div>
             <strong>Khách hàng</strong>
-            <div style={{ fontSize: '10.5px', color: '#64748b' }}>(Ký xác nhận công nợ/thanh toán)</div>
+            <div style={{ fontSize: '10.5px', color: '#64748b' }}>
+              {isQuotation ? '(Xác nhận báo giá)' : '(Ký xác nhận công nợ/thanh toán)'}
+            </div>
             <div className="fd-sign-space" />
           </div>
         </div>

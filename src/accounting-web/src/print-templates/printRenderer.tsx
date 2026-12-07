@@ -50,6 +50,15 @@ export function renderSalesInvoiceMarkup(
   return renderToStaticMarkup(<SalesInvoiceTemplate data={invoiceData} paperSize={paperSize} />);
 }
 
+export function renderSalesQuotationMarkup(
+  invoice: SalesInvoiceDetailDto,
+  company: PrintCompanyInfo,
+  paperSize: PaperSize,
+): string {
+  const quotationData = toSalesInvoicePrintData(invoice, company, { isQuotation: true });
+  return renderToStaticMarkup(<SalesInvoiceTemplate data={quotationData} paperSize={paperSize} />);
+}
+
 export function renderDeliveryNoteDocumentHtml(
   invoice: SalesInvoiceDetailDto,
   company: PrintCompanyInfo,
@@ -66,4 +75,13 @@ export function renderSalesInvoiceDocumentHtml(
 ): string {
   const markup = renderSalesInvoiceMarkup(invoice, company, paperSize);
   return wrapStandalonePrintHtml(`Phieu Tinh Tien - ${invoice.code}`, markup, paperSize);
+}
+
+export function renderSalesQuotationDocumentHtml(
+  invoice: SalesInvoiceDetailDto,
+  company: PrintCompanyInfo,
+  paperSize: PaperSize,
+): string {
+  const markup = renderSalesQuotationMarkup(invoice, company, paperSize);
+  return wrapStandalonePrintHtml(`Bang Bao Gia - ${invoice.code}`, markup, paperSize);
 }

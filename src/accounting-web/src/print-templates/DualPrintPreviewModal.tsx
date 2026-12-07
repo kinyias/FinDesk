@@ -3,11 +3,12 @@ import { Button, Modal, Segmented, Select, message } from 'antd';
 import { PrinterOutlined } from '@ant-design/icons';
 import { usePrintSettingsStore } from '../stores/usePrintSettingsStore';
 import type { SalesInvoiceDetailDto, SystemSettingDto } from '../types/api';
-import { dispatchDualPrint, dispatchSinglePrint } from './printDispatcher';
+import { dispatchDualPrint, dispatchQuotationPrint, dispatchSinglePrint } from './printDispatcher';
 import {
   buildCompanyInfoFromSettings,
   renderDeliveryNoteDocumentHtml,
   renderSalesInvoiceDocumentHtml,
+  renderSalesQuotationDocumentHtml,
 } from './printRenderer';
 import { PAPER_SIZE_OPTIONS } from './printStyles';
 import type { PaperSize, PrintTemplateKind } from './printTypes';
@@ -15,6 +16,7 @@ import type { PaperSize, PrintTemplateKind } from './printTypes';
 export interface DualPrintPreviewModalProps {
   invoice: SalesInvoiceDetailDto | null;
   initialMode?: PrintTemplateKind;
+  documentKind?: 'invoice' | 'quotation';
   open: boolean;
   onClose: () => void;
   settings?: SystemSettingDto[];
@@ -23,10 +25,12 @@ export interface DualPrintPreviewModalProps {
 export function DualPrintPreviewModal({
   invoice,
   initialMode = 'invoice',
+  documentKind = 'invoice',
   open,
   onClose,
   settings,
 }: DualPrintPreviewModalProps) {
+  const isQuotation = documentKind === 'quotation';
   const deliveryPaperSize = usePrintSettingsStore((s) => s.deliveryPaperSize);
   const invoicePaperSize = usePrintSettingsStore((s) => s.invoicePaperSize);
 
@@ -38,10 +42,11 @@ export function DualPrintPreviewModal({
 
   useEffect(() => {
     if (open) {
-      setTemplateKind(initialMode);
-      setPaperSize(initialMode === 'delivery' ? deliveryPaperSize : invoicePaperSize);
+      const nextMode = isQuotation ? 'invoice' : initialMode;
+      setTemplateKind(nextMode);
+      setPaperSize(nextMode === 'delivery' ? deliveryPaperSize : invoicePaperSize);
     }
-  }, [open, initialMode, deliveryPaperSize, invoicePaperSize]);
+  }, [open, isQuotation, initialMode, deliveryPaperSize, invoicePaperSize]);
 
   const company = useMemo(() => buildCompanyInfoFromSettings(settings), [settings]);
 
@@ -49,19 +54,27 @@ export function DualPrintPreviewModal({
     if (!invoice) {
       return '';
     }
+    if (isQuotation) {
+      return renderSalesQuotationDocumentHtml(invoice, company, paperSize);
+    }
     return templateKind === 'delivery'
       ? renderDeliveryNoteDocumentHtml(invoice, company, paperSize)
       : renderSalesInvoiceDocumentHtml(invoice, company, paperSize);
-  }, [invoice, company, templateKind, paperSize]);
+  }, [invoice, company, isQuotation, templateKind, paperSize]);
 
   const handlePrintCurrent = async () => {
     if (!invoice) return;
     setPrinting(true);
     try {
-      const outcome = await dispatchSinglePrint(invoice, templateKind, {
-        settings,
-        paperSizeOverride: paperSize,
-      });
+      const outcome = isQuotation
+        ? await dispatchQuotationPrint(invoice, {
+            settings,
+            paperSizeOverride: paperSize,
+          })
+        : await dispatchSinglePrint(invoice, templateKind, {
+            settings,
+            paperSizeOverride: paperSize,
+          });
       if (outcome.success) {
         void message.success(outcome.message);
       } else {
@@ -102,9 +115,11 @@ export function DualPrintPreviewModal({
     <Modal
       title={
         invoice
-          ? templateKind === 'delivery'
-            ? `Mẫu 1: Phiếu Giao Hàng (Không giá) — ${invoice.code}`
-            : `Mẫu 2: Phiếu Tính Tiền (Đủ giá & VietQR) — ${invoice.code}`
+          ? isQuotation
+            ? `Bảng Báo Giá (Trước thanh toán) — ${invoice.code}`
+            : templateKind === 'delivery'
+              ? `Mẫu 1: Phiếu Giao Hàng (Không giá) — ${invoice.code}`
+              : `Mẫu 2: Phiếu Tính Tiền (Đủ giá & VietQR) — ${invoice.code}`
           : 'Xem trước mẫu in'
       }
       open={open}
@@ -115,14 +130,18 @@ export function DualPrintPreviewModal({
         <Button key="close" onClick={onClose}>
           Đóng
         </Button>,
-        <Button
-          key="print-both"
-          loading={printing}
-          icon={<PrinterOutlined />}
-          onClick={() => void handlePrintBoth()}
-        >
-          In cả 2 mẫu
-        </Button>,
+        ...(!isQuotation
+          ? [
+              <Button
+                key="print-both"
+                loading={printing}
+                icon={<PrinterOutlined />}
+                onClick={() => void handlePrintBoth()}
+              >
+                In cả 2 mẫu
+              </Button>,
+            ]
+          : []),
         <Button
           key="print-one"
           type="primary"
@@ -130,25 +149,35 @@ export function DualPrintPreviewModal({
           icon={<PrinterOutlined />}
           onClick={() => void handlePrintCurrent()}
         >
-          {templateKind === 'delivery' ? 'In Phiếu Giao Hàng' : 'In Phiếu Tính Tiền'}
+          {isQuotation
+            ? 'In Bảng Báo Giá'
+            : templateKind === 'delivery'
+              ? 'In Phiếu Giao Hàng'
+              : 'In Phiếu Tính Tiền'}
         </Button>,
       ]}
     >
       {invoice && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded p-2">
-            <Segmented
-              value={templateKind}
-              onChange={(val) => {
-                const next = val as PrintTemplateKind;
-                setTemplateKind(next);
-                setPaperSize(next === 'delivery' ? deliveryPaperSize : invoicePaperSize);
-              }}
-              options={[
-                { label: 'Mẫu 1: Phiếu Giao Hàng (Ẩn giá)', value: 'delivery' },
-                { label: 'Mẫu 2: Phiếu Tính Tiền (Có giá & QR)', value: 'invoice' },
-              ]}
-            />
+            {isQuotation ? (
+              <span className="text-xs font-semibold text-slate-700 px-1">
+                Mẫu Bảng Báo Giá (Theo mẫu Phiếu Tính Tiền)
+              </span>
+            ) : (
+              <Segmented
+                value={templateKind}
+                onChange={(val) => {
+                  const next = val as PrintTemplateKind;
+                  setTemplateKind(next);
+                  setPaperSize(next === 'delivery' ? deliveryPaperSize : invoicePaperSize);
+                }}
+                options={[
+                  { label: 'Mẫu 1: Phiếu Giao Hàng (Ẩn giá)', value: 'delivery' },
+                  { label: 'Mẫu 2: Phiếu Tính Tiền (Có giá & QR)', value: 'invoice' },
+                ]}
+              />
+            )}
 
             <div className="flex items-center gap-2">
               <span className="text-xs font-medium text-slate-600">Khổ giấy:</span>

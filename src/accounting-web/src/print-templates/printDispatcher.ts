@@ -5,6 +5,7 @@ import {
   buildCompanyInfoFromSettings,
   renderDeliveryNoteMarkup,
   renderSalesInvoiceMarkup,
+  renderSalesQuotationMarkup,
 } from './printRenderer';
 import { buildPrintPageCss, wrapStandalonePrintHtml } from './printStyles';
 import type { PaperSize, PrintTemplateKind } from './printTypes';
@@ -259,6 +260,30 @@ export async function dispatchSinglePrint(
   return dispatchHtmlPrint(
     {
       template,
+      title,
+      markupHtml,
+      standaloneHtml,
+      paperSize,
+    },
+    { forcePreview: options?.forcePreview },
+  );
+}
+
+export async function dispatchQuotationPrint(
+  invoice: SalesInvoiceDetailDto,
+  options?: PrintDispatchOptions,
+): Promise<PrintExecutionOutcome> {
+  const printPrefs = usePrintSettingsStore.getState();
+  const company = buildCompanyInfoFromSettings(options?.settings);
+
+  const paperSize = options?.paperSizeOverride ?? printPrefs.invoicePaperSize;
+  const title = `Bang Bao Gia - ${invoice.code}`;
+  const markupHtml = renderSalesQuotationMarkup(invoice, company, paperSize);
+  const standaloneHtml = wrapStandalonePrintHtml(title, markupHtml, paperSize);
+
+  return dispatchHtmlPrint(
+    {
+      template: 'invoice',
       title,
       markupHtml,
       standaloneHtml,
