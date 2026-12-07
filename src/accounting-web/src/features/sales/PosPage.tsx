@@ -224,7 +224,9 @@ export function PosPage() {
 
     return {
       customerId: resolvedCustomerId,
-      invoiceDate: activeTab.invoiceDateIso || new Date().toISOString(),
+      invoiceDate: activeTab.invoiceDateTouched
+        ? activeTab.invoiceDateIso || new Date().toISOString()
+        : new Date().toISOString(),
       recipientName: activeTab.recipientName.trim() || null,
       deliveryPhone: activeTab.deliveryPhone.trim() || null,
       deliveryAddress: activeTab.deliveryAddress.trim() || null,
@@ -606,18 +608,19 @@ export function PosPage() {
                 )}
                 <button
                   type="button"
-                  aria-label={`Đóng ${tab.title}`}
-                  className={`ml-0.5 rounded p-0.5 transition-colors ${
+                  title={`Xóa ${tab.title}`}
+                  aria-label={`Xóa ${tab.title}`}
+                  className={`ml-0.5 inline-flex items-center justify-center w-4 h-4 rounded-full border-0 bg-transparent p-0 leading-none cursor-pointer transition-colors ${
                     isActive
-                      ? 'text-white/80 hover:text-white hover:bg-white/20'
-                      : 'text-slate-400 hover:text-red-600 hover:bg-red-50'
+                      ? 'text-white/90 hover:text-white hover:bg-white/25'
+                      : 'text-slate-500 hover:text-red-600 hover:bg-red-100'
                   }`}
                   onClick={(e) => {
                     e.stopPropagation();
                     closeTab(tab.tabId);
                   }}
                 >
-                  <CloseOutlined className="text-[10px]" />
+                  <CloseOutlined className="text-[11px]" />
                 </button>
               </div>
             );
@@ -681,7 +684,7 @@ export function PosPage() {
       {/* Last Completed Invoice Quick Dual-Print Strip */}
       {lastCompletedInvoice && (
         <div className="bg-emerald-50/80 border border-emerald-200 rounded-md px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="text-emerald-900">
+          <div className="text-emerald-900 min-w-0 break-words">
             Vừa chốt đơn <strong>{lastCompletedInvoice.code}</strong> —{' '}
             <span className="font-semibold tabular-nums">
               {formatVnd(lastCompletedInvoice.totalAmount)}
@@ -1076,19 +1079,19 @@ export function PosPage() {
         </div>
 
         {/* RIGHT COLUMN (30%): Customer, Old Debt, Discount, Payment & Checkout */}
-        <div className="bg-white border border-slate-200 rounded-md p-3.5 shadow-sm space-y-3">
+        <div className="bg-white border border-slate-200 rounded-md p-3.5 shadow-sm space-y-3 min-w-0">
           {/* Customer Select + Quick Add */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-xs font-semibold text-slate-700">Khách hàng (F4)</span>
-              <span className="text-[11px] text-slate-400">{activeTab.customerCode}</span>
+          <div className="min-w-0">
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <span className="text-xs font-semibold text-slate-700 shrink-0">Khách hàng (F4)</span>
+              <span className="text-[11px] text-slate-400 truncate">{activeTab.customerCode}</span>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 min-w-0">
               <Select
                 ref={customerSelectRef}
                 showSearch
                 size="middle"
-                className="flex-1"
+                className="flex-1 min-w-0"
                 optionFilterProp="label"
                 placeholder="Chọn khách hàng..."
                 value={activeTab.customerId ?? undefined}
@@ -1102,6 +1105,7 @@ export function PosPage() {
               />
               <Tooltip title="Thêm nhanh khách hàng mới">
                 <Button
+                  className="shrink-0"
                   icon={<UserAddOutlined />}
                   onClick={() => setQuickCustomerOpen(true)}
                   aria-label="Thêm nhanh khách hàng"
@@ -1135,6 +1139,7 @@ export function PosPage() {
                 onChange={(d) =>
                   updateTabFields(activeTab.tabId, {
                     invoiceDateIso: (d ?? dayjs()).toISOString(),
+                    invoiceDateTouched: Boolean(d),
                   })
                 }
               />

@@ -53,6 +53,7 @@ export interface PosOrderTab {
   customerAddress: string | null;
   oldDebt: number;
   invoiceDateIso: string;
+  invoiceDateTouched?: boolean;
   recipientName: string;
   deliveryPhone: string;
   deliveryAddress: string;
@@ -137,6 +138,7 @@ function createEmptyOrderTab(indexNumber: number): PosOrderTab {
     customerAddress: null,
     oldDebt: 0,
     invoiceDateIso: new Date().toISOString(),
+    invoiceDateTouched: false,
     recipientName: '',
     deliveryPhone: '',
     deliveryAddress: '',
@@ -170,6 +172,7 @@ interface PosStoreState {
       Pick<
         PosOrderTab,
         | 'invoiceDateIso'
+        | 'invoiceDateTouched'
         | 'recipientName'
         | 'deliveryPhone'
         | 'deliveryAddress'
@@ -289,22 +292,34 @@ export const usePosStore = create<PosStoreState>()(
 
       setTabCustomer: (tabId, customer) => {
         set((state) => ({
-          tabs: state.tabs.map((tab) =>
-            tab.tabId !== tabId
-              ? tab
-              : {
-                  ...tab,
-                  customerId: customer.id,
-                  customerCode: customer.code,
-                  customerName: customer.name,
-                  customerPhone: customer.phone,
-                  customerAddress: customer.address,
-                  oldDebt: customer.currentReceivable,
-                  recipientName: tab.recipientName || (customer.code === 'KH-0000' ? '' : customer.name),
-                  deliveryPhone: tab.deliveryPhone || customer.phone || '',
-                  deliveryAddress: tab.deliveryAddress || customer.address || '',
-                },
-          ),
+          tabs: state.tabs.map((tab) => {
+            if (tab.tabId !== tabId) {
+              return tab;
+            }
+            const isSameCustomer = tab.customerId === customer.id;
+            const defaultRecipient = customer.code === 'KH-0000' ? '' : customer.name;
+            const defaultPhone = customer.phone || '';
+            const defaultAddress = customer.address || '';
+
+            return {
+              ...tab,
+              customerId: customer.id,
+              customerCode: customer.code,
+              customerName: customer.name,
+              customerPhone: customer.phone,
+              customerAddress: customer.address,
+              oldDebt: customer.currentReceivable,
+              recipientName: isSameCustomer
+                ? tab.recipientName || defaultRecipient
+                : defaultRecipient,
+              deliveryPhone: isSameCustomer
+                ? tab.deliveryPhone || defaultPhone
+                : defaultPhone,
+              deliveryAddress: isSameCustomer
+                ? tab.deliveryAddress || defaultAddress
+                : defaultAddress,
+            };
+          }),
         }));
       },
 
@@ -425,6 +440,7 @@ export const usePosStore = create<PosStoreState>()(
           created.customerAddress = partner?.address ?? detail.deliveryAddress;
           created.oldDebt = partner?.currentReceivable ?? detail.oldDebt;
           created.invoiceDateIso = detail.invoiceDate;
+          created.invoiceDateTouched = true;
           created.recipientName = detail.recipientName ?? '';
           created.deliveryPhone = detail.deliveryPhone ?? detail.customerPhone ?? '';
           created.deliveryAddress = detail.deliveryAddress ?? '';

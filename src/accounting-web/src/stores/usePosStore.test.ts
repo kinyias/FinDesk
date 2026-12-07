@@ -180,4 +180,57 @@ describe('usePosStore & POS calculations', () => {
     const active = usePosStore.getState().tabs.find((t) => t.draftInvoiceId === 'draft-1')!;
     expect(active.items[0].currentStock).toBe(18);
   });
+
+  it('replaces delivery info when switching to another customer but preserves manual edits for the same customer', () => {
+    const store = usePosStore.getState();
+    const tabId = store.activeTabId;
+
+    const secondCustomer: PartnerDto = {
+      ...vipCustomer,
+      id: 'cust-2',
+      code: 'KH-0002',
+      name: 'Cửa hàng VLXD Hoàng Long',
+      phone: '0988777666',
+      address: 'Biên Hòa, Đồng Nai',
+      currentReceivable: 250_000,
+    };
+
+    const walkIn: PartnerDto = {
+      ...vipCustomer,
+      id: 'cust-walkin',
+      code: 'KH-0000',
+      name: 'Khách lẻ',
+      phone: null,
+      address: null,
+      currentReceivable: 0,
+    };
+
+    store.setTabCustomer(tabId, vipCustomer);
+    let tab = usePosStore.getState().tabs.find((t) => t.tabId === tabId)!;
+    expect(tab.recipientName).toBe(vipCustomer.name);
+    expect(tab.deliveryPhone).toBe(vipCustomer.phone);
+    expect(tab.deliveryAddress).toBe(vipCustomer.address);
+
+    // Manual edit on the same customer is preserved on refetch/sync
+    store.updateTabFields(tabId, { recipientName: 'Anh Minh (giao công trình)' });
+    store.setTabCustomer(tabId, { ...vipCustomer, currentReceivable: 2_000_000 });
+    tab = usePosStore.getState().tabs.find((t) => t.tabId === tabId)!;
+    expect(tab.oldDebt).toBe(2_000_000);
+    expect(tab.recipientName).toBe('Anh Minh (giao công trình)');
+
+    // Switching to another customer replaces previous customer's delivery info
+    store.setTabCustomer(tabId, secondCustomer);
+    tab = usePosStore.getState().tabs.find((t) => t.tabId === tabId)!;
+    expect(tab.customerId).toBe(secondCustomer.id);
+    expect(tab.recipientName).toBe(secondCustomer.name);
+    expect(tab.deliveryPhone).toBe(secondCustomer.phone);
+    expect(tab.deliveryAddress).toBe(secondCustomer.address);
+
+    // Switching to walk-in customer clears delivery info
+    store.setTabCustomer(tabId, walkIn);
+    tab = usePosStore.getState().tabs.find((t) => t.tabId === tabId)!;
+    expect(tab.recipientName).toBe('');
+    expect(tab.deliveryPhone).toBe('');
+    expect(tab.deliveryAddress).toBe('');
+  });
 });
