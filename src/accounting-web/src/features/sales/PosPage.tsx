@@ -109,6 +109,24 @@ export function PosPage() {
   const [quickCustomerOpen, setQuickCustomerOpen] = useState(false);
   const [quickCustomerForm] = Form.useForm<QuickCustomerFormValues>();
   const [lastCompletedInvoice, setLastCompletedInvoice] = useState<SalesInvoiceDetailDto | null>(null);
+  const [liveClockIso, setLiveClockIso] = useState(() => new Date().toISOString());
+
+  useEffect(() => {
+    const syncClock = () => setLiveClockIso(new Date().toISOString());
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        syncClock();
+      }
+    };
+    const timer = window.setInterval(syncClock, 30_000);
+    window.addEventListener('focus', syncClock);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', syncClock);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, []);
   const [previewInvoice, setPreviewInvoice] = useState<{
     invoice: SalesInvoiceDetailDto;
     mode: 'delivery' | 'invoice';
@@ -1135,7 +1153,9 @@ export function PosPage() {
                 size="small"
                 format="DD/MM/YYYY HH:mm"
                 allowClear={false}
-                value={dayjs(activeTab.invoiceDateIso)}
+                value={dayjs(
+                  activeTab.invoiceDateTouched ? activeTab.invoiceDateIso : liveClockIso,
+                )}
                 onChange={(d) =>
                   updateTabFields(activeTab.tabId, {
                     invoiceDateIso: (d ?? dayjs()).toISOString(),

@@ -93,4 +93,42 @@ describe('buildQuotationInvoiceFromPosTab', () => {
     const quote = buildQuotationInvoiceFromPosTab(tab);
     expect(quote.code).toBe('HD-202612-0088');
   });
+
+  it('uses current time instead of stale tab invoiceDateIso when invoiceDateTouched is false', () => {
+    const baseTab: PosOrderTab = {
+      tabId: 'tab-3',
+      title: 'Đơn 3',
+      draftInvoiceId: null,
+      draftInvoiceCode: null,
+      customerId: null,
+      customerCode: 'KH-0000',
+      customerName: 'Khách lẻ',
+      customerPhone: null,
+      customerAddress: null,
+      oldDebt: 0,
+      invoiceDateIso: '2026-12-06T14:30:00Z',
+      invoiceDateTouched: false,
+      recipientName: '',
+      deliveryPhone: '',
+      deliveryAddress: '',
+      discountMode: 'vnd',
+      discountValue: 0,
+      paidAmount: 0,
+      paidAmountTouched: false,
+      paymentMethod: 'Cash',
+      notes: '',
+      items: [],
+    };
+
+    const nextDayQuote = buildQuotationInvoiceFromPosTab(baseTab, {
+      nowIso: '2026-12-07T08:15:00Z',
+    });
+    expect(nextDayQuote.invoiceDate).toBe('2026-12-07T08:15:00Z');
+
+    const touchedQuote = buildQuotationInvoiceFromPosTab(
+      { ...baseTab, invoiceDateTouched: true },
+      { nowIso: '2026-12-07T08:15:00Z' },
+    );
+    expect(touchedQuote.invoiceDate).toBe('2026-12-06T14:30:00Z');
+  });
 });

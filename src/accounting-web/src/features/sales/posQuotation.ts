@@ -21,7 +21,9 @@ export function buildQuotationInvoiceFromPosTab(
 ): SalesInvoiceDetailDto {
   const totals = computeOrderTotals(tab);
   const nowIso = options?.nowIso ?? new Date().toISOString();
-  const invoiceDate = tab.invoiceDateIso || nowIso;
+  const invoiceDate = tab.invoiceDateTouched
+    ? tab.invoiceDateIso || nowIso
+    : nowIso;
   const fallback = options?.fallbackCustomer;
   const quotationCode =
     tab.draftInvoiceCode?.trim() || `BG-${dayjs(invoiceDate).format('YYMMDD-HHmm')}`;
