@@ -45,6 +45,7 @@ export function PurchaseReturnEditorPage() {
   const queryClient = useQueryClient();
 
   const [selectedPurchaseId, setSelectedPurchaseId] = useState<string | undefined>(initialPurchaseId);
+  const [invoiceSearch, setInvoiceSearch] = useState<string>('');
   const [lines, setLines] = useState<ReturnGridLine[]>([]);
   const [returnDate, setReturnDate] = useState<Dayjs>(dayjs());
   const [refundedAmount, setRefundedAmount] = useState<number>(0);
@@ -52,9 +53,14 @@ export function PurchaseReturnEditorPage() {
   const [notes, setNotes] = useState<string>('');
 
   const completedPurchasesQuery = useQuery({
-    queryKey: ['purchase-invoices', 'completed-for-return'],
+    queryKey: ['purchase-invoices', 'completed-for-return', invoiceSearch.trim()],
     queryFn: () =>
-      apiEndpoints.getPurchaseInvoices({ status: 'Completed', page: 1, pageSize: 100 }),
+      apiEndpoints.getPurchaseInvoices({
+        status: 'Completed',
+        search: invoiceSearch.trim() || undefined,
+        page: 1,
+        pageSize: 50,
+      }),
   });
 
   const returnableQuery = useQuery({
@@ -79,6 +85,11 @@ export function PurchaseReturnEditorPage() {
     setRefundedAmount(0);
   }, [returnableQuery.data]);
 
+  const totalReturnQty = useMemo(
+    () => lines.reduce((acc, item) => acc + (item.returnQty > 0 ? item.returnQty : 0), 0),
+    [lines],
+  );
+
   const totalReturnAmount = useMemo(
     () =>
       roundMoney(
@@ -93,13 +104,19 @@ export function PurchaseReturnEditorPage() {
     [lines],
   );
 
+  useEffect(() => {
+    setRefundedAmount((prev) => (prev > totalReturnAmount ? totalReturnAmount : prev));
+  }, [totalReturnAmount]);
+
   const createMutation = useMutation({
     mutationFn: apiEndpoints.createPurchaseReturn,
     onSuccess: (created) => {
       void queryClient.invalidateQueries({ queryKey: ['purchase-returns'] });
       void queryClient.invalidateQueries({ queryKey: ['purchase-returnable'] });
       void queryClient.invalidateQueries({ queryKey: ['purchase-invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['purchase-invoice-detail'] });
       void queryClient.invalidateQueries({ queryKey: ['products'] });
+      void queryClient.invalidateQueries({ queryKey: ['products-quick-search'] });
       void queryClient.invalidateQueries({ queryKey: ['partners'] });
       void queryClient.invalidateQueries({ queryKey: ['cash-vouchers'] });
       void queryClient.invalidateQueries({ queryKey: ['open-debt-invoices'] });
@@ -110,7 +127,7 @@ export function PurchaseReturnEditorPage() {
       void queryClient.invalidateQueries({ queryKey: ['profit-report'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard-overview'] });
       message.success(`Đã lập phiếu trả hàng nhập ${created.code}.`);
-      navigate('/returns');
+      navigate('/returns?tab=purchases');
     },
     onError: (err) => message.error(getApiErrorMessage(err)),
   });
@@ -128,7 +145,8 @@ export function PurchaseReturnEditorPage() {
       return;
     }
 
-    if (refundedAmount > totalReturnAmount) {
+    const roundedRefund = roundMoney(refundedAmount);
+    if (roundedRefund > totalReturnAmount) {
       message.warning('Số tiền NCC hoàn lại không được lớn hơn tổng giá trị hàng trả lại.');
       return;
     }
@@ -137,7 +155,7 @@ export function PurchaseReturnEditorPage() {
       supplierId: info.supplierId,
       purchaseInvoiceId: info.purchaseInvoiceId,
       returnDate: returnDate.toISOString(),
-      refundedAmount,
+      refundedAmount: roundedRefund,
       paymentMethod,
       notes: notes.trim() || null,
       items: activeItems.map((l) => ({
@@ -238,13 +256,28 @@ export function PurchaseReturnEditorPage() {
   ];
 
   const info = returnableQuery.data;
-  const debtReduction = Math.max(0, totalReturnAmount - refundedAmount);
+  const debtReduction = Math.max(0, roundMoney(totalReturnAmount - refundedAmount));
+
+  const purchaseInvoiceOptions = useMemo(() => {
+    const items = completedPurchasesQuery.data?.items ?? [];
+    const options = items.map((p) => ({
+      value: p.id,
+      label: `${p.code} — ${p.supplierName} (${formatDateTime(p.invoiceDate)})`,
+    }));
+    if (info && !options.some((opt) => opt.value === info.purchaseInvoiceId)) {
+      options.unshift({
+        value: info.purchaseInvoiceId,
+        label: `${info.purchaseInvoiceCode} — ${info.supplierName} (${formatDateTime(info.invoiceDate)})`,
+      });
+    }
+    return options;
+  }, [completedPurchasesQuery.data?.items, info]);
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/returns')}>
+          <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/returns?tab=purchases')}>
             Danh sách
           </Button>
           <div>
@@ -268,15 +301,17 @@ export function PurchaseReturnEditorPage() {
                 </label>
                 <Select
                   showSearch
-                  optionFilterProp="label"
+                  filterOption={false}
+                  onSearch={setInvoiceSearch}
+                  loading={completedPurchasesQuery.isFetching}
                   className="w-full"
-                  placeholder="Chọn phiếu nhập (PN-YYYYMM-0001)..."
+                  placeholder="Tìm theo mã phiếu nhập (PN-...) hoặc tên NCC..."
                   value={selectedPurchaseId}
-                  onChange={setSelectedPurchaseId}
-                  options={(completedPurchasesQuery.data?.items ?? []).map((p) => ({
-                    value: p.id,
-                    label: `${p.code} — ${p.supplierName} (${formatDateTime(p.invoiceDate)})`,
-                  }))}
+                  onChange={(val) => {
+                    setSelectedPurchaseId(val);
+                    setInvoiceSearch('');
+                  }}
+                  options={purchaseInvoiceOptions}
                 />
               </div>
 
@@ -380,6 +415,8 @@ export function PurchaseReturnEditorPage() {
                     <CurrencyInput
                       size="small"
                       allowDecimal
+                      min={0}
+                      max={totalReturnAmount}
                       value={refundedAmount}
                       onChange={(val) => setRefundedAmount(val ?? 0)}
                     />
@@ -428,7 +465,7 @@ export function PurchaseReturnEditorPage() {
               block
               icon={<CheckOutlined />}
               loading={createMutation.isPending}
-              disabled={!info || totalReturnAmount <= 0}
+              disabled={!info || totalReturnQty <= 0}
               onClick={handleSubmit}
             >
               Xác nhận Trả hàng nhập

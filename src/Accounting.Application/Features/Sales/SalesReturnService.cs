@@ -290,19 +290,21 @@ public sealed class SalesReturnService(
             .GroupBy(ri => ri.SalesInvoiceItemId!.Value)
             .ToDictionary(g => g.Key, g => g.Sum(x => x.Quantity));
 
-        // Nếu hóa đơn gốc có giảm giá trên tổng hóa đơn, phân bổ tỷ lệ để đơn giá trả lại hợp lý
-        decimal subTotal = invoice.Items.Sum(i => i.TotalLineAmount);
-        decimal invoiceDiscountFactor = subTotal > 0m && invoice.Discount > 0m
-            ? Math.Max(0m, (subTotal - invoice.Discount) / subTotal)
-            : 1m;
-
-        List<ReturnableSalesItemDto> items = invoice.Items
+        List<SalesInvoiceItem> orderedInvoiceItems = invoice.Items
             .OrderBy(i => i.Id)
-            .Select(i =>
+            .ToList();
+
+        IReadOnlyList<decimal> allocatedDiscounts = AccountingMath.AllocateProportionally(
+            invoice.Discount,
+            orderedInvoiceItems.Select(i => i.TotalLineAmount).ToList(),
+            AccountingMath.MoneyScale);
+
+        List<ReturnableSalesItemDto> items = orderedInvoiceItems
+            .Select((i, idx) =>
             {
                 decimal alreadyReturned = returnedByLineId.GetValueOrDefault(i.Id, 0m);
                 decimal remaining = Math.Max(0m, AccountingMath.RoundQuantity(i.Quantity - alreadyReturned));
-                decimal effectiveLineNet = AccountingMath.RoundMoney(i.TotalLineAmount * invoiceDiscountFactor);
+                decimal effectiveLineNet = Math.Max(0m, AccountingMath.RoundMoney(i.TotalLineAmount - allocatedDiscounts[idx]));
                 decimal netUnitPrice = i.Quantity > 0m
                     ? AccountingMath.RoundUnitPrice(effectiveLineNet / i.Quantity)
                     : i.UnitPrice;
@@ -388,15 +390,21 @@ public sealed class SalesReturnService(
                 throw new NotFoundException("Một hoặc nhiều sản phẩm trả lại không tồn tại.");
             }
 
-            Dictionary<Guid, decimal> alreadyReturnedByLineId = (await dbContext.SalesReturnItems
+            List<SalesReturnItem> priorReturnItems = await dbContext.SalesReturnItems
                 .AsNoTracking()
                 .Where(ri => ri.SalesReturn != null &&
                              ri.SalesReturn.SalesInvoiceId == sourceInvoice.Id &&
                              ri.SalesReturn.Status == InvoiceStatus.Completed &&
                              ri.SalesInvoiceItemId.HasValue)
-                .ToListAsync(cancellationToken))
+                .ToListAsync(cancellationToken);
+
+            Dictionary<Guid, decimal> alreadyReturnedByLineId = priorReturnItems
                 .GroupBy(ri => ri.SalesInvoiceItemId!.Value)
                 .ToDictionary(g => g.Key, g => g.Sum(x => x.Quantity));
+
+            Dictionary<Guid, decimal> alreadyReturnedAmountByLineId = priorReturnItems
+                .GroupBy(ri => ri.SalesInvoiceItemId!.Value)
+                .ToDictionary(g => g.Key, g => g.Sum(x => x.TotalLineAmount));
 
             Dictionary<Guid, DateTimeOffset> latestDateByProduct = await dbContext
                 .GetLatestInventoryTransactionDatesAsync(orderedProductIds, cancellationToken);
@@ -405,10 +413,22 @@ public sealed class SalesReturnService(
                 .Where(pid => latestDateByProduct.TryGetValue(pid, out DateTimeOffset maxDate) && returnDateUtc < maxDate)
                 .ToList();
 
-            decimal subTotal = sourceInvoice.Items.Sum(i => i.TotalLineAmount);
-            decimal invoiceDiscountFactor = subTotal > 0m && sourceInvoice.Discount > 0m
-                ? Math.Max(0m, (subTotal - sourceInvoice.Discount) / subTotal)
-                : 1m;
+            List<SalesInvoiceItem> orderedSourceItems = sourceInvoice.Items
+                .OrderBy(i => i.Id)
+                .ToList();
+
+            IReadOnlyList<decimal> allocatedDiscounts = AccountingMath.AllocateProportionally(
+                sourceInvoice.Discount,
+                orderedSourceItems.Select(i => i.TotalLineAmount).ToList(),
+                AccountingMath.MoneyScale);
+
+            Dictionary<Guid, decimal> netLineTotalById = orderedSourceItems
+                .Select((item, idx) => new
+                {
+                    item.Id,
+                    NetTotal = Math.Max(0m, AccountingMath.RoundMoney(item.TotalLineAmount - allocatedDiscounts[idx]))
+                })
+                .ToDictionary(x => x.Id, x => x.NetTotal);
 
             string code = await GenerateNextReturnCodeAsync(request.ReturnDate, cancellationToken);
             SalesReturn returnDoc = new()
@@ -424,6 +444,7 @@ public sealed class SalesReturnService(
             };
 
             Dictionary<Guid, decimal> pendingByLineId = new();
+            Dictionary<Guid, decimal> pendingAmountByLineId = new();
             decimal totalReturnAmount = 0m;
 
             foreach (CreateSalesReturnItemRequest reqItem in request.Items)
@@ -456,11 +477,29 @@ public sealed class SalesReturnService(
 
                 pendingByLineId[matchedLine.Id] = AccountingMath.RoundQuantity(batch + qty);
 
-                decimal effectiveLineNet = AccountingMath.RoundMoney(matchedLine.TotalLineAmount * invoiceDiscountFactor);
-                decimal netReturnUnitPrice = matchedLine.Quantity > 0m
-                    ? AccountingMath.RoundUnitPrice(effectiveLineNet / matchedLine.Quantity)
-                    : matchedLine.UnitPrice;
-                decimal lineReturnAmount = AccountingMath.RoundMoney(qty * netReturnUnitPrice);
+                decimal effectiveLineNet = netLineTotalById.GetValueOrDefault(matchedLine.Id, matchedLine.TotalLineAmount);
+                decimal priorAmount = alreadyReturnedAmountByLineId.GetValueOrDefault(matchedLine.Id, 0m);
+                decimal batchAmount = pendingAmountByLineId.GetValueOrDefault(matchedLine.Id, 0m);
+                decimal remainingLineAmount = Math.Max(0m, AccountingMath.RoundMoney(effectiveLineNet - priorAmount - batchAmount));
+
+                decimal netReturnUnitPrice;
+                decimal lineReturnAmount;
+                if (totalAfter == matchedLine.Quantity)
+                {
+                    lineReturnAmount = remainingLineAmount;
+                    netReturnUnitPrice = qty > 0m
+                        ? AccountingMath.RoundUnitPrice(lineReturnAmount / qty)
+                        : matchedLine.UnitPrice;
+                }
+                else
+                {
+                    netReturnUnitPrice = matchedLine.Quantity > 0m
+                        ? AccountingMath.RoundUnitPrice(effectiveLineNet / matchedLine.Quantity)
+                        : matchedLine.UnitPrice;
+                    lineReturnAmount = Math.Min(remainingLineAmount, AccountingMath.RoundMoney(qty * netReturnUnitPrice));
+                }
+
+                pendingAmountByLineId[matchedLine.Id] = AccountingMath.RoundMoney(batchAmount + lineReturnAmount);
                 totalReturnAmount = AccountingMath.RoundMoney(totalReturnAmount + lineReturnAmount);
 
                 // Nhập lại kho theo đúng giá vốn (UnitCostSnapshot) đã chụp của hóa đơn bán gốc (P4-S6-02)

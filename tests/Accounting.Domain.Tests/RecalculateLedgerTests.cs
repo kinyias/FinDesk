@@ -130,7 +130,7 @@ public sealed class RecalculateLedgerTests
     }
 
     [Fact]
-    public void ReplayLedger_PurchaseReturnToZeroAndNegativePool_ClosesCleanlyAndClampsAvgCost()
+    public void ReplayLedger_PurchaseReturnToZeroAndNegativePool_ClosesCleanlyAndPreservesAvgCost()
     {
         DateTimeOffset t0 = new(2026, 3, 10, 9, 0, 0, TimeSpan.FromHours(7));
         Guid pnCheap = Guid.NewGuid();
@@ -138,21 +138,24 @@ public sealed class RecalculateLedgerTests
         Guid retExpensive = Guid.NewGuid();
         Guid retZero = Guid.NewGuid();
 
-        // Case 1: Remaining stock > 0 nhưng giá trả lô cao khiến remainingPool < 0 -> clamp AvgCost về 0 và TotalCostChange = -runningPool
+        // Case 1: Remaining stock > 0 nhưng giá trả lô cao khiến remainingPool < 0 -> giữ nguyên MAC hiện tại (25k) và ghi nhận xuất kho đúng giá vốn 25k
         var clampEntries = new List<MovingAverageCostCalculator.LedgerReplayEntry>
         {
             new(Guid.NewGuid(), InventoryRefType.Purchase, pnCheap, 10m, 10_000m, 100_000m, t0, t0),
             new(Guid.NewGuid(), InventoryRefType.Purchase, pnExpensive, 2m, 100_000m, 200_000m, t0.AddHours(1), t0.AddHours(1)),
             // Bán hết 10 cái @ 25k -> còn 2 cái, pool = 50k, AvgCost = 25k
             new(Guid.NewGuid(), InventoryRefType.Sale, Guid.NewGuid(), -10m, 0m, 0m, t0.AddHours(2), t0.AddHours(2)),
-            // Trả 1 cái từ lô 100k (-100k) khi pool chỉ còn 50k -> còn 1 cái, AvgCost clamp về 0 và TotalCostChange = -50k
+            // Trả 1 cái từ lô 100k khi pool chỉ còn 50k -> còn 1 cái, AvgCost giữ 25k, TotalCostChange = -25k, UnitCost = 25k
             new(Guid.NewGuid(), InventoryRefType.PurchaseReturn, retExpensive, -1m, 100_000m, -100_000m, t0.AddHours(3), t0.AddHours(3))
         };
 
         var clampResult = MovingAverageCostCalculator.ReplayLedger(0m, 0m, clampEntries, allowNegativeStock: false);
         Assert.Equal(1m, clampResult.FinalStock);
-        Assert.Equal(0m, clampResult.FinalAvgCost);
-        Assert.Equal(0m, clampResult.Steps.Sum(s => s.TotalCostChange));
+        Assert.Equal(25_000m, clampResult.FinalAvgCost);
+        Assert.Equal(25_000m, clampResult.Steps.Sum(s => s.TotalCostChange));
+        var retStep = clampResult.Steps.First(s => s.RefId == retExpensive);
+        Assert.Equal(25_000m, retStep.UnitCost);
+        Assert.Equal(-25_000m, retStep.TotalCostChange);
 
         // Case 2: Trả nốt 1 cái về tồn 0 -> đóng pool về 0
         clampEntries.Add(new(Guid.NewGuid(), InventoryRefType.PurchaseReturn, retZero, -1m, 100_000m, -100_000m, t0.AddHours(4), t0.AddHours(4)));

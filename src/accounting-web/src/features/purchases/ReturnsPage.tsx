@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -496,12 +496,20 @@ export function ReturnsPage() {
     void queryClient.invalidateQueries({ queryKey: ['purchase-returns'] });
     void queryClient.invalidateQueries({ queryKey: ['purchase-return-detail'] });
     void queryClient.invalidateQueries({ queryKey: ['sales-invoices'] });
+    void queryClient.invalidateQueries({ queryKey: ['sales-invoice-detail'] });
     void queryClient.invalidateQueries({ queryKey: ['purchase-invoices'] });
+    void queryClient.invalidateQueries({ queryKey: ['purchase-invoice-detail'] });
     void queryClient.invalidateQueries({ queryKey: ['products'] });
     void queryClient.invalidateQueries({ queryKey: ['products-quick-search'] });
     void queryClient.invalidateQueries({ queryKey: ['partners'] });
     void queryClient.invalidateQueries({ queryKey: ['cash-vouchers'] });
     void queryClient.invalidateQueries({ queryKey: ['open-debt-invoices'] });
+    void queryClient.invalidateQueries({ queryKey: ['debt-summary-report'] });
+    void queryClient.invalidateQueries({ queryKey: ['partner-debt-ledger'] });
+    void queryClient.invalidateQueries({ queryKey: ['inventory-summary-report'] });
+    void queryClient.invalidateQueries({ queryKey: ['product-stock-card'] });
+    void queryClient.invalidateQueries({ queryKey: ['profit-report'] });
+    void queryClient.invalidateQueries({ queryKey: ['dashboard-overview'] });
   };
 
   const deleteSalesReturnMutation = useMutation({
@@ -525,6 +533,10 @@ export function ReturnsPage() {
   const initialTab =
     searchParams.get('tab') === 'purchases' && canUsePurchaseReturns ? 'purchases' : 'sales';
   const [activeMode, setActiveMode] = useState<'sales' | 'purchases'>(initialTab);
+
+  useEffect(() => {
+    setActiveMode(initialTab);
+  }, [initialTab]);
 
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
   const [partnerId, setPartnerId] = useState<string | undefined>(undefined);

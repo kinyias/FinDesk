@@ -532,8 +532,10 @@ public sealed class PurchaseReturnService(
                         }
                         else
                         {
-                            totalCostChange = -runningPool;
-                            newAvgCost = 0m;
+                            decimal targetPool = AccountingMath.RoundMoney(newQty * product.CurrentAvgCost);
+                            totalCostChange = AccountingMath.RoundMoney(targetPool - runningPool);
+                            txUnitCost = product.CurrentAvgCost;
+                            newAvgCost = product.CurrentAvgCost;
                         }
                     }
                 }

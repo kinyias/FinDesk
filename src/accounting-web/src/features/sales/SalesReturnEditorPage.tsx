@@ -42,6 +42,7 @@ export function SalesReturnEditorPage() {
   const queryClient = useQueryClient();
 
   const [selectedSalesId, setSelectedSalesId] = useState<string | undefined>(initialSalesId);
+  const [invoiceSearch, setInvoiceSearch] = useState<string>('');
   const [lines, setLines] = useState<ReturnGridLine[]>([]);
   const [returnDate, setReturnDate] = useState<Dayjs>(dayjs());
   const [refundedAmount, setRefundedAmount] = useState<number>(0);
@@ -49,9 +50,14 @@ export function SalesReturnEditorPage() {
   const [notes, setNotes] = useState<string>('');
 
   const completedSalesQuery = useQuery({
-    queryKey: ['sales-invoices', 'completed-for-return'],
+    queryKey: ['sales-invoices', 'completed-for-return', invoiceSearch.trim()],
     queryFn: () =>
-      apiEndpoints.getSalesInvoices({ status: 'Completed', page: 1, pageSize: 100 }),
+      apiEndpoints.getSalesInvoices({
+        status: 'Completed',
+        search: invoiceSearch.trim() || undefined,
+        page: 1,
+        pageSize: 50,
+      }),
   });
 
   const returnableQuery = useQuery({
@@ -76,6 +82,11 @@ export function SalesReturnEditorPage() {
     setRefundedAmount(0);
   }, [returnableQuery.data]);
 
+  const totalReturnQty = useMemo(
+    () => lines.reduce((acc, item) => acc + (item.returnQty > 0 ? item.returnQty : 0), 0),
+    [lines],
+  );
+
   const totalReturnAmount = useMemo(
     () =>
       roundMoney(
@@ -89,6 +100,10 @@ export function SalesReturnEditorPage() {
     [lines],
   );
 
+  useEffect(() => {
+    setRefundedAmount((prev) => (prev > totalReturnAmount ? totalReturnAmount : prev));
+  }, [totalReturnAmount]);
+
   const createMutation = useMutation({
     mutationFn: apiEndpoints.createSalesReturn,
     onSuccess: (created) => {
@@ -96,6 +111,7 @@ export function SalesReturnEditorPage() {
       void queryClient.invalidateQueries({ queryKey: ['sales-returns'] });
       void queryClient.invalidateQueries({ queryKey: ['sales-returnable'] });
       void queryClient.invalidateQueries({ queryKey: ['sales-invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['sales-invoice-detail'] });
       void queryClient.invalidateQueries({ queryKey: ['products'] });
       void queryClient.invalidateQueries({ queryKey: ['products-quick-search'] });
       void queryClient.invalidateQueries({ queryKey: ['partners'] });
@@ -243,6 +259,21 @@ export function SalesReturnEditorPage() {
 
   const info = returnableQuery.data;
 
+  const salesInvoiceOptions = useMemo(() => {
+    const items = completedSalesQuery.data?.items ?? [];
+    const options = items.map((inv) => ({
+      value: inv.id,
+      label: `${inv.code} — ${inv.customerName} (${formatVnd(inv.totalAmount)} · ${formatDateTime(inv.invoiceDate)})`,
+    }));
+    if (info && !options.some((opt) => opt.value === info.salesInvoiceId)) {
+      options.unshift({
+        value: info.salesInvoiceId,
+        label: `${info.salesInvoiceCode} — ${info.customerName} (${formatDateTime(info.invoiceDate)})`,
+      });
+    }
+    return options;
+  }, [completedSalesQuery.data?.items, info]);
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -269,14 +300,16 @@ export function SalesReturnEditorPage() {
               <Select
                 showSearch
                 className="w-full"
-                optionFilterProp="label"
-                placeholder="Chọn mã hóa đơn (HD-...) đã hoàn thành..."
+                filterOption={false}
+                onSearch={setInvoiceSearch}
+                loading={completedSalesQuery.isFetching}
+                placeholder="Tìm theo mã hóa đơn (HD-...) hoặc tên/SĐT khách hàng..."
                 value={selectedSalesId}
-                onChange={setSelectedSalesId}
-                options={(completedSalesQuery.data?.items ?? []).map((inv) => ({
-                  value: inv.id,
-                  label: `${inv.code} — ${inv.customerName} (${formatVnd(inv.totalAmount)} · ${formatDateTime(inv.invoiceDate)})`,
-                }))}
+                onChange={(val) => {
+                  setSelectedSalesId(val);
+                  setInvoiceSearch('');
+                }}
+                options={salesInvoiceOptions}
               />
             </div>
 
@@ -362,6 +395,7 @@ export function SalesReturnEditorPage() {
               </div>
               <CurrencyInput
                 allowDecimal
+                min={0}
                 value={refundedAmount}
                 max={totalReturnAmount}
                 onChange={(val) => setRefundedAmount(val ?? 0)}
@@ -406,7 +440,7 @@ export function SalesReturnEditorPage() {
               block
               icon={<CheckOutlined />}
               loading={createMutation.isPending}
-              disabled={!info || totalReturnAmount <= 0}
+              disabled={!info || totalReturnQty <= 0}
               onClick={handleSubmit}
               className="font-semibold bg-[#0070F4] hover:bg-[#0052CC]"
             >

@@ -338,8 +338,9 @@ public static class MovingAverageCostCalculator
                         }
                         else
                         {
-                            updatedTotalCostChange = -runningPool;
-                            runningAvgCost = 0m;
+                            decimal targetPool = AccountingMath.RoundMoney(nextQty * runningAvgCost);
+                            updatedTotalCostChange = AccountingMath.RoundMoney(targetPool - runningPool);
+                            updatedUnitCost = runningAvgCost;
                         }
                     }
                 }
