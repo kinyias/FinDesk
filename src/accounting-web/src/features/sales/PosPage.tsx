@@ -50,6 +50,7 @@ import { useAuthStore } from '../../stores/useAuthStore';
 import { usePrintSettingsStore } from '../../stores/usePrintSettingsStore';
 import { buildQuotationInvoiceFromPosTab } from './posQuotation';
 import {
+  computeCartQuantityByProductId,
   computeLineDiscountVnd,
   computeLineTotal,
   computeOrderTotals,
@@ -197,6 +198,32 @@ export function PosPage() {
     }
   }, [searchQuery.data, syncStocks]);
 
+  const cartProductIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const tab of tabs) {
+      for (const item of tab.items) {
+        ids.add(item.productId);
+      }
+    }
+    return Array.from(ids).sort();
+  }, [tabs]);
+
+  const cartStocksQuery = useQuery({
+    queryKey: ['pos-cart-stocks', cartProductIds],
+    queryFn: () => apiEndpoints.getProductStocks(cartProductIds),
+    enabled: cartProductIds.length > 0,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+  });
+
+  useEffect(() => {
+    if (cartStocksQuery.data && cartStocksQuery.data.length > 0) {
+      syncStocks(cartStocksQuery.data);
+    }
+  }, [cartStocksQuery.data, syncStocks]);
+
   const searchResults = searchQuery.data ?? [];
 
   const getEffectiveStock = useCallback(
@@ -207,24 +234,38 @@ export function PosPage() {
 
   const totals = useMemo(() => computeOrderTotals(activeTab), [activeTab]);
 
+  const cartQtyByProductId = useMemo(
+    () => computeCartQuantityByProductId(activeTab.items),
+    [activeTab.items],
+  );
+
   const stockWarnings = useMemo(() => {
+    const seenProductIds = new Set<string>();
     return activeTab.items
+      .filter((line) => {
+        if (seenProductIds.has(line.productId)) {
+          return false;
+        }
+        seenProductIds.add(line.productId);
+        return true;
+      })
       .map((line) => {
         const liveStock = getEffectiveStock(line.productId, line.currentStock);
-        const isInsufficient = line.quantity > liveStock;
+        const totalCartQty = cartQtyByProductId[line.productId] ?? line.quantity;
+        const isInsufficient = totalCartQty > liveStock;
         const isOutOfStock = liveStock <= 0;
         return {
           lineKey: line.lineKey,
           sku: line.sku,
           name: line.name,
           liveStock,
-          cartQty: line.quantity,
+          cartQty: totalCartQty,
           isInsufficient,
           isOutOfStock,
         };
       })
       .filter((x) => x.isInsufficient || x.isOutOfStock);
-  }, [activeTab.items, getEffectiveStock]);
+  }, [activeTab.items, cartQtyByProductId, getEffectiveStock]);
 
   const hasBlockingStockError =
     !allowNegativeStock && stockWarnings.some((w) => w.isInsufficient);
@@ -432,8 +473,7 @@ export function PosPage() {
   const handlePickProduct = useCallback(
     (product: ProductQuickSearchDto) => {
       const liveStock = getEffectiveStock(product.id, product.currentStock);
-      const existingQty =
-        activeTab.items.find((i) => i.productId === product.id)?.quantity ?? 0;
+      const existingQty = cartQtyByProductId[product.id] ?? 0;
 
       if (!allowNegativeStock && liveStock < existingQty + 1) {
         void message.warning(
@@ -447,7 +487,7 @@ export function PosPage() {
       setHighlightedIndex(0);
       setTimeout(() => searchInputRef.current?.focus(), 20);
     },
-    [activeTab.items, activeTab.tabId, addOrIncrementProduct, allowNegativeStock, getEffectiveStock],
+    [activeTab.tabId, addOrIncrementProduct, allowNegativeStock, cartQtyByProductId, getEffectiveStock],
   );
 
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -929,7 +969,8 @@ export function PosPage() {
                   <tbody className="divide-y divide-slate-100 text-[13px]">
                     {activeTab.items.map((line: PosCartItem, idx) => {
                       const liveStock = getEffectiveStock(line.productId, line.currentStock);
-                      const exceedsStock = line.quantity > liveStock;
+                      const totalCartQty = cartQtyByProductId[line.productId] ?? line.quantity;
+                      const exceedsStock = totalCartQty > liveStock;
                       const lineTotal = computeLineTotal(line);
                       const isRowSelected = selectedLineKey === line.lineKey;
 
@@ -974,7 +1015,7 @@ export function PosPage() {
                               </Tag>
                               {exceedsStock && (
                                 <span className="text-[11px] font-medium text-red-600">
-                                  Thiếu {formatQty(line.quantity - Math.max(0, liveStock))}
+                                  Thiếu {formatQty(totalCartQty - Math.max(0, liveStock))}
                                 </span>
                               )}
                             </div>

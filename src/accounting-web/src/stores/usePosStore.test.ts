@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  computeCartQuantityByProductId,
   computeLineDiscountVnd,
   computeLineTotal,
   computeOrderTotals,
@@ -232,5 +233,35 @@ describe('usePosStore & POS calculations', () => {
     expect(tab.recipientName).toBe('');
     expect(tab.deliveryPhone).toBe('');
     expect(tab.deliveryAddress).toBe('');
+  });
+
+  it('aggregates cart quantities by productId and refreshes stale persisted stock via syncStocks', () => {
+    const qtyByProduct = computeCartQuantityByProductId([
+      { productId: 'p1', quantity: 1.5 },
+      { productId: 'p2', quantity: 2 },
+      { productId: 'p1', quantity: 2.25 },
+    ]);
+    expect(qtyByProduct).toEqual({ p1: 3.75, p2: 2 });
+
+    const store = usePosStore.getState();
+    const tabId = store.activeTabId;
+    store.addOrIncrementProduct(tabId, { ...sampleProduct, currentStock: 0 }, 2);
+
+    let tab = usePosStore.getState().tabs.find((t) => t.tabId === tabId)!;
+    expect(tab.items[0].currentStock).toBe(0);
+
+    // Simulate backend stock sync after missed SignalR update
+    store.syncStocks([
+      {
+        productId: sampleProduct.id,
+        sku: sampleProduct.sku,
+        name: sampleProduct.name,
+        currentStock: 11,
+      },
+    ]);
+
+    tab = usePosStore.getState().tabs.find((t) => t.tabId === tabId)!;
+    expect(tab.items[0].currentStock).toBe(11);
+    expect(usePosStore.getState().liveStockByProductId[sampleProduct.id]).toBe(11);
   });
 });

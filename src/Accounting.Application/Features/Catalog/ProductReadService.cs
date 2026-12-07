@@ -1,5 +1,6 @@
 using Accounting.Application.Abstractions;
 using Accounting.Application.Common.Exceptions;
+using Accounting.Application.Features.Sales;
 using Accounting.Application.Security;
 using Microsoft.EntityFrameworkCore;
 
@@ -26,6 +27,9 @@ public interface IProductReadService
 {
     Task<IReadOnlyList<ProductSummaryDto>> GetListAsync(CancellationToken cancellationToken = default);
     Task<ProductSummaryDto> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<ProductStockDto>> GetStocksByIdsAsync(
+        IReadOnlyCollection<Guid> productIds,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed class ProductReadService(
@@ -84,5 +88,23 @@ public sealed class ProductReadService(
             .FirstOrDefaultAsync(cancellationToken);
 
         return dto ?? throw new NotFoundException($"Không tìm thấy hàng hóa với ID '{id}'.");
+    }
+
+    public async Task<IReadOnlyList<ProductStockDto>> GetStocksByIdsAsync(
+        IReadOnlyCollection<Guid> productIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (productIds.Count == 0)
+        {
+            return [];
+        }
+
+        List<Guid> distinctIds = productIds.Distinct().Take(200).ToList();
+
+        return await dbContext.Products
+            .AsNoTracking()
+            .Where(p => distinctIds.Contains(p.Id))
+            .Select(p => new ProductStockDto(p.Id, p.Sku, p.Name, p.CurrentStock))
+            .ToListAsync(cancellationToken);
     }
 }

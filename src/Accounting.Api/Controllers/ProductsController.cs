@@ -65,6 +65,19 @@ public sealed class ProductsController(
         return Ok(await productService.QuickSearchAsync(q, limit, cancellationToken));
     }
 
+    [HttpPost("stocks")]
+    public async Task<ActionResult<IReadOnlyList<Application.Features.Sales.ProductStockDto>>> GetStocksByIds(
+        [FromBody] IReadOnlyCollection<Guid>? productIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (productIds is null || productIds.Count == 0)
+        {
+            return Ok(Array.Empty<Application.Features.Sales.ProductStockDto>());
+        }
+
+        return Ok(await productReadService.GetStocksByIdsAsync(productIds, cancellationToken));
+    }
+
     [HttpPost]
     [Authorize(Policy = PolicyNames.RequireAdminOrAccountant)]
     public async Task<ActionResult<ProductSummaryDto>> Create(

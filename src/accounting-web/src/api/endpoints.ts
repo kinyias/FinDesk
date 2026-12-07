@@ -51,6 +51,7 @@ import type {
   ProductImportPreviewResponse,
   ProductQuickSearchDto,
   ProductStockCardResponse,
+  ProductStockDto,
   ProductSummaryDto,
   ProfitReportDimension,
   ProfitReportResponse,
@@ -165,6 +166,9 @@ export const apiEndpoints = {
 
   quickSearchProducts: async (q: string, limit = 20) =>
     (await httpClient.get<ProductQuickSearchDto[]>('/api/products/quick-search', { params: { q, limit } })).data,
+
+  getProductStocks: async (productIds: string[]) =>
+    (await httpClient.post<ProductStockDto[]>('/api/products/stocks', productIds)).data,
 
   createProduct: async (payload: CreateProductRequest) =>
     (await httpClient.post<ProductSummaryDto>('/api/products', payload)).data,

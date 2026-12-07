@@ -103,6 +103,7 @@ class LanSignalRClient {
       this.scheduleInvalidations([
         'products',
         'products-quick-search',
+        'pos-cart-stocks',
         'purchase-invoices',
         'purchase-returns',
         'sales-invoices',
@@ -152,6 +153,7 @@ class LanSignalRClient {
         return;
       }
       useLanStatusStore.getState().setStatus('connected', hostLabel, null);
+      this.scheduleInvalidations(['pos-cart-stocks', 'products-quick-search']);
       try {
         const clients = await conn.invoke<ConnectedClientDto[]>('GetOnlineClients');
         useLanStatusStore.getState().setOnlineClients(clients);

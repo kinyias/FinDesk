@@ -118,6 +118,16 @@ export function computeOrderTotals(tab: PosOrderTab) {
   };
 }
 
+export function computeCartQuantityByProductId(
+  items: ReadonlyArray<Pick<PosCartItem, 'productId' | 'quantity'>>,
+): Record<string, number> {
+  const totals: Record<string, number> = {};
+  for (const item of items) {
+    totals[item.productId] = Number(((totals[item.productId] ?? 0) + item.quantity).toFixed(4));
+  }
+  return totals;
+}
+
 function createTabId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
