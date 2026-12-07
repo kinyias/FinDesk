@@ -252,6 +252,7 @@ export function OverviewPage() {
             rowKey="productId"
             loading={overviewQuery.isLoading}
             pagination={false}
+            scroll={{ y: 240 }}
             dataSource={overview?.lowStockProducts ?? []}
             locale={{ emptyText: 'Tất cả hàng hóa đều đạt tồn tối thiểu.' }}
             className="findesk-compact-table"
@@ -409,6 +410,7 @@ export function OverviewPage() {
             loading={lanQuery.isLoading}
             dataSource={clientsToDisplay}
             pagination={false}
+            scroll={{ y: 240 }}
             locale={{ emptyText: 'Chưa có máy trạm nào kết nối.' }}
             columns={[
               {
