@@ -37,6 +37,7 @@ import type {
   UpdateAuditArchiveSettingsRequest,
 } from '../../types/api';
 import { formatAuditEntityLabel, formatBytes, formatDateTime } from '../../utils/formatters';
+import { useDebouncedValue } from '../../utils/useDebouncedValue';
 
 interface JsonDiffRow {
   field: string;
@@ -105,11 +106,13 @@ export function AuditLogsTab() {
   const [machineName, setMachineName] = useState<string | undefined>(undefined);
   const [entityName, setEntityName] = useState<string | undefined>(undefined);
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search, 500);
   const [page, setPage] = useState(1);
   const [selectedLog, setSelectedLog] = useState<AuditLogDto | null>(null);
   const [archiveModalOpen, setArchiveModalOpen] = useState(false);
   const [previewFileName, setPreviewFileName] = useState<string | null>(null);
   const [previewSearch, setPreviewSearch] = useState('');
+  const debouncedPreviewSearch = useDebouncedValue(previewSearch, 500);
 
   const queryParams = useMemo(
     () => ({
@@ -118,11 +121,11 @@ export function AuditLogsTab() {
       userName,
       machineName,
       entityName,
-      search: search.trim() || undefined,
+      search: debouncedSearch.trim() || undefined,
       page,
       pageSize: 25,
     }),
-    [dateRange, userName, machineName, entityName, search, page],
+    [dateRange, userName, machineName, entityName, debouncedSearch, page],
   );
 
   const auditQuery = useQuery({
@@ -136,8 +139,9 @@ export function AuditLogsTab() {
   });
 
   const previewQuery = useQuery({
-    queryKey: ['audit-archive-preview', previewFileName, previewSearch],
-    queryFn: () => apiEndpoints.previewAuditArchive(previewFileName!, previewSearch.trim() || undefined, 200),
+    queryKey: ['audit-archive-preview', previewFileName, debouncedPreviewSearch],
+    queryFn: () =>
+      apiEndpoints.previewAuditArchive(previewFileName!, debouncedPreviewSearch.trim() || undefined, 200),
     enabled: Boolean(previewFileName),
   });
 

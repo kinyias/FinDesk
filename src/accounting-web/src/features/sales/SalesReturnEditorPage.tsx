@@ -29,6 +29,7 @@ import {
   formatVnd,
   roundMoney,
 } from '../../utils/formatters';
+import { useDebouncedValue } from '../../utils/useDebouncedValue';
 
 interface ReturnGridLine extends ReturnableSalesItemDto {
   returnQty: number;
@@ -43,6 +44,7 @@ export function SalesReturnEditorPage() {
 
   const [selectedSalesId, setSelectedSalesId] = useState<string | undefined>(initialSalesId);
   const [invoiceSearch, setInvoiceSearch] = useState<string>('');
+  const debouncedInvoiceSearch = useDebouncedValue(invoiceSearch, 500);
   const [lines, setLines] = useState<ReturnGridLine[]>([]);
   const [returnDate, setReturnDate] = useState<Dayjs>(dayjs());
   const [refundedAmount, setRefundedAmount] = useState<number>(0);
@@ -50,11 +52,11 @@ export function SalesReturnEditorPage() {
   const [notes, setNotes] = useState<string>('');
 
   const completedSalesQuery = useQuery({
-    queryKey: ['sales-invoices', 'completed-for-return', invoiceSearch.trim()],
+    queryKey: ['sales-invoices', 'completed-for-return', debouncedInvoiceSearch.trim()],
     queryFn: () =>
       apiEndpoints.getSalesInvoices({
         status: 'Completed',
-        search: invoiceSearch.trim() || undefined,
+        search: debouncedInvoiceSearch.trim() || undefined,
         page: 1,
         pageSize: 50,
       }),

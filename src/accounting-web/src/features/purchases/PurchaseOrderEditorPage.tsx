@@ -132,7 +132,7 @@ export function PurchaseOrderEditorPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Debounce gọi API /api/products/quick-search (<150ms)
+  // Debounce gọi API /api/products/quick-search (500ms)
   useEffect(() => {
     const q = searchText.trim();
     if (!q) {
@@ -157,7 +157,7 @@ export function PurchaseOrderEditorPage() {
           setSearchingProducts(false);
         }
       }
-    }, 160);
+    }, 500);
 
     return () => {
       cancelled = true;

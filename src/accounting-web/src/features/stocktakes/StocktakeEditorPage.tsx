@@ -190,7 +190,7 @@ export function StocktakeEditorPage() {
           setSearchingProducts(false);
         }
       }
-    }, 150);
+    }, 500);
 
     return () => {
       cancelled = true;

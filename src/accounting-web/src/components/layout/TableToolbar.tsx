@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { Button, Checkbox, Input, Popover, Space } from 'antd';
 import {
   DownloadOutlined,
@@ -16,6 +17,7 @@ export interface TableToolbarProps {
   searchPlaceholder?: string;
   searchValue?: string;
   onSearchChange?: (value: string) => void;
+  searchDebounceMs?: number;
   addLabel?: string;
   onAdd?: () => void;
   addDisabled?: boolean;
@@ -32,6 +34,7 @@ export function TableToolbar({
   searchPlaceholder = 'Tìm kiếm...',
   searchValue = '',
   onSearchChange,
+  searchDebounceMs = 500,
   addLabel = 'Thêm mới',
   onAdd,
   addDisabled = false,
@@ -43,6 +46,52 @@ export function TableToolbar({
   onVisibleColumnsChange,
   extraActions,
 }: TableToolbarProps) {
+  const [localSearch, setLocalSearch] = useState(searchValue);
+  const lastEmittedRef = useRef(searchValue);
+  const timerRef = useRef<number | null>(null);
+  const onSearchChangeRef = useRef(onSearchChange);
+  onSearchChangeRef.current = onSearchChange;
+
+  useEffect(() => {
+    if (searchValue !== lastEmittedRef.current) {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      lastEmittedRef.current = searchValue;
+      setLocalSearch(searchValue);
+    }
+  }, [searchValue]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
+
+  const handleSearchInputChange = (nextValue: string) => {
+    setLocalSearch(nextValue);
+
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+
+    if (searchDebounceMs <= 0) {
+      lastEmittedRef.current = nextValue;
+      onSearchChangeRef.current?.(nextValue);
+      return;
+    }
+
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      lastEmittedRef.current = nextValue;
+      onSearchChangeRef.current?.(nextValue);
+    }, searchDebounceMs);
+  };
+
   const columnSelectorContent =
     columnOptions && visibleColumnKeys && onVisibleColumnsChange ? (
       <div className="w-56 space-y-1.5 py-1">
@@ -80,8 +129,8 @@ export function TableToolbar({
         {onSearchChange && (
           <Input
             allowClear
-            value={searchValue}
-            onChange={(e) => onSearchChange(e.target.value)}
+            value={localSearch}
+            onChange={(e) => handleSearchInputChange(e.target.value)}
             prefix={<SearchOutlined className="text-slate-400" />}
             placeholder={searchPlaceholder}
           />

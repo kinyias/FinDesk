@@ -32,6 +32,7 @@ import {
   formatVnd,
   roundMoney,
 } from '../../utils/formatters';
+import { useDebouncedValue } from '../../utils/useDebouncedValue';
 
 interface ReturnGridLine extends ReturnablePurchaseItemDto {
   returnQty: number;
@@ -46,6 +47,7 @@ export function PurchaseReturnEditorPage() {
 
   const [selectedPurchaseId, setSelectedPurchaseId] = useState<string | undefined>(initialPurchaseId);
   const [invoiceSearch, setInvoiceSearch] = useState<string>('');
+  const debouncedInvoiceSearch = useDebouncedValue(invoiceSearch, 500);
   const [lines, setLines] = useState<ReturnGridLine[]>([]);
   const [returnDate, setReturnDate] = useState<Dayjs>(dayjs());
   const [refundedAmount, setRefundedAmount] = useState<number>(0);
@@ -53,11 +55,11 @@ export function PurchaseReturnEditorPage() {
   const [notes, setNotes] = useState<string>('');
 
   const completedPurchasesQuery = useQuery({
-    queryKey: ['purchase-invoices', 'completed-for-return', invoiceSearch.trim()],
+    queryKey: ['purchase-invoices', 'completed-for-return', debouncedInvoiceSearch.trim()],
     queryFn: () =>
       apiEndpoints.getPurchaseInvoices({
         status: 'Completed',
-        search: invoiceSearch.trim() || undefined,
+        search: debouncedInvoiceSearch.trim() || undefined,
         page: 1,
         pageSize: 50,
       }),
