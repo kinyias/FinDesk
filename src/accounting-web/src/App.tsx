@@ -5,6 +5,8 @@ import { App as AntdApp, ConfigProvider, Spin } from 'antd';
 import viVN from 'antd/locale/vi_VN';
 import dayjs from 'dayjs';
 import 'dayjs/locale/vi';
+import utc from 'dayjs/plugin/utc';
+import timezone from 'dayjs/plugin/timezone';
 import { queryClient } from './api/queryClient';
 import { RequireAuth, RoleGuard } from './components/RoleGuard';
 import { LoginPage } from './features/auth/LoginPage';
@@ -28,6 +30,9 @@ import { StocktakesPage } from './features/stocktakes/StocktakesPage';
 import { FinDeskLayout } from './layouts/FinDeskLayout';
 import { useAppConfigStore } from './stores/useAppConfigStore';
 
+dayjs.extend(utc);
+dayjs.extend(timezone);
+dayjs.tz.setDefault('Asia/Ho_Chi_Minh');
 dayjs.locale('vi');
 
 function AppRoutes() {

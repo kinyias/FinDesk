@@ -1,5 +1,6 @@
 using System.Globalization;
 using Accounting.Application.Features.Cashbook;
+using Accounting.Domain.Common;
 using Accounting.Domain.Enums;
 using ClosedXML.Excel;
 
@@ -24,7 +25,7 @@ public sealed class CashbookExcelService(ICashVoucherService cashVoucherService)
         ws.Cell(1, 1).Style.Font.FontColor = XLColor.FromHtml("#0052CC");
 
         string periodText = filter.FromDate.HasValue || filter.ToDate.HasValue
-            ? $"Kỳ lọc: {(filter.FromDate?.ToLocalTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "Đầu")} đến {(filter.ToDate?.ToLocalTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "Hiện tại")}"
+            ? $"Kỳ lọc: {(filter.FromDate?.ToVietnamTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "Đầu")} đến {(filter.ToDate?.ToVietnamTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "Hiện tại")}"
             : "Kỳ lọc: Toàn thời gian";
         ws.Cell(2, 1).Value = periodText;
         ws.Range(2, 1, 2, 10).Merge();
@@ -82,7 +83,7 @@ public sealed class CashbookExcelService(ICashVoucherService cashVoucherService)
         foreach (CashVoucherDto item in data.Items)
         {
             ws.Cell(row, 1).Value = item.Code;
-            ws.Cell(row, 2).Value = item.VoucherDate.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
+            ws.Cell(row, 2).Value = item.VoucherDate.ToVietnamTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
             ws.Cell(row, 3).Value = item.VoucherTypeLabel;
             ws.Cell(row, 4).Value = item.CategoryLabel;
             ws.Cell(row, 5).Value = string.IsNullOrWhiteSpace(item.PartnerName)

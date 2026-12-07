@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { CashVoucherDto, SystemSettingDto } from '../types/api';
-import { formatDateTime, formatVnd } from '../utils/formatters';
+import { formatDateTime, formatVnd, getVietnamDateYmd } from '../utils/formatters';
 import { readVietnameseMoney } from '../utils/vietnameseNumberToWords';
 import { dispatchHtmlPrint } from './printDispatcher';
 import { buildCompanyInfoFromSettings } from './printRenderer';
@@ -27,9 +27,10 @@ export function CashVoucherTemplate({
   const dt = new Date(voucher.voucherDate);
   const dateText = Number.isNaN(dt.getTime())
     ? formatDateTime(voucher.voucherDate)
-    : `Ngày ${dt.getDate().toString().padStart(2, '0')} tháng ${(dt.getMonth() + 1)
-        .toString()
-        .padStart(2, '0')} năm ${dt.getFullYear()}`;
+    : (() => {
+        const [y, m, d] = getVietnamDateYmd(dt).split('-');
+        return `Ngày ${d} tháng ${m} năm ${y}`;
+      })();
 
   return (
     <div className="fd-print-sheet" data-template="cash-voucher" data-paper={paperSize}>

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Accounting.Application.Features.Reports;
+using Accounting.Domain.Common;
 using ClosedXML.Excel;
 
 namespace Accounting.Infrastructure.Excel;
@@ -84,7 +85,7 @@ public sealed class ProfitReportExcelExporter(IProfitReportService profitReportS
         ws.Cell(1, 1).Style.Font.FontColor = XLColor.FromHtml("#0052CC");
 
         ws.Cell(2, 1).Value =
-            $"Kỳ báo cáo: {data.FromDate.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)} — {data.ToDate.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)}";
+            $"Kỳ báo cáo: {data.FromDate.ToVietnamTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)} — {data.ToDate.ToVietnamTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)}";
         ws.Range(2, 1, 2, maxCol).Merge();
         ws.Cell(2, 1).Style.Font.Italic = true;
 

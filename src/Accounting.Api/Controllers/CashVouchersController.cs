@@ -1,5 +1,6 @@
 using Accounting.Application.Features.Cashbook;
 using Accounting.Application.Security;
+using Accounting.Domain.Common;
 using Accounting.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -78,7 +79,7 @@ public sealed class CashVouchersController(
             search);
 
         byte[] bytes = await cashbookExcelService.ExportCashbookAsync(filter, cancellationToken);
-        string filename = $"FinDesk_SoQuy_{DateTime.UtcNow:yyyyMMdd_HHmm}.xlsx";
+        string filename = $"FinDesk_SoQuy_{VietnamTime.Now:yyyyMMdd_HHmm}.xlsx";
         return File(bytes, XlsxContentType, filename);
     }
 

@@ -107,6 +107,7 @@ export function formatDateTime(value: string | Date | null | undefined): string 
     return '—';
   }
   return new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -232,6 +233,14 @@ export function formatBytes(bytes: number | null | undefined): string {
 }
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+export function getVietnamDateYmd(value: string | Date = new Date()): string {
+  const ms = value instanceof Date ? value.getTime() : Date.parse(value);
+  if (Number.isNaN(ms)) {
+    return new Date(Date.now() + VN_OFFSET_MS).toISOString().slice(0, 10);
+  }
+  return new Date(ms + VN_OFFSET_MS).toISOString().slice(0, 10);
+}
 
 export function isDateInLockedPeriod(
   isoDate: string | null | undefined,

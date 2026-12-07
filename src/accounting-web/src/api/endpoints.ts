@@ -1,4 +1,5 @@
 import { httpClient } from './httpClient';
+import { getVietnamDateYmd } from '../utils/formatters';
 import type {
   AdjustProductStockRequest,
   AdjustProductStockResult,
@@ -210,7 +211,7 @@ export const apiEndpoints = {
 
   exportProductsExcel: async (params?: { search?: string; categoryId?: string | null; stockStatus?: string; isActive?: boolean | null }) => {
     const res = await httpClient.get<Blob>('/api/products/export', { params, responseType: 'blob' });
-    saveBlobAsFile(res.data, `FinDesk_HangHoa_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    saveBlobAsFile(res.data, `FinDesk_HangHoa_${getVietnamDateYmd()}.xlsx`);
   },
 
   // Partners
@@ -243,7 +244,7 @@ export const apiEndpoints = {
 
   exportPartnersExcel: async (params?: { partnerType?: PartnerType | null; search?: string; hasDebt?: boolean; isActive?: boolean | null }) => {
     const res = await httpClient.get<Blob>('/api/partners/export', { params, responseType: 'blob' });
-    saveBlobAsFile(res.data, `FinDesk_DoiTac_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    saveBlobAsFile(res.data, `FinDesk_DoiTac_${getVietnamDateYmd()}.xlsx`);
   },
 
   // Cashbook
@@ -283,7 +284,7 @@ export const apiEndpoints = {
       params,
       responseType: 'blob',
     });
-    saveBlobAsFile(res.data, `FinDesk_SoQuy_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    saveBlobAsFile(res.data, `FinDesk_SoQuy_${getVietnamDateYmd()}.xlsx`);
   },
 
   createCashVoucher: async (payload: CreateCashVoucherRequest) =>
@@ -512,7 +513,7 @@ export const apiEndpoints = {
       params,
       responseType: 'blob',
     });
-    saveBlobAsFile(res.data, `FinDesk_CongNo_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    saveBlobAsFile(res.data, `FinDesk_CongNo_${getVietnamDateYmd()}.xlsx`);
   },
 
   exportPartnerLedgerExcel: async (
@@ -525,7 +526,7 @@ export const apiEndpoints = {
     });
     saveBlobAsFile(
       res.data,
-      `FinDesk_DoiChieuCongNo_${new Date().toISOString().slice(0, 10)}.xlsx`,
+      `FinDesk_DoiChieuCongNo_${getVietnamDateYmd()}.xlsx`,
     );
   },
 
@@ -562,7 +563,7 @@ export const apiEndpoints = {
       params,
       responseType: 'blob',
     });
-    saveBlobAsFile(res.data, `FinDesk_XuatNhapTon_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    saveBlobAsFile(res.data, `FinDesk_XuatNhapTon_${getVietnamDateYmd()}.xlsx`);
   },
 
   exportProductStockCardExcel: async (
@@ -573,7 +574,7 @@ export const apiEndpoints = {
       `/api/reports/inventory/stock-card/${productId}/export`,
       { params, responseType: 'blob' },
     );
-    saveBlobAsFile(res.data, `FinDesk_TheKho_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    saveBlobAsFile(res.data, `FinDesk_TheKho_${getVietnamDateYmd()}.xlsx`);
   },
 
   getProfitReport: async (params?: {
@@ -603,7 +604,7 @@ export const apiEndpoints = {
     });
     saveBlobAsFile(
       res.data,
-      `FinDesk_BaoCaoLoiNhuan_${new Date().toISOString().slice(0, 10)}.xlsx`,
+      `FinDesk_BaoCaoLoiNhuan_${getVietnamDateYmd()}.xlsx`,
     );
   },
 

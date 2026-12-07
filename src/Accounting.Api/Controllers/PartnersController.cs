@@ -2,6 +2,7 @@ using System.Globalization;
 using Accounting.Application.Features.Catalog;
 using Accounting.Application.Features.Partners;
 using Accounting.Application.Security;
+using Accounting.Domain.Common;
 using Accounting.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -113,6 +114,6 @@ public sealed class PartnersController(
         return File(
             bytes,
             XlsxContentType,
-            $"FinDesk_DoiTac_{DateTimeOffset.Now.ToString("yyyyMMdd_HHmm", CultureInfo.InvariantCulture)}.xlsx");
+            $"FinDesk_DoiTac_{VietnamTime.Now.ToString("yyyyMMdd_HHmm", CultureInfo.InvariantCulture)}.xlsx");
     }
 }

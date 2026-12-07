@@ -5,6 +5,7 @@ using Accounting.Application.Common.Exceptions;
 using Accounting.Application.Features.Catalog;
 using Accounting.Application.Features.Inventory;
 using Accounting.Application.Security;
+using Accounting.Domain.Common;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
@@ -207,6 +208,6 @@ public sealed class ProductsController(
         return File(
             bytes,
             XlsxContentType,
-            $"FinDesk_HangHoa_{DateTimeOffset.Now.ToString("yyyyMMdd_HHmm", CultureInfo.InvariantCulture)}.xlsx");
+            $"FinDesk_HangHoa_{VietnamTime.Now.ToString("yyyyMMdd_HHmm", CultureInfo.InvariantCulture)}.xlsx");
     }
 }

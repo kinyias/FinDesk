@@ -2,6 +2,7 @@ using Accounting.Application.Abstractions;
 using Accounting.Application.Common.Exceptions;
 using Accounting.Application.Features.Reports;
 using Accounting.Application.Security;
+using Accounting.Domain.Common;
 using Accounting.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -65,7 +66,7 @@ public sealed class ReportsController(
             new DebtSummaryFilterRequest(debtType, fromDate, toDate, onlyWithBalance, search),
             cancellationToken);
         string kind = debtType == DebtType.Receivable ? "PhaiThu" : "PhaiTra";
-        return File(bytes, XlsxContentType, $"FinDesk_CongNo_{kind}_{DateTime.UtcNow:yyyyMMdd_HHmm}.xlsx");
+        return File(bytes, XlsxContentType, $"FinDesk_CongNo_{kind}_{VietnamTime.Now:yyyyMMdd_HHmm}.xlsx");
     }
 
     [HttpGet("debt/ledger/{partnerId:guid}/export")]
@@ -79,7 +80,7 @@ public sealed class ReportsController(
         EnsureCanViewDebtType(debtType);
         byte[] bytes = await debtExcelExporter.ExportPartnerLedgerAsync(
             partnerId, debtType, fromDate, toDate, cancellationToken);
-        return File(bytes, XlsxContentType, $"FinDesk_DoiChieuCongNo_{DateTime.UtcNow:yyyyMMdd_HHmm}.xlsx");
+        return File(bytes, XlsxContentType, $"FinDesk_DoiChieuCongNo_{VietnamTime.Now:yyyyMMdd_HHmm}.xlsx");
     }
 
     private void EnsureCanViewDebtType(DebtType debtType)
@@ -130,7 +131,7 @@ public sealed class ReportsController(
             new InventorySummaryFilterRequest(fromDate, toDate, categoryId, productId, search, onlyWithActivity),
             currentUserService.CanViewCostAndProfit,
             cancellationToken);
-        return File(bytes, XlsxContentType, $"FinDesk_XuatNhapTon_{DateTime.UtcNow:yyyyMMdd_HHmm}.xlsx");
+        return File(bytes, XlsxContentType, $"FinDesk_XuatNhapTon_{VietnamTime.Now:yyyyMMdd_HHmm}.xlsx");
     }
 
     [HttpGet("inventory/stock-card/{productId:guid}/export")]
@@ -142,7 +143,7 @@ public sealed class ReportsController(
     {
         byte[] bytes = await inventoryExcelExporter.ExportStockCardAsync(
             productId, fromDate, toDate, currentUserService.CanViewCostAndProfit, cancellationToken);
-        return File(bytes, XlsxContentType, $"FinDesk_TheKho_{DateTime.UtcNow:yyyyMMdd_HHmm}.xlsx");
+        return File(bytes, XlsxContentType, $"FinDesk_TheKho_{VietnamTime.Now:yyyyMMdd_HHmm}.xlsx");
     }
 
     [HttpGet("profit")]
@@ -194,7 +195,7 @@ public sealed class ReportsController(
                 customerId,
                 search),
             cancellationToken);
-        return File(bytes, XlsxContentType, $"FinDesk_BaoCaoLoiNhuan_{DateTime.UtcNow:yyyyMMdd_HHmm}.xlsx");
+        return File(bytes, XlsxContentType, $"FinDesk_BaoCaoLoiNhuan_{VietnamTime.Now:yyyyMMdd_HHmm}.xlsx");
     }
 
     [HttpGet("overview")]

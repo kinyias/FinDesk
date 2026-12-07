@@ -6,6 +6,7 @@ using System.Text.Json;
 using Accounting.Application.Abstractions;
 using Accounting.Application.Common.Exceptions;
 using Accounting.Application.Features.SystemSettings;
+using Accounting.Domain.Common;
 using Accounting.Domain.Entities.System;
 using Accounting.Infrastructure.Persistence;
 using FluentValidation;
@@ -132,7 +133,7 @@ public sealed class PgBackupService(
 
             string triggerType = isScheduled ? "Scheduled" : "Manual";
             string safeDb = SanitizeFileToken(dbName);
-            string zipName = $"FinDesk_Backup_{safeDb}_{now.ToLocalTime().ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture)}.zip";
+            string zipName = $"FinDesk_Backup_{safeDb}_{now.ToVietnamTime().ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture)}.zip";
             string primaryZipPath = Path.Combine(settings.PrimaryDir, zipName);
 
             BackupMetadata metadata = new(

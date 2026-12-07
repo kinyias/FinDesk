@@ -1,5 +1,6 @@
 using System.Globalization;
 using Accounting.Application.Features.Reports;
+using Accounting.Domain.Common;
 using ClosedXML.Excel;
 
 namespace Accounting.Infrastructure.Excel;
@@ -25,7 +26,7 @@ public sealed class InventoryReportExcelExporter(IInventoryReportService invento
         ws.Cell(1, 1).Style.Font.FontColor = XLColor.FromHtml("#0052CC");
 
         ws.Cell(2, 1).Value =
-            $"Kỳ báo cáo: {data.FromDate.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)} — {data.ToDate.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)}";
+            $"Kỳ báo cáo: {data.FromDate.ToVietnamTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)} — {data.ToDate.ToVietnamTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)}";
         ws.Range(2, 1, 2, maxCol).Merge();
         ws.Cell(2, 1).Style.Font.Italic = true;
 
@@ -161,7 +162,7 @@ public sealed class InventoryReportExcelExporter(IInventoryReportService invento
         ws.Cell(1, 1).Style.Font.FontColor = XLColor.FromHtml("#0052CC");
 
         ws.Cell(2, 1).Value =
-            $"ĐVT: {card.UnitName} · Nhóm: {card.CategoryName ?? "—"} · Kỳ: {card.FromDate.ToLocalTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} — {card.ToDate.ToLocalTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}";
+            $"ĐVT: {card.UnitName} · Nhóm: {card.CategoryName ?? "—"} · Kỳ: {card.FromDate.ToVietnamTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} — {card.ToDate.ToVietnamTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}";
         ws.Range(2, 1, 2, maxCol).Merge();
         ws.Cell(2, 1).Style.Font.Italic = true;
 
@@ -193,7 +194,7 @@ public sealed class InventoryReportExcelExporter(IInventoryReportService invento
         }
 
         int row = headerRow + 1;
-        ws.Cell(row, 1).Value = card.FromDate.ToLocalTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+        ws.Cell(row, 1).Value = card.FromDate.ToVietnamTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
         ws.Cell(row, 2).Value = "ĐẦU KỲ";
         ws.Cell(row, 3).Value = "Tồn kho đầu kỳ";
         WriteQtyCell(ws.Cell(row, 6), card.OpeningQty, bold: true);
@@ -206,7 +207,7 @@ public sealed class InventoryReportExcelExporter(IInventoryReportService invento
 
         foreach (StockCardEntryDto entry in card.Entries)
         {
-            ws.Cell(row, 1).Value = entry.TransactionDate.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
+            ws.Cell(row, 1).Value = entry.TransactionDate.ToVietnamTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
             ws.Cell(row, 2).Value = entry.RefCode;
             ws.Cell(row, 3).Value = entry.RefTypeLabel;
             WriteQtyCell(ws.Cell(row, 4), entry.InQty);

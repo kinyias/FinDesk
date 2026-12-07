@@ -1,5 +1,6 @@
 using System.Globalization;
 using Accounting.Application.Features.Reports;
+using Accounting.Domain.Common;
 using Accounting.Domain.Enums;
 using ClosedXML.Excel;
 
@@ -27,7 +28,7 @@ public sealed class DebtReportExcelExporter(IDebtReportService debtReportService
         ws.Cell(1, 1).Style.Font.FontColor = XLColor.FromHtml("#0052CC");
 
         ws.Cell(2, 1).Value =
-            $"Kỳ báo cáo: {data.FromDate.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)} — {data.ToDate.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)}";
+            $"Kỳ báo cáo: {data.FromDate.ToVietnamTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)} — {data.ToDate.ToVietnamTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)}";
         ws.Range(2, 1, 2, 9).Merge();
         ws.Cell(2, 1).Style.Font.Italic = true;
 
@@ -123,7 +124,7 @@ public sealed class DebtReportExcelExporter(IDebtReportService debtReportService
         ws.Range(3, 1, 3, 7).Merge();
 
         ws.Cell(4, 1).Value =
-            $"Kỳ đối chiếu: {ledger.FromDate.ToLocalTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} đến {ledger.ToDate.ToLocalTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}";
+            $"Kỳ đối chiếu: {ledger.FromDate.ToVietnamTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} đến {ledger.ToDate.ToVietnamTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}";
         ws.Range(4, 1, 4, 7).Merge();
         ws.Cell(4, 1).Style.Font.Italic = true;
 
@@ -150,7 +151,7 @@ public sealed class DebtReportExcelExporter(IDebtReportService debtReportService
         }
 
         int row = headerRow + 1;
-        ws.Cell(row, 1).Value = ledger.FromDate.ToLocalTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+        ws.Cell(row, 1).Value = ledger.FromDate.ToVietnamTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
         ws.Cell(row, 2).Value = "ĐẦU KỲ";
         ws.Cell(row, 3).Value = "Số dư nợ đầu kỳ";
         ws.Cell(row, 4).Value = "Số dư chuyển sang từ kỳ trước";
@@ -160,7 +161,7 @@ public sealed class DebtReportExcelExporter(IDebtReportService debtReportService
 
         foreach (DebtLedgerEntryDto entry in ledger.Entries)
         {
-            ws.Cell(row, 1).Value = entry.TransactionDate.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
+            ws.Cell(row, 1).Value = entry.TransactionDate.ToVietnamTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
             ws.Cell(row, 2).Value = entry.RefCode;
             ws.Cell(row, 3).Value = entry.RefTypeLabel;
             ws.Cell(row, 4).Value = entry.Notes ?? "—";

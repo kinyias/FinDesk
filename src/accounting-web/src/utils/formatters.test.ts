@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   extractHostLabel,
   formatCompactVnd,
+  formatDateTime,
   formatLockDateVn,
   formatQty,
   formatServerDisplayLabel,
   formatVnd,
+  getVietnamDateYmd,
   isDateInLockedPeriod,
   roundMoney,
 } from './formatters';
@@ -58,5 +60,11 @@ describe('Vietnamese currency & quantity formatters', () => {
     expect(isDateInLockedPeriod('2026-12-01T00:00:00Z', '2026-11-30')).toBe(false);
     expect(isDateInLockedPeriod('2026-12-01T00:00:00Z', null)).toBe(false);
     expect(formatLockDateVn('2026-11-30')).toBe('30/11/2026');
+  });
+
+  it('formats timestamps and YMD dates in Asia/Ho_Chi_Minh (+07:00) regardless of host timezone', () => {
+    expect(getVietnamDateYmd('2026-12-06T17:00:00Z')).toBe('2026-12-07');
+    expect(getVietnamDateYmd('2026-12-06T16:59:59Z')).toBe('2026-12-06');
+    expect(formatDateTime('2026-12-06T17:30:00Z')).toBe('00:30 07/12/2026');
   });
 });
