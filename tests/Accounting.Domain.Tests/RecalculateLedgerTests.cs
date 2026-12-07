@@ -214,4 +214,35 @@ public sealed class RecalculateLedgerTests
         Assert.Throws<InvalidOperationException>(() =>
             MovingAverageCostCalculator.ReplayLedger(3m, 50_000m, entries, allowNegativeStock: false));
     }
+
+    [Fact]
+    public void ReplayLedger_StocktakeWithActualQtyAnchor_RecomputesVarianceWhenBackdatedPurchaseInsertedBefore()
+    {
+        DateTimeOffset t0 = new(2026, 4, 5, 9, 0, 0, TimeSpan.FromHours(7));
+        Guid pn1 = Guid.NewGuid();
+        Guid pnBackdated = Guid.NewGuid();
+        Guid kk1 = Guid.NewGuid();
+
+        // Ban đầu: nhập 10 @ 100k, kiểm kê thực tế 12 (lệch +2, giá vốn 100k).
+        // Sau đó chèn thêm phiếu nhập lùi ngày trước kiểm kê: +5 @ 80k (tồn trước kiểm kê thành 15, MAC = 93.333,3333).
+        // Khi replay với StocktakeActualQty = 12, kiểm kê tự đổi từ +2 thành -3 (xuất hao hụt theo MAC 93.333,3333) để giữ đúng tồn thực tế 12!
+        var entries = new List<MovingAverageCostCalculator.LedgerReplayEntry>
+        {
+            new(Guid.NewGuid(), InventoryRefType.Purchase, pn1, 10m, 100_000m, 1_000_000m, t0, t0),
+            new(Guid.NewGuid(), InventoryRefType.Purchase, pnBackdated, 5m, 80_000m, 400_000m, t0.AddHours(1), t0.AddDays(2)),
+            new(Guid.NewGuid(), InventoryRefType.Stocktake, kk1, 2m, 100_000m, 200_000m, t0.AddHours(2), t0.AddHours(2), StocktakeActualQty: 12m)
+        };
+
+        var result = MovingAverageCostCalculator.ReplayLedger(0m, 0m, entries, allowNegativeStock: false);
+
+        Assert.Equal(12m, result.FinalStock);
+        decimal expectedMac = AccountingMath.RoundUnitPrice(1_400_000m / 15m);
+        Assert.Equal(expectedMac, result.FinalAvgCost);
+
+        var kkStep = result.Steps.First(s => s.RefId == kk1);
+        Assert.Equal(-3m, kkStep.QtyChange);
+        Assert.Equal(expectedMac, kkStep.UnitCost);
+        Assert.Equal(AccountingMath.RoundMoney(-3m * expectedMac), kkStep.TotalCostChange);
+        Assert.Equal(12m, kkStep.BalanceQtyAfter);
+    }
 }

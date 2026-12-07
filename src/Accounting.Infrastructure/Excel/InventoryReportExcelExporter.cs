@@ -93,7 +93,7 @@ public sealed class InventoryReportExcelExporter(IInventoryReportService invento
                 WriteMoneyCell(ws.Cell(row, 11), item.OutValue ?? 0m);
                 WriteQtyCell(ws.Cell(row, 12), item.ClosingQty, bold: true);
                 WriteMoneyCell(ws.Cell(row, 13), item.ClosingValue ?? 0m, bold: true);
-                WriteMoneyCell(ws.Cell(row, 14), item.CurrentAvgCost ?? 0m);
+                WriteUnitCostCell(ws.Cell(row, 14), item.CurrentAvgCost ?? 0m);
             }
             else
             {
@@ -214,9 +214,9 @@ public sealed class InventoryReportExcelExporter(IInventoryReportService invento
             WriteQtyCell(ws.Cell(row, 6), entry.BalanceQtyAfter, bold: true);
             if (includeCost)
             {
-                WriteMoneyCell(ws.Cell(row, 7), entry.UnitCost ?? 0m);
+                WriteUnitCostCell(ws.Cell(row, 7), entry.UnitCost ?? 0m);
                 WriteMoneyCell(ws.Cell(row, 8), entry.TotalCostChange ?? 0m);
-                WriteMoneyCell(ws.Cell(row, 9), entry.AvgCostAfter ?? 0m);
+                WriteUnitCostCell(ws.Cell(row, 9), entry.AvgCostAfter ?? 0m);
                 ws.Cell(row, 10).Value = entry.Notes ?? "—";
             }
             else
@@ -250,7 +250,15 @@ public sealed class InventoryReportExcelExporter(IInventoryReportService invento
     private static void WriteQtyCell(IXLCell cell, decimal value, bool bold = false)
     {
         cell.Value = value;
-        cell.Style.NumberFormat.Format = value % 1 == 0 ? "#,##0" : "#,##0.##";
+        cell.Style.NumberFormat.Format = value % 1 == 0 ? "#,##0" : "#,##0.####";
+        cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+        if (bold) cell.Style.Font.Bold = true;
+    }
+
+    private static void WriteUnitCostCell(IXLCell cell, decimal value, bool bold = false)
+    {
+        cell.Value = value;
+        cell.Style.NumberFormat.Format = value % 1 == 0 ? "#,##0" : "#,##0.####";
         cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
         if (bold) cell.Style.Font.Bold = true;
     }

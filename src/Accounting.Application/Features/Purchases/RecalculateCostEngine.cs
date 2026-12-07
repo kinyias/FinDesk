@@ -179,6 +179,26 @@ public sealed class RecalculateCostEngine(
                 .ToDictionary(g => g.Key, g => g.ToList());
         }
 
+        // Nạp sẵn các dòng kiểm kê để neo lại đúng số lượng thực tế (ActualQty) khi phát lại lùi ngày
+        List<Guid> stocktakeIds = replayTxs
+            .Where(t => t.RefType == InventoryRefType.Stocktake)
+            .Select(t => t.RefId)
+            .Distinct()
+            .ToList();
+
+        Dictionary<(Guid StocktakeVoucherId, Guid ProductId), StocktakeVoucherItem> stocktakeItemsByKey = new();
+        if (stocktakeIds.Count > 0)
+        {
+            List<StocktakeVoucherItem> stocktakeItems = await dbContext.StocktakeVoucherItems
+                .Where(i => stocktakeIds.Contains(i.StocktakeVoucherId) &&
+                            orderedProductIds.Contains(i.ProductId))
+                .ToListAsync(cancellationToken);
+
+            stocktakeItemsByKey = stocktakeItems
+                .GroupBy(i => (i.StocktakeVoucherId, i.ProductId))
+                .ToDictionary(g => g.Key, g => g.First());
+        }
+
         DateTimeOffset now = dateTimeProvider.UtcNow;
         string actor = currentUserService.Username;
         Dictionary<Guid, List<InventoryTransaction>> replayByProduct = replayTxs
@@ -204,6 +224,11 @@ public sealed class RecalculateCostEngine(
                         ? origId
                         : null;
 
+                    decimal? stocktakeActualQty = t.RefType == InventoryRefType.Stocktake &&
+                                                  stocktakeItemsByKey.TryGetValue((t.RefId, productId), out StocktakeVoucherItem? stItem)
+                        ? stItem.ActualQty
+                        : null;
+
                     return new MovingAverageCostCalculator.LedgerReplayEntry(
                         t.Id,
                         t.RefType,
@@ -213,7 +238,8 @@ public sealed class RecalculateCostEngine(
                         t.TotalCostChange,
                         t.TransactionDate,
                         t.CreatedAt,
-                        sourceSalesInvoiceId);
+                        sourceSalesInvoiceId,
+                        stocktakeActualQty);
                 })
                 .ToList();
 
@@ -239,6 +265,7 @@ public sealed class RecalculateCostEngine(
             foreach (MovingAverageCostCalculator.LedgerReplayStepResult step in summary.Steps)
             {
                 InventoryTransaction tx = txById[step.TransactionId];
+                tx.QtyChange = step.QtyChange;
                 tx.UnitCost = step.UnitCost;
                 tx.TotalCostChange = step.TotalCostChange;
                 tx.BalanceQtyAfter = step.BalanceQtyAfter;
@@ -260,6 +287,14 @@ public sealed class RecalculateCostEngine(
                     {
                         returnItem.UnitCostSnapshot = step.UnitCost;
                     }
+                }
+                else if (step.RefType == InventoryRefType.Stocktake &&
+                         stocktakeItemsByKey.TryGetValue((step.RefId, productId), out StocktakeVoucherItem? stItem))
+                {
+                    stItem.SystemQty = AccountingMath.RoundQuantity(stItem.ActualQty - step.QtyChange);
+                    stItem.VarianceQty = step.QtyChange;
+                    stItem.UnitCost = step.UnitCost;
+                    stItem.VarianceValue = step.TotalCostChange;
                 }
             }
 

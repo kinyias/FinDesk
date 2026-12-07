@@ -73,6 +73,8 @@ import type {
   SaveStocktakeRequest,
   StocktakeDetailDto,
   StocktakeListResponse,
+  StocktakePreviewStateItemDto,
+  StocktakePreviewStateRequest,
   SystemSettingDto,
   UnitDto,
   UpdateAuditArchiveSettingsRequest,
@@ -725,4 +727,7 @@ export const apiEndpoints = {
 
   cancelStocktake: async (id: string, cancelReason: string) =>
     (await httpClient.post<StocktakeDetailDto>(`/api/stocktakes/${id}/cancel`, { cancelReason })).data,
+
+  previewStocktakeState: async (payload: StocktakePreviewStateRequest) =>
+    (await httpClient.post<StocktakePreviewStateItemDto[]>('/api/stocktakes/preview-state', payload)).data,
 };

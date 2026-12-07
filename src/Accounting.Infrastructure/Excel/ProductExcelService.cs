@@ -137,9 +137,10 @@ public sealed class ProductExcelService(
 
         string actor = currentUserService.Username;
 
-        // Nạp danh mục & ĐVT hiện có để resolve hoặc tạo mới
+        // Nạp danh mục & ĐVT đang hoạt động để resolve hoặc tạo mới
         Dictionary<string, Guid> unitMap = (await dbContext.Units
             .AsNoTracking()
+            .Where(u => u.IsActive)
             .Select(u => new { u.NormalizedName, u.Id })
             .ToListAsync(cancellationToken))
             .GroupBy(u => u.NormalizedName, StringComparer.Ordinal)
@@ -147,6 +148,9 @@ public sealed class ProductExcelService(
 
         Dictionary<string, Guid> categoryMap = (await dbContext.Categories
             .AsNoTracking()
+            .Where(c => c.IsActive)
+            .OrderBy(c => c.ParentId != null)
+            .ThenBy(c => c.Name)
             .Select(c => new { c.NormalizedName, c.Id })
             .ToListAsync(cancellationToken))
             .GroupBy(c => c.NormalizedName, StringComparer.Ordinal)
@@ -730,19 +734,43 @@ public sealed class ProductExcelService(
                 errors.Add("Tồn tối thiểu phải là số >= 0");
             }
 
+            const decimal maxNumericValue = 99_999_999_999_999m;
+            if (salePrice > maxNumericValue || openingCost > maxNumericValue || openingStock > maxNumericValue || minStock > maxNumericValue)
+            {
+                errors.Add("Giá trị số vượt quá giới hạn cho phép");
+            }
+
+            string? categoryName = string.IsNullOrWhiteSpace(row.CategoryName) ? null : row.CategoryName.Trim();
+            if (categoryName is { Length: > 150 })
+            {
+                errors.Add("Nhóm hàng vượt quá 150 ký tự");
+            }
+
+            string? specification = string.IsNullOrWhiteSpace(row.Specification) ? null : row.Specification.Trim();
+            if (specification is { Length: > 250 })
+            {
+                errors.Add("Quy cách vượt quá 250 ký tự");
+            }
+
+            string? notes = string.IsNullOrWhiteSpace(row.Notes) ? null : row.Notes.Trim();
+            if (notes is { Length: > 1000 })
+            {
+                errors.Add("Ghi chú vượt quá 1000 ký tự");
+            }
+
             results.Add(new ProductImportRowPreviewDto(
                 row.RowNumber,
                 string.IsNullOrEmpty(sku) ? null : sku,
                 string.IsNullOrEmpty(barcode) ? null : barcode,
                 name,
-                string.IsNullOrWhiteSpace(row.CategoryName) ? null : row.CategoryName.Trim(),
+                categoryName,
                 unit,
                 salePrice,
                 openingCost,
                 openingStock,
                 minStock,
-                string.IsNullOrWhiteSpace(row.Specification) ? null : row.Specification.Trim(),
-                string.IsNullOrWhiteSpace(row.Notes) ? null : row.Notes.Trim(),
+                specification,
+                notes,
                 errors.Count == 0,
                 errors.Count == 0 ? null : string.Join("; ", errors)));
         }

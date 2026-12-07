@@ -47,6 +47,7 @@ interface StocktakeEditorLine {
   actualQty: number;
   defaultAvgCost: number;
   unitCost: number;
+  unitCostTouched?: boolean;
   notes: string;
 }
 
@@ -100,11 +101,59 @@ export function StocktakeEditorPage() {
         actualQty: item.actualQty,
         defaultAvgCost: item.unitCost ?? 0,
         unitCost: item.unitCost ?? 0,
+        unitCostTouched: item.varianceQty > 0 && (item.unitCost ?? 0) > 0,
         notes: item.notes ?? '',
       })),
     );
     setInitializedFromDraft(true);
   }, [isEditing, draftQuery.data, initializedFromDraft, navigate]);
+
+  const lineProductIdsKey = useMemo(
+    () => lines.map((l) => l.productId).sort().join(','),
+    [lines],
+  );
+
+  useEffect(() => {
+    const productIds = lineProductIdsKey ? lineProductIdsKey.split(',') : [];
+    if (productIds.length === 0) {
+      return;
+    }
+
+    let cancelled = false;
+    void apiEndpoints
+      .previewStocktakeState({
+        stocktakeDate: stocktakeDate.toISOString(),
+        productIds,
+      })
+      .then((states) => {
+        if (cancelled || states.length === 0) {
+          return;
+        }
+        const stateById = new Map(states.map((s) => [s.productId, s]));
+        setLines((prev) =>
+          prev.map((line) => {
+            const st = stateById.get(line.productId);
+            if (!st) {
+              return line;
+            }
+            const nextAvg = st.avgCost ?? line.defaultAvgCost;
+            return {
+              ...line,
+              systemQty: st.systemQty,
+              defaultAvgCost: nextAvg,
+              unitCost: line.unitCostTouched ? line.unitCost : nextAvg,
+            };
+          }),
+        );
+      })
+      .catch(() => {
+        // Keep current line values if preview lookup fails transiently
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [stocktakeDate, lineProductIdsKey]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -229,7 +278,7 @@ export function StocktakeEditorPage() {
         return {
           productId: l.productId,
           actualQty: l.actualQty,
-          unitCost: variance > 0 ? l.unitCost : undefined,
+          unitCost: variance > 0 && l.unitCostTouched ? l.unitCost : undefined,
           notes: l.notes.trim() || null,
         };
       }),
@@ -358,7 +407,9 @@ export function StocktakeEditorPage() {
                   <CurrencyInput
                     size="small"
                     value={row.unitCost}
-                    onChange={(val) => updateLine(row.rowKey, { unitCost: val ?? 0 })}
+                    onChange={(val) =>
+                      updateLine(row.rowKey, { unitCost: val ?? 0, unitCostTouched: true })
+                    }
                   />
                 );
               }

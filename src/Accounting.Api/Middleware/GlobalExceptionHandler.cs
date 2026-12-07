@@ -3,6 +3,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Accounting.Api.Middleware;
 
@@ -26,6 +27,7 @@ public sealed class GlobalExceptionHandler(
                 Detail = "Dữ liệu đã được cập nhật bởi người dùng khác trên mạng LAN. Vui lòng tải lại dữ liệu và thử lại.",
                 Extensions = { ["errorCode"] = "CONCURRENCY_CONFLICT" }
             },
+            _ when TryCreatePostgresProblem(httpContext, exception, out ProblemDetails? pgProblem) => pgProblem!,
             _ => CreateUnhandledProblem(httpContext, exception)
         };
 
@@ -82,6 +84,58 @@ public sealed class GlobalExceptionHandler(
             Instance = context.Request.Path,
             Extensions = { ["errorCode"] = ex.ErrorCode }
         };
+
+    private static bool TryCreatePostgresProblem(HttpContext context, Exception exception, out ProblemDetails? problem)
+    {
+        PostgresException? pgEx = FindPostgresException(exception);
+        if (pgEx is null)
+        {
+            problem = null;
+            return false;
+        }
+
+        if (pgEx.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            problem = new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Xung đột dữ liệu trùng lặp",
+                Detail = "Dữ liệu bị trùng mã hoặc khóa duy nhất (SKU, Barcode, hoặc mã chứng từ) do thao tác đồng thời. Vui lòng kiểm tra và thử lại.",
+                Instance = context.Request.Path,
+                Extensions = { ["errorCode"] = "DUPLICATE_DATA" }
+            };
+            return true;
+        }
+
+        if (pgEx.SqlState == PostgresErrorCodes.StringDataRightTruncation)
+        {
+            problem = new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Dữ liệu vượt quá độ dài cho phép",
+                Detail = "Một hoặc nhiều trường văn bản vượt quá độ dài tối đa cho phép.",
+                Instance = context.Request.Path,
+                Extensions = { ["errorCode"] = "STRING_TOO_LONG" }
+            };
+            return true;
+        }
+
+        problem = null;
+        return false;
+    }
+
+    private static PostgresException? FindPostgresException(Exception? ex)
+    {
+        while (ex is not null)
+        {
+            if (ex is PostgresException pgEx)
+            {
+                return pgEx;
+            }
+            ex = ex.InnerException;
+        }
+        return null;
+    }
 
     private ProblemDetails CreateUnhandledProblem(HttpContext context, Exception ex) =>
         new()

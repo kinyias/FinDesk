@@ -102,6 +102,15 @@ public sealed record AdjustProductStockResult(
     StocktakeDetailDto StocktakeVoucher,
     IReadOnlyList<StocktakeStockUpdateDto> UpdatedStocks);
 
+public sealed record StocktakePreviewStateRequest(
+    DateTimeOffset StocktakeDate,
+    IReadOnlyList<Guid> ProductIds);
+
+public sealed record StocktakePreviewStateItemDto(
+    Guid ProductId,
+    decimal SystemQty,
+    [property: CostSensitive] decimal? AvgCost);
+
 public sealed class SaveStocktakeItemRequestValidator : AbstractValidator<SaveStocktakeItemRequest>
 {
     public SaveStocktakeItemRequestValidator()

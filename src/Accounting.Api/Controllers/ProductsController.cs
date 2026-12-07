@@ -72,6 +72,13 @@ public sealed class ProductsController(
         CancellationToken cancellationToken)
     {
         ProductSummaryDto created = await productService.CreateAsync(request, cancellationToken);
+        if (created.CurrentStock > 0m)
+        {
+            await hubContext.Clients.All.SendAsync(
+                "StockUpdated",
+                new[] { new StocktakeStockUpdateDto(created.Id, created.Sku, created.Name, created.CurrentStock) },
+                cancellationToken);
+        }
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
 
@@ -99,7 +106,12 @@ public sealed class ProductsController(
         [FromBody] SetOpeningStockRequest request,
         CancellationToken cancellationToken)
     {
-        return Ok(await productService.SetOpeningStockAsync(id, request, cancellationToken));
+        ProductSummaryDto updated = await productService.SetOpeningStockAsync(id, request, cancellationToken);
+        await hubContext.Clients.All.SendAsync(
+            "StockUpdated",
+            new[] { new StocktakeStockUpdateDto(updated.Id, updated.Sku, updated.Name, updated.CurrentStock) },
+            cancellationToken);
+        return Ok(updated);
     }
 
     [HttpPost("{id:guid}/adjust-stock")]
@@ -154,7 +166,15 @@ public sealed class ProductsController(
         }
 
         await using Stream stream = file.OpenReadStream();
-        return Ok(await productExcelService.ConfirmImportAsync(stream, cancellationToken));
+        ProductImportConfirmResponse result = await productExcelService.ConfirmImportAsync(stream, cancellationToken);
+        if (result.ImportedCount > 0)
+        {
+            await hubContext.Clients.All.SendAsync(
+                "StockUpdated",
+                Array.Empty<StocktakeStockUpdateDto>(),
+                cancellationToken);
+        }
+        return Ok(result);
     }
 
     [HttpGet("export")]

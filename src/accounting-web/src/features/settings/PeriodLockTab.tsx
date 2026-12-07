@@ -48,10 +48,10 @@ export function PeriodLockTab() {
       setNotes('');
       void queryClient.invalidateQueries({ queryKey: ['period-lock-status'] });
       void queryClient.invalidateQueries({ queryKey: ['audit-logs'] });
-      void queryClient.invalidateQueries({ queryKey: ['inventory-summary'] });
-      void queryClient.invalidateQueries({ queryKey: ['stock-card'] });
-      void queryClient.invalidateQueries({ queryKey: ['debt-summary'] });
-      void queryClient.invalidateQueries({ queryKey: ['partner-ledger'] });
+      void queryClient.invalidateQueries({ queryKey: ['inventory-summary-report'] });
+      void queryClient.invalidateQueries({ queryKey: ['product-stock-card'] });
+      void queryClient.invalidateQueries({ queryKey: ['debt-summary-report'] });
+      void queryClient.invalidateQueries({ queryKey: ['partner-debt-ledger'] });
       void queryClient.invalidateQueries({ queryKey: ['cash-vouchers'] });
     },
     onError: (err) => {
@@ -67,10 +67,10 @@ export function PeriodLockTab() {
       setUnlockReason('');
       void queryClient.invalidateQueries({ queryKey: ['period-lock-status'] });
       void queryClient.invalidateQueries({ queryKey: ['audit-logs'] });
-      void queryClient.invalidateQueries({ queryKey: ['inventory-summary'] });
-      void queryClient.invalidateQueries({ queryKey: ['stock-card'] });
-      void queryClient.invalidateQueries({ queryKey: ['debt-summary'] });
-      void queryClient.invalidateQueries({ queryKey: ['partner-ledger'] });
+      void queryClient.invalidateQueries({ queryKey: ['inventory-summary-report'] });
+      void queryClient.invalidateQueries({ queryKey: ['product-stock-card'] });
+      void queryClient.invalidateQueries({ queryKey: ['debt-summary-report'] });
+      void queryClient.invalidateQueries({ queryKey: ['partner-debt-ledger'] });
       void queryClient.invalidateQueries({ queryKey: ['cash-vouchers'] });
     },
     onError: (err) => {

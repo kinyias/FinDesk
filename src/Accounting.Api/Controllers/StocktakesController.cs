@@ -29,6 +29,15 @@ public sealed class StocktakesController(
         return Ok(await stocktakeService.GetListAsync(filter, cancellationToken));
     }
 
+    [HttpPost("preview-state")]
+    [Authorize(Policy = PolicyNames.RequireAdminOrAccountant)]
+    public async Task<ActionResult<IReadOnlyList<StocktakePreviewStateItemDto>>> PreviewState(
+        [FromBody] StocktakePreviewStateRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        return Ok(await stocktakeService.PreviewStateAtDateAsync(request, cancellationToken));
+    }
+
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<StocktakeDetailDto>> GetById(
         Guid id,

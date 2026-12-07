@@ -62,6 +62,10 @@ public interface IStocktakeService
         Guid productId,
         AdjustProductStockRequest request,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<StocktakePreviewStateItemDto>> PreviewStateAtDateAsync(
+        StocktakePreviewStateRequest request,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed class StocktakeService(
@@ -252,6 +256,13 @@ public sealed class StocktakeService(
                 stocktakeDate,
                 cancellationToken);
 
+            DateTimeOffset targetVn = stocktakeDate.ToOffset(TimeSpan.FromHours(7));
+            DateTimeOffset currentVn = voucher.StocktakeDate.ToOffset(TimeSpan.FromHours(7));
+            if (targetVn.Year != currentVn.Year || targetVn.Month != currentVn.Month)
+            {
+                voucher.Code = await GenerateNextCodeAsync(stocktakeDate, cancellationToken);
+            }
+
             voucher.StocktakeDate = stocktakeDate;
             voucher.Notes = TrimOrNull(request.Notes);
             voucher.UpdatedAt = dateTimeProvider.UtcNow;
@@ -294,7 +305,11 @@ public sealed class StocktakeService(
             await EnsurePeriodUnlockedAsync(dateTimeProvider.UtcNow, cancellationToken);
 
             List<SaveStocktakeItemRequest> itemInputs = voucher.Items
-                .Select(i => new SaveStocktakeItemRequest(i.ProductId, i.ActualQty, i.UnitCost, i.Notes))
+                .Select(i => new SaveStocktakeItemRequest(
+                    i.ProductId,
+                    i.ActualQty,
+                    i.VarianceQty > 0m && i.UnitCost > 0m ? i.UnitCost : null,
+                    i.Notes))
                 .ToList();
 
             IReadOnlyList<StocktakeStockUpdateDto> updatedStocks = await CompleteInTransactionAsync(
@@ -391,6 +406,13 @@ public sealed class StocktakeService(
             await EnsurePeriodUnlockedAsync(dateTimeProvider.UtcNow, cancellationToken);
 
             ValidateNoDuplicateProductsAndOrderIds(request.Items);
+
+            DateTimeOffset targetVn = stocktakeDate.ToOffset(TimeSpan.FromHours(7));
+            DateTimeOffset currentVn = voucher.StocktakeDate.ToOffset(TimeSpan.FromHours(7));
+            if (targetVn.Year != currentVn.Year || targetVn.Month != currentVn.Month)
+            {
+                voucher.Code = await GenerateNextCodeAsync(stocktakeDate, cancellationToken);
+            }
 
             voucher.StocktakeDate = stocktakeDate;
             voucher.Notes = TrimOrNull(request.Notes);
@@ -651,6 +673,51 @@ public sealed class StocktakeService(
             await dbContext.RollbackTransactionAsync(cancellationToken);
             throw;
         }
+    }
+
+    public async Task<IReadOnlyList<StocktakePreviewStateItemDto>> PreviewStateAtDateAsync(
+        StocktakePreviewStateRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        List<Guid> orderedProductIds = (request.ProductIds ?? [])
+            .Distinct()
+            .OrderBy(id => id)
+            .ToList();
+
+        if (orderedProductIds.Count == 0)
+        {
+            return [];
+        }
+
+        Dictionary<Guid, Product> productMap = await dbContext.Products
+            .AsNoTracking()
+            .Where(p => orderedProductIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, cancellationToken);
+
+        List<Guid> existingIds = orderedProductIds.Where(productMap.ContainsKey).ToList();
+        if (existingIds.Count == 0)
+        {
+            return [];
+        }
+
+        DateTimeOffset targetDateUtc = request.StocktakeDate.ToUniversalTime();
+        Dictionary<Guid, InventoryStateAtPoint> stateMap = await GetInventoryStateAtDateAsync(
+            existingIds,
+            productMap,
+            targetDateUtc,
+            cancellationToken);
+
+        bool canViewCost = currentUserService.CanViewCostAndProfit;
+        return existingIds
+            .Select(pid =>
+            {
+                InventoryStateAtPoint state = stateMap[pid];
+                return new StocktakePreviewStateItemDto(
+                    pid,
+                    state.Quantity,
+                    canViewCost ? state.AvgCost : null);
+            })
+            .ToList();
     }
 
     private async Task<IReadOnlyList<StocktakeStockUpdateDto>> CompleteInTransactionAsync(
@@ -1074,7 +1141,8 @@ public sealed class StocktakeService(
 
     private async Task<string> GenerateNextCodeAsync(DateTimeOffset stocktakeDate, CancellationToken cancellationToken)
     {
-        string periodPrefix = $"KK-{stocktakeDate.ToString("yyyyMM", CultureInfo.InvariantCulture)}-";
+        DateTimeOffset vnDate = stocktakeDate.ToOffset(TimeSpan.FromHours(7));
+        string periodPrefix = $"KK-{vnDate.ToString("yyyyMM", CultureInfo.InvariantCulture)}-";
         int next = await dbContext.GetNextDocumentSequenceAsync(periodPrefix, 1, cancellationToken);
         return CodeSequenceHelper.FormatSequenceCode(periodPrefix, next, 4);
     }

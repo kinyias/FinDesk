@@ -1371,3 +1371,14 @@ export interface AdjustProductStockResult {
   stocktakeVoucher: StocktakeDetailDto;
   updatedStocks: ProductStockDto[];
 }
+
+export interface StocktakePreviewStateRequest {
+  stocktakeDate: string;
+  productIds: string[];
+}
+
+export interface StocktakePreviewStateItemDto {
+  productId: string;
+  systemQty: number;
+  avgCost?: number | null;
+}

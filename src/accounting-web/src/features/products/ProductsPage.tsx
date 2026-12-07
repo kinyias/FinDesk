@@ -137,7 +137,10 @@ export function ProductsPage() {
     mutationFn: (id: string) => apiEndpoints.deleteProduct(id),
     onSuccess: (res) => {
       void queryClient.invalidateQueries({ queryKey: ['products'] });
+      void queryClient.invalidateQueries({ queryKey: ['products-quick-search'] });
       void queryClient.invalidateQueries({ queryKey: ['categories'] });
+      void queryClient.invalidateQueries({ queryKey: ['inventory-summary-report'] });
+      void queryClient.invalidateQueries({ queryKey: ['product-stock-card'] });
       message.success(res.message);
     },
     onError: (err) => message.error(getApiErrorMessage(err)),

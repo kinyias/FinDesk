@@ -116,7 +116,10 @@ export function ProductFormModal({
     mutationFn: (payload: CreateProductRequest) => apiEndpoints.createProduct(payload),
     onSuccess: (created) => {
       void queryClient.invalidateQueries({ queryKey: ['products'] });
+      void queryClient.invalidateQueries({ queryKey: ['products-quick-search'] });
       void queryClient.invalidateQueries({ queryKey: ['categories'] });
+      void queryClient.invalidateQueries({ queryKey: ['inventory-summary-report'] });
+      void queryClient.invalidateQueries({ queryKey: ['product-stock-card'] });
       message.success(`Đã tạo sản phẩm ${created.sku} — ${created.name}`);
       onClose();
     },
@@ -128,7 +131,10 @@ export function ProductFormModal({
       apiEndpoints.updateProduct(id, payload),
     onSuccess: (updated) => {
       void queryClient.invalidateQueries({ queryKey: ['products'] });
+      void queryClient.invalidateQueries({ queryKey: ['products-quick-search'] });
       void queryClient.invalidateQueries({ queryKey: ['categories'] });
+      void queryClient.invalidateQueries({ queryKey: ['inventory-summary-report'] });
+      void queryClient.invalidateQueries({ queryKey: ['product-stock-card'] });
       message.success(`Đã cập nhật sản phẩm ${updated.sku}`);
       onClose();
     },
@@ -289,6 +295,9 @@ export function OpeningStockModal({ product, onClose }: OpeningStockModalProps) 
       apiEndpoints.setProductOpeningStock(product!.id, vals),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['products'] });
+      void queryClient.invalidateQueries({ queryKey: ['products-quick-search'] });
+      void queryClient.invalidateQueries({ queryKey: ['inventory-summary-report'] });
+      void queryClient.invalidateQueries({ queryKey: ['product-stock-card'] });
       message.success('Đã cập nhật tồn kho & giá vốn đầu kỳ.');
       onClose();
     },
@@ -344,8 +353,26 @@ export function AdjustStockModal({ product, canViewCost, onClose }: AdjustStockM
   }>();
 
   const watchedActualQty = Form.useWatch('actualQty', form);
-  const currentStock = product?.currentStock ?? 0;
-  const currentAvgCost = product?.currentAvgCost ?? 0;
+  const watchedTxDate = Form.useWatch('transactionDate', form);
+
+  const previewStateQuery = useQuery({
+    queryKey: [
+      'stocktake-preview-state',
+      product?.id,
+      watchedTxDate ? watchedTxDate.toISOString() : 'now',
+    ],
+    queryFn: () =>
+      apiEndpoints.previewStocktakeState({
+        stocktakeDate: (watchedTxDate ?? dayjs()).toISOString(),
+        productIds: [product!.id],
+      }),
+    enabled: Boolean(product && watchedTxDate),
+    staleTime: 10_000,
+  });
+
+  const previewItem = previewStateQuery.data?.[0];
+  const currentStock = previewItem?.systemQty ?? product?.currentStock ?? 0;
+  const currentAvgCost = previewItem?.avgCost ?? product?.currentAvgCost ?? 0;
   const varianceQty =
     typeof watchedActualQty === 'number' && Number.isFinite(watchedActualQty)
       ? Number((watchedActualQty - currentStock).toFixed(4))
@@ -362,6 +389,12 @@ export function AdjustStockModal({ product, canViewCost, onClose }: AdjustStockM
     }
   }, [product, form]);
 
+  useEffect(() => {
+    if (previewItem && !form.isFieldTouched('unitCost')) {
+      form.setFieldValue('unitCost', previewItem.avgCost ?? 0);
+    }
+  }, [previewItem, form]);
+
   const mutation = useMutation({
     mutationFn: (vals: {
       actualQty: number;
@@ -371,7 +404,8 @@ export function AdjustStockModal({ product, canViewCost, onClose }: AdjustStockM
     }) =>
       apiEndpoints.adjustProductStock(product!.id, {
         actualQty: vals.actualQty,
-        unitCost: varianceQty > 0 ? vals.unitCost : undefined,
+        unitCost:
+          varianceQty > 0 && form.isFieldTouched('unitCost') ? vals.unitCost : undefined,
         transactionDate: vals.transactionDate ? vals.transactionDate.toISOString() : undefined,
         notes: vals.notes,
       }),
@@ -405,7 +439,7 @@ export function AdjustStockModal({ product, canViewCost, onClose }: AdjustStockM
             <div className="font-semibold text-slate-800">{product.name}</div>
             <div className="flex flex-wrap gap-x-5 gap-y-1 text-slate-600">
               <span>
-                Tồn sổ sách hiện tại:{' '}
+                Tồn sổ sách tại ngày chọn:{' '}
                 <strong className="text-slate-900 tabular-nums">
                   {formatQty(currentStock)} {product.unitName}
                 </strong>
@@ -535,8 +569,11 @@ export function ProductImportModal({ open, onClose }: ProductImportModalProps) {
       setConfirmResult(res);
       setStep(2);
       void queryClient.invalidateQueries({ queryKey: ['products'] });
+      void queryClient.invalidateQueries({ queryKey: ['products-quick-search'] });
       void queryClient.invalidateQueries({ queryKey: ['categories'] });
       void queryClient.invalidateQueries({ queryKey: ['units'] });
+      void queryClient.invalidateQueries({ queryKey: ['inventory-summary-report'] });
+      void queryClient.invalidateQueries({ queryKey: ['product-stock-card'] });
     },
     onError: (err) => message.error(getApiErrorMessage(err)),
   });

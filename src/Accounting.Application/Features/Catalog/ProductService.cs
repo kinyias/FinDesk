@@ -483,7 +483,8 @@ public sealed class ProductService(
         bool hasTransactions =
             await dbContext.InventoryTransactions.AnyAsync(t => t.ProductId == id, cancellationToken) ||
             await dbContext.PurchaseInvoiceItems.AnyAsync(i => i.ProductId == id, cancellationToken) ||
-            await dbContext.SalesInvoiceItems.AnyAsync(i => i.ProductId == id, cancellationToken);
+            await dbContext.SalesInvoiceItems.AnyAsync(i => i.ProductId == id, cancellationToken) ||
+            await dbContext.StocktakeVoucherItems.AnyAsync(i => i.ProductId == id, cancellationToken);
 
         if (hasTransactions)
         {
