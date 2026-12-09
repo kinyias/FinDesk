@@ -47,3 +47,45 @@ Vào **Giao dịch → Trả hàng** để xử lý khi khách mang hàng trả 
    - Bấm **`+ Khách trả hàng`** (hoặc **`+ Trả hàng NCC`**), chọn hóa đơn bán hoặc phiếu nhập gốc.
    - Phần mềm tự động liệt kê các sản phẩm có trong hóa đơn đó cùng số lượng tối đa được phép trả (tránh trả nhầm vượt quá số đã mua/bán).
    - Chọn số lượng trả thực tế và chọn **trừ vào công nợ** hoặc **chi/thu tiền mặt hoàn lại**, rồi bấm hoàn tất. Tồn kho và công nợ sẽ tự động cập nhật ngay lập tức.
+
+---
+
+## Cách tính Giá vốn Trung bình (Bình quân gia quyền di động — MAC)
+
+FinDesk tính giá vốn theo phương pháp **Bình quân gia quyền di động (Moving Average Cost — MAC)**: giá vốn trung bình được cập nhật ngay tại mỗi lần **Nhập hàng** theo công thức:
+
+> **Giá vốn TB mới** = `((Tồn cũ × Giá vốn TB cũ) + (SL nhập × Giá nhập thực tế)) / (Tồn cũ + SL nhập)`
+
+- Nếu trước khi nhập, tồn kho `<= 0`, giá vốn TB mới sẽ lấy bằng đúng **Giá nhập thực tế** của lần nhập đó.
+- Khi **Bán hàng (xuất kho)**, giá vốn TB **không thay đổi** — phần mềm lấy chính giá vốn TB hiện tại làm giá vốn xuất bán (COGS) và giảm số lượng tồn kho.
+- Nếu nhập bổ sung hoặc hủy phiếu nhập/kiểm kê ở **ngày quá khứ**, phần mềm tự động phát lại chuỗi giao dịch theo thứ tự thời gian để tính lại giá vốn TB và giá vốn xuất bán cho chuẩn xác.
+
+### Ví dụ minh họa tính Giá vốn Trung bình
+
+Giả sử sản phẩm ban đầu chưa có tồn kho (`Tồn = 0`):
+
+1. **Lần 1 — Nhập 10 sản phẩm giá 100.000 đ:**
+   - Tổng giá trị kho = `10 × 100.000 = 1.000.000 đ`, tổng tồn = `10`.
+   - Giá vốn trung bình = `1.000.000 / 10` = **`100.000 đ`**.
+2. **Lần 2 — Nhập thêm 5 sản phẩm giá 300.000 đ:**
+   - Tổng giá trị kho = `(10 × 100.000) + (5 × 300.000) = 2.500.000 đ`, tổng tồn = `10 + 5 = 15`.
+   - Giá vốn trung bình = `2.500.000 / 15` ≈ **`166.667 đ`** *(hệ thống lưu chuẩn 4 chữ số thập phân `166.666,6667`)*.
+3. **Lần 3A — Nếu chưa bán mà nhập tiếp 5 sản phẩm giá 300.000 đ:**
+   - Tổng giá trị kho = `2.500.000 + (5 × 300.000) = 4.000.000 đ`, tổng tồn = `15 + 5 = 20`.
+   - Giá vốn trung bình = `4.000.000 / 20` = **`200.000 đ`**.
+4. **Lần 3B — Nếu ở mức giá vốn trung bình 166.667 đ đã bán bớt 13 sản phẩm (chỉ còn tồn 2 sản phẩm), rồi mới nhập thêm 5 sản phẩm giá 300.000 đ:**
+   - Khi bán 13 sản phẩm, giá vốn TB vẫn giữ là `166.667 đ`, tồn kho còn `2` sản phẩm.
+   - Khi nhập thêm 5 sản phẩm giá `300.000 đ`: Tổng giá trị kho = `(2 × 166.666,6667) + (5 × 300.000) = 1.833.333,33 đ`, tổng tồn = `2 + 5 = 7`.
+   - Giá vốn trung bình mới = `1.833.333,33 / 7` ≈ **`261.905 đ`**.
+
+---
+
+## Kiểm kê kho (`KK`)
+
+Vào **Giao dịch → Kiểm kê kho (KK)** để đối chiếu tồn kho thực tế tại cửa hàng với số liệu sổ sách và tự động cân bằng kho. *(Nhân viên bán hàng chỉ xem được danh sách và số lượng; Quản trị viên & Kế toán được lập/sửa/cân bằng/hủy phiếu và xem giá trị chênh lệch).*
+
+<Steps>
+1. **Lập phiếu kiểm kê:** Bấm **`+ Lập phiếu kiểm kê`**, chọn **Thời điểm kiểm kê** và ghi chú (ví dụ: *Kiểm kê cuối tháng kho chính*).
+2. **Thêm hàng & Nhập tồn thực tế:** Nhấn `F3` để tìm theo tên không dấu, mã SKU hoặc quét mã vạch. Phần mềm tự động tải **Tồn sổ sách** đúng tại thời điểm kiểm kê; bạn chỉ cần nhập **Tồn thực tế** đếm được để xem ngay số lượng **Chênh lệch** (tăng/giảm).
+3. **Lưu tạm hoặc Cân bằng kho:** Bấm **Lưu phiếu tạm** nếu đang kiểm đếm dở dang (chưa đổi tồn kho), hoặc bấm **Hoàn thành & Cân bằng kho** để cập nhật tồn kho về đúng thực tế và tự động tính lại giá vốn MAC nếu cần. Phiếu đã cân bằng vẫn có thể **Hủy phiếu** (kèm lý do) để hoàn nguyên tồn kho.
+</Steps>

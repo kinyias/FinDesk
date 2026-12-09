@@ -17,6 +17,9 @@ import { Steps } from '@astrojs/starlight/components';
 3. **Cấu hình IP Máy chủ LAN (`3`):**
    - Chỉ cần dùng khi bạn mở FinDesk trên **máy trạm phụ** (hoặc khi máy chủ mới đổi địa chỉ mạng).
    - Bấm vào **Cấu hình IP Máy chủ LAN**, nhập địa chỉ máy chủ (ví dụ `http://192.168.1.100:5000`), bấm kiểm tra kết nối thành công rồi lưu lại.
+4. **Quên mật khẩu (nội bộ không cần Internet):**
+   - Bấm **Quên mật khẩu?** ngay dưới khung đăng nhập → ở tab **Gửi yêu cầu**, nhập tên đăng nhập (và ghi chú máy/tên nhân viên) để gửi yêu cầu tới Quản trị viên.
+   - Sau khi Quản trị viên cấp **Mã đặt lại** trong mục *Thiết lập → Tài khoản & Phân quyền*, quay lại tab **Nhập mã đặt lại** để nhập mã và tạo mật khẩu mới.
 
 ---
 
@@ -31,7 +34,7 @@ Ngay sau khi đăng nhập, FinDesk hiển thị bức tranh tổng thể về d
 <Steps>
 1. **Thanh menu & Trạng thái kết nối (`1`):**
    - **Góc trên cùng:** Hiển thị tên cửa hàng của bạn, đèn báo xanh **Đã kết nối · Máy chủ chính** (báo hiệu máy trạm đang đồng bộ dữ liệu bình thường), nút xanh **Bán hàng** để mở nhanh quầy thu ngân và menu tài khoản để đổi mật khẩu / đăng xuất.
-   - **Thanh menu xanh:** Chuyển nhanh giữa các khu vực: `Tổng quan`, `Hàng hóa`, `Giao dịch` (Nhập hàng / Hóa đơn / Trả hàng), `Đối tác` (Khách hàng / Nhà cung cấp), `Sổ quỹ`, `Báo cáo` và `Thiết lập`.
+   - **Thanh menu xanh:** Chuyển nhanh giữa các khu vực: `Tổng quan`, `Hàng hóa`, `Giao dịch` (Nhập hàng / Hóa đơn / Trả hàng / Kiểm kê kho), `Đối tác` (Khách hàng / Nhà cung cấp), `Sổ quỹ`, `Báo cáo` và `Thiết lập`.
 2. **4 Thẻ Thống kê Nhanh (`2`):**
    - **Doanh thu hôm nay:** Tổng tiền bán được trong ngày, tổng số đơn hàng và lợi nhuận ước tính *(chỉ hiện với Chủ cửa hàng / Kế toán)*.
    - **Tổng công nợ hiện tại:** Cho biết ngay tổng tiền **khách đang nợ mình** và tổng tiền **mình đang nợ nhà cung cấp**. Bấm *Chi tiết* để xem từng người.

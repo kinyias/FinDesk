@@ -69,9 +69,10 @@
       "doi ip may chu",
       "cau hinh ip",
       "quen mat khau",
+      "ma dat lai",
       "dang xuat"
     ],
-    "content": "Tại màn hình Đăng nhập: Bước 1: Nhập Tên đăng nhập và Mật khẩu nội bộ được cấp. Bước 2: Bấm nút Đăng nhập (hoặc nhấn Enter). Nếu dùng trên máy trạm hoặc máy chủ vừa đổi địa chỉ IP, bấm dòng 'Cấu hình IP Máy chủ LAN' ở góc dưới khung đăng nhập để nhập lại địa chỉ mới và kiểm tra kết nối. Để đổi mật khẩu hoặc đăng xuất sau khi vào phần mềm, bấm vào tên tài khoản ở góc trên bên phải thanh tiêu đề."
+    "content": "Tại màn hình Đăng nhập: Bước 1: Nhập Tên đăng nhập và Mật khẩu nội bộ được cấp. Bước 2: Bấm nút Đăng nhập (hoặc nhấn Enter). Nếu dùng trên máy trạm hoặc máy chủ vừa đổi địa chỉ IP, bấm dòng 'Cấu hình IP Máy chủ LAN' ở góc dưới khung đăng nhập để nhập lại địa chỉ mới và kiểm tra kết nối. Nếu quên mật khẩu (mạng LAN không cần Internet): bấm 'Quên mật khẩu?' -> ở tab 'Gửi yêu cầu' nhập tên đăng nhập và ghi chú để gửi tới Quản trị viên -> sau khi Quản trị viên duyệt và cấp 'Mã đặt lại' trong Thiết lập -> Tài khoản & Phân quyền, mở lại tab 'Nhập mã đặt lại' để nhập mã và đặt mật khẩu mới. Để đổi mật khẩu hoặc đăng xuất sau khi vào phần mềm, bấm vào tên tài khoản ở góc trên bên phải thanh tiêu đề."
   },
   {
     "id": "overview-dashboard",
@@ -127,7 +128,7 @@
       "file mau",
       "nhap hang loat"
     ],
-    "content": "Cách thêm và cập nhật hàng hóa (dành cho Admin và Kế toán): (1) Thêm từng sản phẩm: Bấm '+ Thêm hàng hóa', điền Mã SKU, Barcode (nếu có), Tên hàng, Nhóm hàng, Đơn vị tính, Giá bán mặc định, Mức tồn tối thiểu cảnh báo và Quy cách. Khi tạo mới có thể nhập luôn Tồn đầu kỳ và Giá vốn đầu kỳ. (2) Đặt/chỉnh tồn đầu kỳ cho sản phẩm đã có: Mở rộng dòng sản phẩm hoặc vào menu thao tác chọn 'Đặt tồn đầu kỳ' để nhập số lượng, đơn giá vốn và ghi chú. (3) Import hàng loạt từ Excel (3 bước): Bấm 'Import Excel' -> Bước 1 bấm 'Tải file mẫu' -> Điền dữ liệu vào file Excel -> Bước 2 tải file lên để phần mềm kiểm tra lỗi từng dòng -> Bước 3 bấm 'Xác nhận Import' để lưu tất cả mặt hàng hợp lệ. Nút 'Xuất Excel' giúp tải bảng hàng hóa theo bộ lọc hiện tại."
+    "content": "Cách thêm và cập nhật hàng hóa (dành cho Admin và Kế toán): (1) Thêm từng sản phẩm: Bấm '+ Thêm hàng hóa', điền Mã SKU, Barcode (nếu có), Tên hàng, Nhóm hàng, Đơn vị tính, Giá bán mặc định, Mức tồn tối thiểu cảnh báo và Quy cách. Khi tạo mới có thể nhập luôn Tồn đầu kỳ và Giá vốn đầu kỳ. (2) Đặt tồn đầu kỳ & Điều chỉnh tồn kho cho sản phẩm đã có: Mở rộng dòng sản phẩm (dấu '+') chọn 'Đặt tồn đầu kỳ' để nhập số lượng và đơn giá vốn đầu kỳ, hoặc chọn 'Điều chỉnh tồn kho' để điều chỉnh nhanh số lượng tồn kèm lý do (và đơn giá vốn điều chỉnh nếu tăng kho). (3) Import hàng loạt từ Excel (3 bước): Bấm 'Import Excel' -> Bước 1 bấm 'Tải file mẫu' -> Điền dữ liệu vào file Excel -> Bước 2 tải file lên để phần mềm kiểm tra lỗi từng dòng -> Bước 3 bấm 'Xác nhận Import' để lưu tất cả mặt hàng hợp lệ. Nút 'Xuất Excel' giúp tải bảng hàng hóa theo bộ lọc hiện tại."
   },
   {
     "id": "partners-customers-suppliers",
@@ -162,11 +163,12 @@
       "alt+2",
       "gio hang",
       "chiet khau",
+      "in bao gia",
       "luu tam",
       "tra du",
       "ghi no 100%"
     ],
-    "content": "Quy trình lập hóa đơn trên màn hình Bán hàng POS: Bước 1 (Mở nhiều đơn): Bấm '+ Thêm đơn' để mở nhiều tab hóa đơn song song (Đơn 1, Đơn 2...) khi phục vụ nhiều khách cùng lúc; giỏ hàng tự lưu tạm trên trình duyệt nếu lỡ tải lại trang. Bước 2 (Tìm & thêm hàng - F3): Nhấn F3, gõ tên không dấu, mã SKU hoặc quét mã vạch Barcode rồi bấm Enter để thêm +1 sản phẩm vào giỏ (số tồn kho hiện ngay dưới tên hàng và tự đồng bộ khi máy khác bán). Bước 3 (Sửa giỏ hàng): Chỉnh trực tiếp Số lượng, Đơn giá bán, Chiết khấu dòng (đổi giữa đ và %) và nhập Ghi chú dòng (màu pha, quy cách giao). Bước 4 (Khách hàng & Thanh toán - F4): Nhấn F4 chọn khách (mặc định KH-0000 Khách lẻ) hoặc bấm icon '+' thêm nhanh khách mới; xem ngay Nợ cũ hiện tại; bấm 'Thông tin người nhận & giao hàng' nếu giao cho người khác; chọn Tiền mặt hoặc Chuyển khoản; bấm 'Trả đủ' / 'Ghi nợ 100%' hoặc nhập số tiền khách đưa; bấm 'Lưu tạm' (chưa trừ kho) hoặc 'THANH TOÁN & IN (F9)' để chốt đơn."
+    "content": "Quy trình lập hóa đơn trên màn hình Bán hàng POS: Bước 1 (Mở nhiều đơn): Bấm '+ Thêm đơn' để mở nhiều tab hóa đơn song song (Đơn 1, Đơn 2...) khi phục vụ nhiều khách cùng lúc; giỏ hàng tự lưu tạm trên trình duyệt nếu lỡ tải lại trang. Bước 2 (Tìm & thêm hàng - F3): Nhấn F3, gõ tên không dấu, mã SKU hoặc quét mã vạch Barcode rồi bấm Enter để thêm +1 sản phẩm vào giỏ (số tồn kho hiện ngay dưới tên hàng và tự đồng bộ khi máy khác bán). Bước 3 (Sửa giỏ hàng): Chỉnh trực tiếp Số lượng, Đơn giá bán, Chiết khấu dòng (đổi giữa đ và %) và nhập Ghi chú dòng (màu pha, quy cách giao). Bước 4 (Khách hàng, Báo giá & Thanh toán - F4): Nhấn F4 chọn khách (mặc định KH-0000 Khách lẻ) hoặc bấm icon '+' thêm nhanh khách mới; xem ngay Nợ cũ hiện tại; bấm 'Thông tin người nhận & giao hàng' nếu giao cho người khác; có thể bấm 'In báo giá' (tạo mẫu BG-..., không trừ kho và không ghi doanh thu); chọn Tiền mặt hoặc Chuyển khoản; bấm 'Trả đủ' / 'Ghi nợ 100%' hoặc nhập số tiền khách đưa; bấm 'Lưu tạm' (chưa trừ kho) hoặc 'THANH TOÁN & IN (F9)' để chốt đơn."
   },
   {
     "id": "pos-keyboard-shortcuts",
@@ -239,6 +241,44 @@
       "nhap lui ngay"
     ],
     "content": "Chức năng Nhập hàng dành cho Admin và Kế toán: Bước 1: Bấm '+ Nhập hàng', dùng thanh tìm kiếm (F3) thêm từng sản phẩm nhập kho, nhập Số lượng, Đơn giá mua và Chiết khấu dòng (nếu có). Bước 2: Ở cột phải chọn Nhà cung cấp, kiểm tra Ngày chứng từ nhập hàng. Bước 3: Nếu có 'Chiết khấu phiếu nhập' hoặc 'Chi phí mua hàng' (tiền xe vận chuyển, bốc xếp...), nhập vào ô tương ứng — phần mềm tự động chia theo tỷ lệ giá trị vào từng mặt hàng và hiển thị ngay ở cột 'Phân bổ' và 'Giá nhập thực tế'. Bước 4: Nhập 'Tiền đã trả NCC' (hoặc bấm Trả đủ), rồi bấm 'Lưu phiếu tạm' hoặc 'Hoàn thành'. Đặc biệt: Nếu bạn nhập bổ sung hoặc hủy một phiếu nhập của ngày quá khứ, phần mềm tự động tính lại giá vốn bình quân gia quyền di động (MAC) cho các lần bán hàng sau thời điểm đó để báo cáo lợi nhuận luôn đúng."
+  },
+  {
+    "id": "moving-average-cost-example",
+    "title": "Cách tính Giá vốn Trung bình (MAC) & Ví dụ minh họa",
+    "category": "Giá vốn & Kho",
+    "url": "/user-guide/purchases-and-returns/#cach-tinh-gia-von-trung-binh-binh-quan-gia-quyen-di-dong--mac",
+    "keywords": [
+      "gia von",
+      "gia von trung binh",
+      "gia von tb",
+      "binh quan gia quyen",
+      "mac",
+      "moving average cost",
+      "tinh gia von",
+      "vi du gia von",
+      "166.667",
+      "261.905",
+      "gia nhap thuc te"
+    ],
+    "content": "FinDesk tính giá vốn theo phương pháp Bình quân gia quyền di động (Moving Average Cost — MAC, lưu chuẩn 4 chữ số thập phân). Công thức khi nhập hàng: Giá vốn TB mới = ((Tồn cũ × Giá vốn TB cũ) + (SL nhập × Giá nhập thực tế)) / (Tồn cũ + SL nhập). Nếu trước khi nhập mà tồn kho <= 0, giá vốn TB mới lấy bằng đúng Giá nhập thực tế (tránh tồn âm kéo lệch giá vốn). Khi bán hàng (xuất kho), giá vốn TB không thay đổi mà chỉ giảm số lượng tồn và dùng giá vốn TB hiện tại làm giá vốn xuất bán (COGS). Khi nhập hoặc hủy chứng từ ngày quá khứ, hệ thống tự động phát lại (replay) toàn bộ sổ kho theo thứ tự thời gian để tính lại MAC chuẩn xác. Ví dụ minh họa: (1) Ban đầu tồn = 0, nhập 10 sản phẩm giá 100.000 -> Giá vốn trung bình = 1.000.000 / 10 = 100.000 đ (tồn 10). (2) Nhập thêm 5 sản phẩm giá 300.000 -> Tổng giá trị = 1.000.000 + 1.500.000 = 2.500.000 đ, tổng tồn = 15 -> Giá vốn trung bình = 2.500.000 / 15 = 166.667 đ (lưu chính xác 166.666,6667 đ). (3A) Nếu chưa bán mà nhập thêm 5 sản phẩm giá 300.000 -> Tổng giá trị = 2.500.000 + 1.500.000 = 4.000.000 đ, tổng tồn = 20 -> Giá vốn trung bình = 4.000.000 / 20 = 200.000 đ. (3B) Nếu ở mức giá vốn trung bình 166.667 đ đã bán bớt 13 sản phẩm (chỉ còn tồn 2 sản phẩm, giá vốn trung bình vẫn giữ 166.667 đ), sau đó nhập thêm 5 sản phẩm giá 300.000 -> Tổng giá trị = (2 × 166.666,6667) + (5 × 300.000) = 1.833.333,33 đ, tổng tồn = 2 + 5 = 7 -> Giá vốn trung bình mới = 1.833.333,33 / 7 = 261.905 đ."
+  },
+  {
+    "id": "stocktake-inventory-check",
+    "title": "Kiểm kê kho (KK) & Cân bằng tồn kho",
+    "category": "Kiểm kê kho",
+    "url": "/user-guide/purchases-and-returns/#kiem-ke-kho-kk",
+    "keywords": [
+      "kiem ke",
+      "kiem ke kho",
+      "kk",
+      "can bang kho",
+      "ton thuc te",
+      "ton so sach",
+      "chenh lech",
+      "phieu kiem ke",
+      "hao hut"
+    ],
+    "content": "Chức năng Kiểm kê kho (Giao dịch -> Kiểm kê kho (KK)) giúp đối chiếu tồn kho thực tế với sổ sách và cân bằng kho. Phân quyền: SalesStaff chỉ xem được danh sách và số lượng (ẩn giá trị chênh lệch); Admin và Kế toán được lập, sửa, cân bằng và hủy phiếu kiểm kê. Quy trình: Bước 1: Bấm '+ Lập phiếu kiểm kê', chọn Thời điểm kiểm kê và ghi chú. Bước 2: Nhấn F3 tìm theo SKU, Barcode hoặc tên không dấu để thêm hàng cần kiểm kê; phần mềm tự tải Tồn sổ sách đúng tại thời điểm kiểm kê. Bước 3: Nhập Tồn thực tế đếm được để hệ thống tự tính Chênh lệch tăng/giảm. Bước 4: Bấm 'Lưu phiếu tạm' (chưa đổi tồn kho) hoặc 'Hoàn thành & Cân bằng kho' (cập nhật tồn về đúng thực tế và tự động tính lại giá vốn MAC nếu có giao dịch xen kẽ). Phiếu đã cân bằng có thể Hủy phiếu (kèm lý do) để hoàn nguyên tồn kho."
   },
   {
     "id": "sales-and-purchase-returns",
@@ -358,7 +398,7 @@
       "tham so nghiep vu",
       "xuat am kho"
     ],
-    "content": "Các tab quản trị trong Thiết lập: (1) Khóa sổ định kỳ (Admin & Kế toán): Chọn ngày chốt sổ cuối tháng/quý và bấm Khóa sổ; hệ thống chặn mọi thao tác Tạo/Sửa/Hủy hóa đơn, phiếu nhập, trả hàng, phiếu thu chi có ngày <= ngày khóa sổ. Khi cần sửa lại dữ liệu cũ, có thể bấm Mở khóa sổ và bắt buộc nhập lý do. (2) Nhật ký thao tác (Admin): Tra cứu toàn bộ lịch sử tạo/sửa/hủy chứng từ, đổi giá bán kèm tên tài khoản, tên máy tính, thời gian và bảng so sánh giá trị Trước/Sau; hỗ trợ nén lưu trữ nhật ký cũ để giữ máy chủ chạy nhanh. (3) Tài khoản & Phân quyền (Admin): Tạo nhân viên mới, đổi vai trò, khóa tài khoản hoặc đặt lại mật khẩu. (4) Tham số Nghiệp vụ: Bật/tắt các quy tắc hệ thống như Cho phép xuất âm kho."
+    "content": "Các tab quản trị trong Thiết lập: (1) Khóa sổ định kỳ (Admin & Kế toán): Chọn ngày chốt sổ cuối tháng/quý và bấm Khóa sổ; hệ thống chặn mọi thao tác Tạo/Sửa/Hủy hóa đơn, phiếu nhập, kiểm kê, trả hàng, phiếu thu chi có ngày <= ngày khóa sổ. Khi cần sửa lại dữ liệu cũ, có thể bấm Mở khóa sổ và bắt buộc nhập lý do. (2) Nhật ký thao tác (Admin): Tra cứu toàn bộ lịch sử tạo/sửa/hủy chứng từ, đổi giá bán kèm tên tài khoản, tên máy tính, thời gian và bảng so sánh giá trị Trước/Sau; hỗ trợ nén lưu trữ nhật ký cũ (mặc định giữ 730 ngày, tối thiểu 90 ngày) ra file .zip để giữ máy chủ chạy nhanh. (3) Tài khoản & Phân quyền (Admin): Tạo nhân viên mới, đổi vai trò, khóa tài khoản, đặt lại mật khẩu trực tiếp hoặc duyệt Yêu cầu đặt lại mật khẩu để cấp Mã đặt lại cho nhân viên tự đổi mật khẩu trên mạng LAN. (4) Tham số Nghiệp vụ: Bật/tắt các quy tắc hệ thống như Cho phép xuất âm kho (AllowNegativeStock)."
   },
   {
     "id": "settings-backup-and-restore",
