@@ -63,6 +63,16 @@ export default defineConfig({
 				alt: 'FinDesk Logo',
 			},
 			favicon: '/favicon.svg',
+			head: [
+				{
+					tag: 'script',
+					attrs: {
+						defer: true,
+						src: 'https://kinyias-traffico.vercel.app/script.js',
+						'data-website-id': '898fa23a-f3d1-45d2-8926-af0ec22975aa',
+					},
+				},
+			],
 			defaultLocale: 'root',
 			locales: {
 				root: {
