@@ -78,14 +78,17 @@ export function DeliveryNoteTemplate({ data, paperSize = 'A5' }: DeliveryNoteTem
         <table className="fd-table">
           <thead>
             <tr>
-              <th className="fd-text-left" style={{ width: '58%' }}>
-                Hàng hóa / Quy cách
+              <th className="fd-text-left" style={{ width: '42%' }}>
+                Hàng hóa
               </th>
-              <th className="fd-text-center" style={{ width: '18%' }}>
+              <th className="fd-text-center" style={{ width: '14%' }}>
                 ĐVT
               </th>
-              <th className="fd-text-right" style={{ width: '24%' }}>
+              <th className="fd-text-right" style={{ width: '16%' }}>
                 SL
+              </th>
+              <th className="fd-text-left" style={{ width: '28%' }}>
+                Ghi chú
               </th>
             </tr>
           </thead>
@@ -96,15 +99,16 @@ export function DeliveryNoteTemplate({ data, paperSize = 'A5' }: DeliveryNoteTem
                   <div style={{ fontWeight: 600 }}>
                     {item.lineNumber}. {item.productName}
                   </div>
-                  <div style={{ fontSize: '9.5px', color: '#475569' }}>
-                    {item.productSku}
-                    {item.specification ? ` · ${item.specification}` : ''}
-                    {item.notes ? ` · ${item.notes}` : ''}
-                  </div>
+                  {item.specification && (
+                    <div style={{ fontSize: '9.5px', color: '#475569' }}>{item.specification}</div>
+                  )}
                 </td>
                 <td className="fd-text-center">{item.unitName}</td>
                 <td className="fd-text-right fd-tabular" style={{ fontWeight: 700 }}>
                   {formatQty(item.quantity)}
+                </td>
+                <td className="fd-text-left" style={{ color: '#475569' }}>
+                  {item.notes || ''}
                 </td>
               </tr>
             ))}
@@ -117,10 +121,7 @@ export function DeliveryNoteTemplate({ data, paperSize = 'A5' }: DeliveryNoteTem
               <th className="fd-text-center" style={{ width: '7%' }}>
                 STT
               </th>
-              <th className="fd-text-left" style={{ width: '15%' }}>
-                Mã hàng
-              </th>
-              <th className="fd-text-left" style={{ width: '34%' }}>
+              <th className="fd-text-left" style={{ width: '49%' }}>
                 Tên hàng hóa
               </th>
               <th className="fd-text-center" style={{ width: '10%' }}>
@@ -130,7 +131,7 @@ export function DeliveryNoteTemplate({ data, paperSize = 'A5' }: DeliveryNoteTem
                 Số lượng
               </th>
               <th className="fd-text-left" style={{ width: '22%' }}>
-                Quy cách / Ghi chú
+                Ghi chú
               </th>
             </tr>
           </thead>
@@ -138,18 +139,18 @@ export function DeliveryNoteTemplate({ data, paperSize = 'A5' }: DeliveryNoteTem
             {data.items.map((item) => (
               <tr key={`${item.lineNumber}-${item.productSku}`}>
                 <td className="fd-text-center fd-tabular">{item.lineNumber}</td>
-                <td className="fd-text-left fd-tabular" style={{ fontWeight: 600 }}>
-                  {item.productSku}
-                </td>
-                <td className="fd-text-left" style={{ fontWeight: 500 }}>
-                  {item.productName}
+                <td className="fd-text-left">
+                  <div style={{ fontWeight: 500 }}>{item.productName}</div>
+                  {item.specification && (
+                    <div style={{ fontSize: '10px', color: '#64748b' }}>{item.specification}</div>
+                  )}
                 </td>
                 <td className="fd-text-center">{item.unitName}</td>
                 <td className="fd-text-right fd-tabular" style={{ fontWeight: 700 }}>
                   {formatQty(item.quantity)}
                 </td>
                 <td className="fd-text-left" style={{ color: '#475569' }}>
-                  {[item.specification, item.notes].filter(Boolean).join(' · ') || '—'}
+                  {item.notes || ''}
                 </td>
               </tr>
             ))}

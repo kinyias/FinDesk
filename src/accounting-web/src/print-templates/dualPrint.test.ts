@@ -126,8 +126,8 @@ describe('Dual Print HTML/CSS, Delivery Note isolation, VietQR & Money-to-words'
       expect(html).toContain('Anh Bảo (Thủ kho)');
       expect(html).toContain('0988 777 666');
       expect(html).toContain('KCN Tân Bình, TP.HCM');
-      expect(html).toContain('SKU-DEL-001');
-      expect(html).toContain('SKU-DEL-003');
+      expect(html).not.toContain('SKU-DEL-001');
+      expect(html).not.toContain('SKU-DEL-003');
       expect(html).toContain('Dài 6m x 2.0ly');
 
       // ALL financial numbers & money labels MUST be completely absent from rendered HTML
@@ -190,8 +190,10 @@ describe('Dual Print HTML/CSS, Delivery Note isolation, VietQR & Money-to-words'
         expect(docHtml).toContain('thead {');
         expect(docHtml).toContain('display: table-header-group;');
         expect(docHtml).toContain('break-inside: avoid;');
-        expect(docHtml).toContain('SKU-DEL-001');
-        expect(docHtml).toContain('SKU-DEL-028');
+        expect(docHtml).not.toContain('SKU-DEL-001');
+        expect(docHtml).not.toContain('SKU-DEL-028');
+        expect(docHtml).toContain('Thép hình H100 chính phẩm');
+        expect(docHtml).toContain('Thép hình H127 chính phẩm');
       }
 
       // Invoice HTML contains full financials, Vietnamese words, and VietQR SVG
@@ -274,7 +276,7 @@ describe('Dual Print HTML/CSS, Delivery Note isolation, VietQR & Money-to-words'
   });
 
   it.each<PaperSize>(['A4', 'A5', 'A5Landscape', 'K80'])(
-    'SalesQuotation (%s) renders BẢNG BÁO GIÁ matching SalesInvoice layout without payment/debt/QR lines',
+    'SalesQuotation (%s) renders BẢNG BÁO GIÁ without SKU, with trailing Ghi chú column, and without payment/debt/QR lines',
     (paperSize) => {
       const invoice = makeSensitiveInvoice(2);
       invoice.code = 'BG-261206-1200';
@@ -282,8 +284,12 @@ describe('Dual Print HTML/CSS, Delivery Note isolation, VietQR & Money-to-words'
 
       expect(quotationHtml).toContain('BẢNG BÁO GIÁ');
       expect(quotationHtml).toContain('BG-261206-1200');
-      expect(quotationHtml).toContain('SKU-DEL-001');
-      expect(quotationHtml).toContain('SKU-DEL-002');
+      expect(quotationHtml).not.toContain('SKU-DEL-001');
+      expect(quotationHtml).not.toContain('SKU-DEL-002');
+      expect(quotationHtml).not.toContain('Mã SKU');
+      expect(quotationHtml).toMatch(/<th[^>]*>Ghi chú<\/th><\/tr>/);
+      expect(quotationHtml).toMatch(/<td[^>]*>Giao tầng 1<\/td><\/tr>/);
+      expect(quotationHtml).toMatch(/<td[^>]*>Giao tầng 2<\/td><\/tr>/);
       expect(quotationHtml).toContain('1.180.246 ₫');
       expect(quotationHtml).toContain('Một triệu một trăm tám mươi nghìn hai trăm bốn mươi sáu đồng');
       expect(quotationHtml).toContain('Người báo giá: Tr');
