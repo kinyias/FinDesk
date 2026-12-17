@@ -178,7 +178,7 @@ export function LoginPage() {
             </h1>
             <p className="text-xs text-blue-100 leading-relaxed m-0">
               Tính giá vốn bình quân gia quyền di động, kiểm soát công nợ theo sổ cái và in tách biệt
-              Phiếu giao hàng (ẩn giá) cùng Phiếu tính tiền trên cùng một hóa đơn.
+              Phiếu giao hàng (ẩn giá) cùng Hóa đơn bán hàng từ cùng một chứng từ.
             </p>
           </div>
 

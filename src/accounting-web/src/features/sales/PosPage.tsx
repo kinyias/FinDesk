@@ -673,7 +673,7 @@ export function PosPage() {
             <kbd className="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded text-[10px] font-semibold">
               Alt+2
             </kbd>{' '}
-            Phiếu tiền
+            Hóa đơn bán hàng
           </span>
         </div>
       </div>
@@ -709,7 +709,7 @@ export function PosPage() {
                 }).then((r) => message.info(r.message))
               }
             >
-              In Phiếu Tiền (Alt+2)
+              In Hóa Đơn Bán Hàng (Alt+2)
             </Button>
             <Button
               size="small"

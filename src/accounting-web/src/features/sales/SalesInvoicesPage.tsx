@@ -372,7 +372,7 @@ function ExpandedSalesRow({
                 icon={<PrinterOutlined />}
                 onClick={() => onPrintDirect(detail, 'invoice')}
               >
-                In Phiếu tiền (Alt+2)
+                In Hóa đơn bán hàng (Alt+2)
               </Button>
               <Dropdown.Button
                 size="small"
@@ -394,7 +394,7 @@ function ExpandedSalesRow({
                     {
                       key: 'preview-invoice',
                       icon: <PrinterOutlined />,
-                      label: 'Xem trước / Lưu PDF — Phiếu tính tiền',
+                      label: 'Xem trước / Lưu PDF — Hóa đơn bán hàng',
                     },
                   ],
                   onClick: ({ key }) => {
@@ -899,7 +899,7 @@ export function SalesInvoicesPage() {
   return (
     <ManagementPageShell
       title="Hóa đơn Bán hàng"
-      subtitle={`Quản lý chứng từ bán hàng, theo dõi công nợ phải thu khách hàng và in Phiếu giao hàng / Phiếu tính tiền. Doanh thu trang hiện tại: ${formatVnd(
+      subtitle={`Quản lý chứng từ bán hàng, theo dõi công nợ phải thu khách hàng và in Phiếu giao hàng / Hóa đơn bán hàng. Doanh thu trang hiện tại: ${formatVnd(
         currentTotalSales,
       )}.`}
       filterTitle="Lọc Hóa đơn"

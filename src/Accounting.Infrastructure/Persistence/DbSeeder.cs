@@ -165,7 +165,7 @@ public sealed class DbSeeder(
             ("Company.BankAccount", "", "string", "Số tài khoản ngân hàng nhận tiền VietQR"),
             ("Company.BankAccountName", "", "string", "Tên chủ tài khoản ngân hàng VietQR"),
             ("Invoice.DefaultPaperSize", "A4", "string", "Khổ giấy in mặc định (A4 / A5 / K80)"),
-            ("Invoice.FooterNote", "Cảm ơn Quý khách đã tin tưởng và ủng hộ!", "string", "Lời chúc / lưu ý in cuối Phiếu tính tiền"),
+            ("Invoice.FooterNote", "Cảm ơn Quý khách đã tin tưởng và ủng hộ!", "string", "Lời chúc / lưu ý in cuối Hóa đơn bán hàng"),
             ("Delivery.FooterNote", "Vui lòng kiểm tra đủ số lượng và quy cách trước khi ký nhận.", "string", "Lưu ý in cuối Phiếu giao hàng"),
             ("Backup.AutoEnabled", "true", "bool", "Bật tự động sao lưu PostgreSQL hằng ngày"),
             ("Backup.ScheduleTime", "22:00", "string", "Khung giờ chạy sao lưu tự động hằng ngày (HH:mm)"),

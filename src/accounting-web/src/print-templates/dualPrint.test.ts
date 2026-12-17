@@ -197,7 +197,7 @@ describe('Dual Print HTML/CSS, Delivery Note isolation, VietQR & Money-to-words'
       }
 
       // Invoice HTML contains full financials, Vietnamese words, and VietQR SVG
-      expect(invoiceHtml).toContain('PHIẾU TÍNH TIỀN');
+      expect(invoiceHtml).toContain('HÓA ĐƠN BÁN HÀNG');
       expect(invoiceHtml).toContain('1.180.246 ₫');
       expect(invoiceHtml).toContain('987.654 ₫');
       expect(invoiceHtml).toContain('1.517.789 ₫');
@@ -294,7 +294,7 @@ describe('Dual Print HTML/CSS, Delivery Note isolation, VietQR & Money-to-words'
       expect(quotationHtml).toContain('Một triệu một trăm tám mươi nghìn hai trăm bốn mươi sáu đồng');
       expect(quotationHtml).toContain('Người báo giá: Tr');
 
-      expect(quotationHtml).not.toContain('PHIẾU TÍNH TIỀN');
+      expect(quotationHtml).not.toContain('HÓA ĐƠN BÁN HÀNG');
       expect(quotationHtml).not.toContain('Khách đã trả:');
       expect(quotationHtml).not.toContain('Tổng nợ hiện tại:');
       expect(quotationHtml).not.toContain('QUÉT MÃ VIETQR');

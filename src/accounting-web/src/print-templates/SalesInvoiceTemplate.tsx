@@ -9,7 +9,7 @@ export interface SalesInvoiceTemplateProps {
 }
 
 /**
- * Mẫu 2: PHIẾU TÍNH TIỀN / HÓA ĐƠN BÁN HÀNG.
+ * Mẫu 2: HÓA ĐƠN BÁN HÀNG.
  * Hiển thị đầy đủ đơn giá, chiết khấu, thành tiền, công nợ cũ/mới, số tiền bằng chữ và VietQR động.
  */
 export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTemplateProps) {
@@ -59,7 +59,7 @@ export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTem
         )}
       </div>
 
-      <h2 className="fd-doc-title">{isQuotation ? 'BẢNG BÁO GIÁ' : 'PHIẾU TÍNH TIỀN'}</h2>
+      <h2 className="fd-doc-title">{isQuotation ? 'BẢNG BÁO GIÁ' : 'HÓA ĐƠN BÁN HÀNG'}</h2>
       {isQuotation && !isK80 && (
         <div
           style={{

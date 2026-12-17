@@ -74,7 +74,7 @@ export function renderSalesInvoiceDocumentHtml(
   paperSize: PaperSize,
 ): string {
   const markup = renderSalesInvoiceMarkup(invoice, company, paperSize);
-  return wrapStandalonePrintHtml(`Phieu Tinh Tien - ${invoice.code}`, markup, paperSize);
+  return wrapStandalonePrintHtml(`Hoa Don Ban Hang - ${invoice.code}`, markup, paperSize);
 }
 
 export function renderSalesQuotationDocumentHtml(
