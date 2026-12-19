@@ -586,12 +586,12 @@ export function SettingsPage() {
             </div>
           </div>
 
-          {/* Mẫu 2: Phiếu Tính Tiền */}
+          {/* Mẫu 2: Hóa Đơn Bán Hàng */}
           <div className="p-3 rounded-md border border-slate-200 bg-slate-50/70 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <div className="text-xs font-bold text-slate-900">
-                  Mẫu 2: Phiếu Tính Tiền / Hóa đơn (Đủ giá, nợ & VietQR)
+                  Mẫu 2: Hóa Đơn Bán Hàng (Đủ giá, nợ & VietQR)
                 </div>
                 <div className="text-[11px] text-slate-500">
                   Gửi máy in quầy thu ngân khi bấm F9 hoặc Alt + 2
@@ -814,7 +814,7 @@ export function SettingsPage() {
                   </>
                 ) : (
                   <div className="text-[11px] text-slate-400 text-center px-2">
-                    Nhập Ngân hàng & STK để bật VietQR trên Phiếu tính tiền
+                    Nhập Ngân hàng & STK để bật VietQR trên Hóa đơn bán hàng
                   </div>
                 )}
               </div>
@@ -833,7 +833,7 @@ export function SettingsPage() {
               />
             </div>
             <div>
-              <div className="font-medium text-slate-700 mb-1">Chân trang Phiếu Tính Tiền</div>
+              <div className="font-medium text-slate-700 mb-1">Chân trang Hóa Đơn Bán Hàng</div>
               <Input.TextArea
                 rows={2}
                 size="small"

@@ -278,8 +278,8 @@ describe('printDispatcher & usePrintSettingsStore', () => {
     expect(previewSpy).toHaveBeenCalledTimes(2);
     expect(seenSheets).toHaveLength(2);
     expect(seenSheets[0]).toContain('PHIẾU GIAO HÀNG');
-    expect(seenSheets[0]).not.toContain('PHIẾU TÍNH TIỀN');
-    expect(seenSheets[1]).toContain('PHIẾU TÍNH TIỀN');
+    expect(seenSheets[0]).not.toContain('HÓA ĐƠN BÁN HÀNG');
+    expect(seenSheets[1]).toContain('HÓA ĐƠN BÁN HÀNG');
     expect(seenSheets[1]).not.toContain('PHIẾU GIAO HÀNG');
     expect(outcomes).toHaveLength(2);
     expect(outcomes.every((o) => o.mode === 'browser' && o.success)).toBe(true);
@@ -321,7 +321,7 @@ describe('printDispatcher & usePrintSettingsStore', () => {
     vi.spyOn(desktopBridge, 'isDesktopShell').mockReturnValue(false);
     dom.printSpy.mockImplementation(() => {
       const root = dom.body.children.find((c) => c.id === 'findesk-print-root');
-      expect(root?.innerHTML).toContain('PHIẾU TÍNH TIỀN');
+      expect(root?.innerHTML).toContain('HÓA ĐƠN BÁN HÀNG');
       dom.dispatchAfterPrint();
     });
 
@@ -403,7 +403,7 @@ describe('printDispatcher & usePrintSettingsStore', () => {
     expect(silentSpy).toHaveBeenCalledTimes(1);
     expect(silentSpy.mock.calls[0][0]).toBe('invoice');
     expect(silentSpy.mock.calls[0][1]).toContain('BẢNG BÁO GIÁ');
-    expect(silentSpy.mock.calls[0][1]).not.toContain('PHIẾU TÍNH TIỀN');
+    expect(silentSpy.mock.calls[0][1]).not.toContain('HÓA ĐƠN BÁN HÀNG');
     expect(silentSpy.mock.calls[0][2]).toBe('A4');
   });
 });

@@ -1075,7 +1075,7 @@ public sealed class PaintDemoSeeder(
             ("Company.BankName", "Vietcombank", "string", "Tên ngân hàng nhận chuyển khoản VietQR"),
             ("Company.BankAccount", "0011004123456", "string", "Số tài khoản ngân hàng nhận tiền VietQR"),
             ("Company.BankAccountName", "CONG TY TNHH SON MINH PHAT", "string", "Tên chủ tài khoản ngân hàng VietQR"),
-            ("Invoice.FooterNote", "Cảm ơn Quý khách đã tin tưởng lựa chọn Sơn Minh Phát! Hỗ trợ pha màu & giao hàng tận công trình.", "string", "Lời chúc / lưu ý in cuối Phiếu tính tiền"),
+            ("Invoice.FooterNote", "Cảm ơn Quý khách đã tin tưởng lựa chọn Sơn Minh Phát! Hỗ trợ pha màu & giao hàng tận công trình.", "string", "Lời chúc / lưu ý in cuối Hóa đơn bán hàng"),
             ("Delivery.FooterNote", "Quý khách vui lòng kiểm tra đúng mã màu, quy cách thùng/lon và số lượng trước khi ký nhận.", "string", "Lưu ý in cuối Phiếu giao hàng")
         ];
 

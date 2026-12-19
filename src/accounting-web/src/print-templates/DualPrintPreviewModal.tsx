@@ -119,7 +119,7 @@ export function DualPrintPreviewModal({
             ? `Bảng Báo Giá (Trước thanh toán) — ${invoice.code}`
             : templateKind === 'delivery'
               ? `Mẫu 1: Phiếu Giao Hàng (Không giá) — ${invoice.code}`
-              : `Mẫu 2: Phiếu Tính Tiền (Đủ giá & VietQR) — ${invoice.code}`
+              : `Mẫu 2: Hóa Đơn Bán Hàng (Đủ giá & VietQR) — ${invoice.code}`
           : 'Xem trước mẫu in'
       }
       open={open}
@@ -153,7 +153,7 @@ export function DualPrintPreviewModal({
             ? 'In Bảng Báo Giá'
             : templateKind === 'delivery'
               ? 'In Phiếu Giao Hàng'
-              : 'In Phiếu Tính Tiền'}
+              : 'In Hóa Đơn Bán Hàng'}
         </Button>,
       ]}
     >
@@ -162,7 +162,7 @@ export function DualPrintPreviewModal({
           <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded p-2">
             {isQuotation ? (
               <span className="text-xs font-semibold text-slate-700 px-1">
-                Mẫu Bảng Báo Giá (Theo mẫu Phiếu Tính Tiền)
+                Mẫu Bảng Báo Giá (Theo mẫu Hóa Đơn Bán Hàng)
               </span>
             ) : (
               <Segmented
@@ -174,7 +174,7 @@ export function DualPrintPreviewModal({
                 }}
                 options={[
                   { label: 'Mẫu 1: Phiếu Giao Hàng (Ẩn giá)', value: 'delivery' },
-                  { label: 'Mẫu 2: Phiếu Tính Tiền (Có giá & QR)', value: 'invoice' },
+                  { label: 'Mẫu 2: Hóa Đơn Bán Hàng (Có giá & QR)', value: 'invoice' },
                 ]}
               />
             )}

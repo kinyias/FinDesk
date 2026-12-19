@@ -250,7 +250,7 @@ export async function dispatchSinglePrint(
   const title =
     template === 'delivery'
       ? `Phieu Giao Hang - ${invoice.code}`
-      : `Phieu Tinh Tien - ${invoice.code}`;
+      : `Hoa Don Ban Hang - ${invoice.code}`;
   const markupHtml =
     template === 'delivery'
       ? renderDeliveryNoteMarkup(invoice, company, paperSize)

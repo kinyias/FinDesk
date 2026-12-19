@@ -9,7 +9,7 @@ export interface SalesInvoiceTemplateProps {
 }
 
 /**
- * Mẫu 2: PHIẾU TÍNH TIỀN / HÓA ĐƠN BÁN HÀNG.
+ * Mẫu 2: HÓA ĐƠN BÁN HÀNG.
  * Hiển thị đầy đủ đơn giá, chiết khấu, thành tiền, công nợ cũ/mới, số tiền bằng chữ và VietQR động.
  */
 export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTemplateProps) {
@@ -59,7 +59,7 @@ export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTem
         )}
       </div>
 
-      <h2 className="fd-doc-title">{isQuotation ? 'BẢNG BÁO GIÁ' : 'PHIẾU TÍNH TIỀN'}</h2>
+      <h2 className="fd-doc-title">{isQuotation ? 'BẢNG BÁO GIÁ' : 'HÓA ĐƠN BÁN HÀNG'}</h2>
       {isQuotation && !isK80 && (
         <div
           style={{
@@ -110,14 +110,17 @@ export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTem
         <table className="fd-table">
           <thead>
             <tr>
-              <th className="fd-text-left" style={{ width: '48%' }}>
+              <th className="fd-text-left" style={{ width: '40%' }}>
                 Tên hàng
               </th>
-              <th className="fd-text-right" style={{ width: '16%' }}>
+              <th className="fd-text-right" style={{ width: '12%' }}>
                 SL
               </th>
-              <th className="fd-text-right" style={{ width: '36%' }}>
+              <th className="fd-text-right" style={{ width: '26%' }}>
                 Thành tiền
+              </th>
+              <th className="fd-text-left" style={{ width: '22%' }}>
+                Ghi chú
               </th>
             </tr>
           </thead>
@@ -127,13 +130,17 @@ export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTem
                 <td className="fd-text-left">
                   <div style={{ fontWeight: 600 }}>{item.productName}</div>
                   <div style={{ fontSize: '9.5px', color: '#475569' }} className="fd-tabular">
-                    {item.productSku} · {formatUnitPrice(item.unitPrice)}/{item.unitName}
+                    {item.specification ? `${item.specification} · ` : ''}
+                    {formatUnitPrice(item.unitPrice)}/{item.unitName}
                     {item.discountAmount > 0 ? ` (-${formatVnd(item.discountAmount)})` : ''}
                   </div>
                 </td>
                 <td className="fd-text-right fd-tabular">{formatQty(item.quantity)}</td>
                 <td className="fd-text-right fd-tabular" style={{ fontWeight: 700 }}>
                   {formatVnd(item.totalLineAmount)}
+                </td>
+                <td className="fd-text-left" style={{ color: '#475569' }}>
+                  {item.notes || ''}
                 </td>
               </tr>
             ))}
@@ -146,23 +153,26 @@ export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTem
               <th className="fd-text-center" style={{ width: '6%' }}>
                 STT
               </th>
-              <th className="fd-text-left" style={{ width: '32%' }}>
-                Tên hàng hóa (Mã SKU)
+              <th className="fd-text-left" style={{ width: '25%' }}>
+                Tên hàng hóa
               </th>
-              <th className="fd-text-center" style={{ width: '8%' }}>
+              <th className="fd-text-center" style={{ width: '7%' }}>
                 ĐVT
               </th>
-              <th className="fd-text-right" style={{ width: '9%' }}>
+              <th className="fd-text-right" style={{ width: '7%' }}>
                 SL
               </th>
-              <th className="fd-text-right" style={{ width: '15%' }}>
+              <th className="fd-text-right" style={{ width: '13%' }}>
                 Đơn giá
               </th>
-              <th className="fd-text-right" style={{ width: '13%' }}>
+              <th className="fd-text-right" style={{ width: '11%' }}>
                 Chiết khấu
               </th>
-              <th className="fd-text-right" style={{ width: '17%' }}>
+              <th className="fd-text-right" style={{ width: '15%' }}>
                 Thành tiền
+              </th>
+              <th className="fd-text-left" style={{ width: '16%' }}>
+                Ghi chú
               </th>
             </tr>
           </thead>
@@ -172,11 +182,9 @@ export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTem
                 <td className="fd-text-center fd-tabular">{item.lineNumber}</td>
                 <td className="fd-text-left">
                   <div style={{ fontWeight: 600 }}>{item.productName}</div>
-                  <div style={{ fontSize: '10px', color: '#64748b' }}>
-                    {item.productSku}
-                    {item.specification ? ` · ${item.specification}` : ''}
-                    {item.notes ? ` · ${item.notes}` : ''}
-                  </div>
+                  {item.specification && (
+                    <div style={{ fontSize: '10px', color: '#64748b' }}>{item.specification}</div>
+                  )}
                 </td>
                 <td className="fd-text-center">{item.unitName}</td>
                 <td className="fd-text-right fd-tabular">{formatQty(item.quantity)}</td>
@@ -186,6 +194,9 @@ export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTem
                 </td>
                 <td className="fd-text-right fd-tabular" style={{ fontWeight: 700 }}>
                   {formatVnd(item.totalLineAmount)}
+                </td>
+                <td className="fd-text-left" style={{ color: '#475569' }}>
+                  {item.notes || ''}
                 </td>
               </tr>
             ))}
