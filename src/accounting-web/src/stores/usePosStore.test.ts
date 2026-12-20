@@ -460,4 +460,63 @@ describe('usePosStore & POS calculations', () => {
     expect(unpostedTab.draftOriginalDebtAmount).toBe(0);
     expect(unpostedTab.draftOriginalQtyByProductId).toEqual({});
   });
+
+  it('duplicates a cart line right below the source with reset qty/discount/notes and aggregates totals and stock per SKU', () => {
+    const store = usePosStore.getState();
+    const tabId = store.activeTabId;
+
+    const otherProduct: ProductQuickSearchDto = {
+      ...sampleProduct,
+      id: 'prod-2',
+      sku: 'SP-002',
+      name: 'Bột trét ngoại thất',
+    };
+
+    store.addOrIncrementProduct(tabId, sampleProduct, 4);
+    store.addOrIncrementProduct(tabId, otherProduct, 1);
+
+    let tab = usePosStore.getState().tabs.find((t) => t.tabId === tabId)!;
+    const sourceLine = tab.items[0];
+    store.updateCartItem(tabId, sourceLine.lineKey, {
+      unitPrice: 1_205_000,
+      discountMode: 'vnd',
+      discountValue: 5_000,
+      notes: '8792 (02/11)',
+    });
+
+    const newLineKey = store.duplicateCartItem(tabId, sourceLine.lineKey);
+    expect(newLineKey).toBeTruthy();
+
+    tab = usePosStore.getState().tabs.find((t) => t.tabId === tabId)!;
+    expect(tab.items).toHaveLength(3);
+    // Inserted right after the source line
+    expect(tab.items[0].lineKey).toBe(sourceLine.lineKey);
+    expect(tab.items[1].lineKey).toBe(newLineKey);
+    expect(tab.items[2].productId).toBe(otherProduct.id);
+
+    const duplicated = tab.items[1];
+    expect(duplicated.productId).toBe(sampleProduct.id);
+    expect(duplicated.sku).toBe(sampleProduct.sku);
+    expect(duplicated.quantity).toBe(1);
+    expect(duplicated.unitPrice).toBe(1_205_000);
+    expect(duplicated.discountMode).toBe('vnd');
+    expect(duplicated.discountValue).toBe(0);
+    expect(duplicated.notes).toBe('');
+
+    // Editing duplicated line independently does not affect source line
+    store.updateCartItem(tabId, duplicated.lineKey, {
+      unitPrice: 1_162_000,
+      notes: '',
+    });
+
+    tab = usePosStore.getState().tabs.find((t) => t.tabId === tabId)!;
+    expect(tab.items[0].notes).toBe('8792 (02/11)');
+    expect(tab.items[0].unitPrice).toBe(1_205_000);
+    expect(tab.items[1].unitPrice).toBe(1_162_000);
+    expect(computeCartQuantityByProductId(tab.items)).toEqual({
+      'prod-1': 5,
+      'prod-2': 1,
+    });
+    expect(store.duplicateCartItem(tabId, 'non-existent-line-key')).toBeNull();
+  });
 });

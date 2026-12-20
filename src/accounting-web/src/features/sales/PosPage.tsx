@@ -24,6 +24,7 @@ import {
   BarcodeOutlined,
   CheckCircleOutlined,
   CloseOutlined,
+  CopyOutlined,
   DeleteOutlined,
   DownOutlined,
   EnvironmentOutlined,
@@ -92,6 +93,7 @@ export function PosPage() {
   const setTabCustomer = usePosStore((s) => s.setTabCustomer);
   const updateTabFields = usePosStore((s) => s.updateTabFields);
   const addOrIncrementProduct = usePosStore((s) => s.addOrIncrementProduct);
+  const duplicateCartItem = usePosStore((s) => s.duplicateCartItem);
   const updateCartItem = usePosStore((s) => s.updateCartItem);
   const removeCartItem = usePosStore((s) => s.removeCartItem);
   const syncStocks = usePosStore((s) => s.syncStocks);
@@ -534,6 +536,25 @@ export function PosPage() {
       setTimeout(() => searchInputRef.current?.focus(), 20);
     },
     [activeTab.tabId, addOrIncrementProduct, allowNegativeStock, cartQtyByProductId, getEffectiveStock],
+  );
+
+  const handleDuplicateLine = useCallback(
+    (line: PosCartItem) => {
+      const liveStock = getEffectiveStock(line.productId, line.currentStock);
+      const existingQty = cartQtyByProductId[line.productId] ?? 0;
+
+      if (!allowNegativeStock && liveStock < existingQty + 1) {
+        void message.warning(
+          `Sản phẩm "${line.name}" chỉ còn tồn ${formatQty(liveStock)} ${line.unitName}.`,
+        );
+      }
+
+      const newLineKey = duplicateCartItem(activeTab.tabId, line.lineKey);
+      if (newLineKey) {
+        setSelectedLineKey(newLineKey);
+      }
+    },
+    [activeTab.tabId, allowNegativeStock, cartQtyByProductId, duplicateCartItem, getEffectiveStock],
   );
 
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -1019,7 +1040,7 @@ export function PosPage() {
                       <th className="py-2 px-2.5 w-32 text-right">Đơn giá bán</th>
                       <th className="py-2 px-2.5 w-36 text-right">Chiết khấu</th>
                       <th className="py-2 px-2.5 w-32 text-right">Thành tiền</th>
-                      <th className="py-2 px-2.5 w-10 text-center"></th>
+                      <th className="py-2 px-2 w-[72px] text-center"></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-[13px]">
@@ -1176,17 +1197,32 @@ export function PosPage() {
                           </td>
 
                           <td className="py-2 px-2 text-center align-top">
-                            <Button
-                              size="small"
-                              type="text"
-                              danger
-                              aria-label={`Xóa ${line.name}`}
-                              icon={<DeleteOutlined />}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                removeCartItem(activeTab.tabId, line.lineKey);
-                              }}
-                            />
+                            <div className="inline-flex items-center gap-0.5">
+                              <Tooltip title="Thêm dòng mới cùng mã hàng (tách ghi chú/giá riêng)">
+                                <Button
+                                  size="small"
+                                  type="text"
+                                  className="text-[#0070F4]"
+                                  aria-label={`Tách dòng mới cho ${line.name}`}
+                                  icon={<CopyOutlined />}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDuplicateLine(line);
+                                  }}
+                                />
+                              </Tooltip>
+                              <Button
+                                size="small"
+                                type="text"
+                                danger
+                                aria-label={`Xóa ${line.name}`}
+                                icon={<DeleteOutlined />}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  removeCartItem(activeTab.tabId, line.lineKey);
+                                }}
+                              />
+                            </div>
                           </td>
                         </tr>
                       );

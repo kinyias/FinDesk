@@ -200,6 +200,7 @@ interface PosStoreState {
   ) => void;
 
   addOrIncrementProduct: (tabId: string, product: ProductQuickSearchDto, quantityToAdd?: number) => void;
+  duplicateCartItem: (tabId: string, lineKey: string) => string | null;
   updateCartItem: (
     tabId: string,
     lineKey: string,
@@ -415,6 +416,50 @@ export const usePosStore = create<PosStoreState>()(
             }),
           };
         });
+      },
+
+      duplicateCartItem: (tabId, lineKey) => {
+        let createdLineKey: string | null = null;
+        set((state) => ({
+          tabs: state.tabs.map((tab) => {
+            if (tab.tabId !== tabId) {
+              return tab;
+            }
+            const sourceIdx = tab.items.findIndex((line) => line.lineKey === lineKey);
+            if (sourceIdx < 0) {
+              return tab;
+            }
+            const source = tab.items[sourceIdx];
+            const syncedStock = state.liveStockByProductId[source.productId] ?? source.currentStock;
+            createdLineKey = createTabId();
+            const newLine: PosCartItem = {
+              lineKey: createdLineKey,
+              productId: source.productId,
+              sku: source.sku,
+              barcode: source.barcode,
+              name: source.name,
+              unitName: source.unitName,
+              specification: source.specification,
+              currentStock: syncedStock,
+              quantity: 1,
+              unitPrice: source.unitPrice,
+              discountMode: 'vnd',
+              discountValue: 0,
+              notes: '',
+            };
+            const nextItems = [
+              ...tab.items.slice(0, sourceIdx + 1),
+              newLine,
+              ...tab.items.slice(sourceIdx + 1),
+            ];
+            const updatedTab: PosOrderTab = { ...tab, items: nextItems };
+            if (!updatedTab.paidAmountTouched) {
+              updatedTab.paidAmount = computeOrderTotals(updatedTab).totalAmount;
+            }
+            return updatedTab;
+          }),
+        }));
+        return createdLineKey;
       },
 
       updateCartItem: (tabId, lineKey, patch) => {
