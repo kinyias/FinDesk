@@ -390,6 +390,108 @@ public sealed class SalesConcurrencyAndReturnsTests(FinDeskWebApplicationFactory
         }
     }
 
+    [Fact]
+    public async Task UpdateCustomerInfo_CompletedInvoice_ReassignsDebtVouchersAndValidatesRules()
+    {
+        using HttpClient adminClient = factory.CreateClient();
+        AuthResponse adminAuth = await LoginAsync(adminClient, "admin", "Admin@123");
+        adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAuth.AccessToken);
+
+        string tag = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        List<UnitDto>? units = await adminClient.GetFromJsonAsync<List<UnitDto>>("/api/units", WebJsonOptions);
+        Guid unitId = units![0].Id;
+
+        PartnerDto customerA = await PostJsonAsync<PartnerDto>(adminClient, "/api/partners", new CreatePartnerRequest(
+            null, $"Khách A {tag}", PartnerType.Customer, $"0911{tag}", "Địa chỉ A", null, null, null, 0m, 0m));
+        PartnerDto customerB = await PostJsonAsync<PartnerDto>(adminClient, "/api/partners", new CreatePartnerRequest(
+            null, $"Khách B {tag}", PartnerType.Customer, $"0922{tag}", "Địa chỉ B", null, null, null, 100_000m, 0m));
+
+        ProductSummaryDto product = await PostJsonAsync<ProductSummaryDto>(adminClient, "/api/products", new CreateProductRequest(
+            $"CUST-{tag}", null, $"Sơn thử nghiệm {tag}", null, unitId, 500_000m, 10m, null, null, 10m, 300_000m));
+
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        SalesInvoiceDetailDto invoice = await PostJsonAsync<SalesInvoiceDetailDto>(
+            adminClient,
+            "/api/sales-invoices/complete",
+            new SaveSalesInvoiceRequest(
+                customerA.Id,
+                now,
+                "Người nhận cũ",
+                "0911000111",
+                "123 Đường cũ",
+                0m,
+                200_000m,
+                PaymentMethod.Cash,
+                "Đơn kiểm tra đổi khách",
+                [new SaveSalesInvoiceItemRequest(product.Id, 1m, 500_000m, 0m)]));
+
+        Assert.Equal(300_000m, invoice.NewDebt);
+
+        // 1. Chỉ sửa địa chỉ giao hàng -> không cần lý do, công nợ giữ nguyên ở Khách A
+        HttpResponseMessage addrResp = await adminClient.PatchAsJsonAsync(
+            $"/api/sales-invoices/{invoice.Id}/customer-info",
+            new UpdateSalesInvoiceCustomerInfoRequest(
+                customerA.Id,
+                "Người nhận mới",
+                "0988777666",
+                "456 Đường mới",
+                null),
+            WebJsonOptions);
+        Assert.Equal(HttpStatusCode.OK, addrResp.StatusCode);
+        SalesInvoiceDetailDto afterAddr = (await addrResp.Content.ReadFromJsonAsync<SalesInvoiceDetailDto>(WebJsonOptions))!;
+        Assert.Equal(customerA.Id, afterAddr.CustomerId);
+        Assert.Equal("456 Đường mới", afterAddr.DeliveryAddress);
+
+        // 2. Đổi khách hàng mà không có lý do -> bị chặn 422
+        HttpResponseMessage noReasonResp = await adminClient.PatchAsJsonAsync(
+            $"/api/sales-invoices/{invoice.Id}/customer-info",
+            new UpdateSalesInvoiceCustomerInfoRequest(
+                customerB.Id,
+                "Người nhận B",
+                "0922000222",
+                "789 Đường B",
+                null),
+            WebJsonOptions);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, noReasonResp.StatusCode);
+
+        // 3. Đổi khách hàng kèm lý do -> chuyển công nợ (+500k - 200k = +300k) và phiếu thu trực tiếp sang Khách B
+        HttpResponseMessage changeResp = await adminClient.PatchAsJsonAsync(
+            $"/api/sales-invoices/{invoice.Id}/customer-info",
+            new UpdateSalesInvoiceCustomerInfoRequest(
+                customerB.Id,
+                "Người nhận B",
+                "0922000222",
+                "789 Đường B",
+                "Thu ngân bấm nhầm khách trên POS"),
+            WebJsonOptions);
+        Assert.Equal(HttpStatusCode.OK, changeResp.StatusCode);
+        SalesInvoiceDetailDto afterChange = (await changeResp.Content.ReadFromJsonAsync<SalesInvoiceDetailDto>(WebJsonOptions))!;
+        Assert.Equal(customerB.Id, afterChange.CustomerId);
+        Assert.Equal("789 Đường B", afterChange.DeliveryAddress);
+        Assert.Equal(100_000m, afterChange.OldDebt);
+        Assert.Equal(400_000m, afterChange.NewDebt);
+
+        PartnerDto? customerAAfter = await adminClient.GetFromJsonAsync<PartnerDto>($"/api/partners/{customerA.Id}", WebJsonOptions);
+        PartnerDto? customerBAfter = await adminClient.GetFromJsonAsync<PartnerDto>($"/api/partners/{customerB.Id}", WebJsonOptions);
+        Assert.Equal(0m, customerAAfter!.CurrentReceivable);
+        Assert.Equal(400_000m, customerBAfter!.CurrentReceivable);
+
+        // Tồn kho không đổi (10 - 1 = 9)
+        ProductSummaryDto? prodAfter = await adminClient.GetFromJsonAsync<ProductSummaryDto>($"/api/products/{product.Id}", WebJsonOptions);
+        Assert.Equal(9m, prodAfter!.CurrentStock);
+
+        // Phiếu thu trực tiếp & ghi chú thẻ kho đã đồng bộ sang Khách B
+        using IServiceScope scope = factory.Services.CreateScope();
+        AccountingDbContext db = scope.ServiceProvider.GetRequiredService<AccountingDbContext>();
+        var vouchers = await db.CashVouchers.AsNoTracking().Where(v => v.ReferenceInvoiceId == invoice.Id).ToListAsync();
+        Assert.All(vouchers, v => Assert.Equal(customerB.Id, v.PartnerId));
+
+        var invTxs = await db.InventoryTransactions.AsNoTracking()
+            .Where(t => t.RefId == invoice.Id && t.RefType == InventoryRefType.Sale)
+            .ToListAsync();
+        Assert.All(invTxs, t => Assert.Contains(customerB.Name, t.Notes));
+    }
+
     private static async Task<AuthResponse> LoginAsync(HttpClient client, string username, string password)
     {
         HttpResponseMessage resp = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(username, password));

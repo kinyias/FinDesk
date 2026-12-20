@@ -84,6 +84,7 @@ function ExpandedSalesRow({
   onDeleteInvoice,
   onReturnSales,
   onRequestCancel,
+  onRequestEditCustomerInfo,
   onPrintDirect,
   onOpenPrintPreview,
   completing,
@@ -98,6 +99,7 @@ function ExpandedSalesRow({
   onDeleteInvoice: (id: string) => void;
   onReturnSales: (id: string) => void;
   onRequestCancel: (detail: SalesInvoiceDetailDto) => void;
+  onRequestEditCustomerInfo: (detail: SalesInvoiceDetailDto) => void;
   onPrintDirect: (
     detail: SalesInvoiceDetailDto,
     mode: 'delivery' | 'invoice' | 'both',
@@ -434,6 +436,13 @@ function ExpandedSalesRow({
                 <>
                   <Button
                     size="small"
+                    icon={<EditOutlined />}
+                    onClick={() => onRequestEditCustomerInfo(detail)}
+                  >
+                    Sửa KH / giao hàng
+                  </Button>
+                  <Button
+                    size="small"
                     danger
                     icon={<StopOutlined />}
                     onClick={() => onRequestCancel(detail)}
@@ -608,6 +617,13 @@ export function SalesInvoicesPage() {
   const [cancelTarget, setCancelTarget] = useState<SalesInvoiceDetailDto | null>(null);
   const [cancelReason, setCancelReason] = useState('');
 
+  const [editCustomerTarget, setEditCustomerTarget] = useState<SalesInvoiceDetailDto | null>(null);
+  const [editCustomerId, setEditCustomerId] = useState<string>('');
+  const [editRecipientName, setEditRecipientName] = useState<string>('');
+  const [editDeliveryPhone, setEditDeliveryPhone] = useState<string>('');
+  const [editDeliveryAddress, setEditDeliveryAddress] = useState<string>('');
+  const [editCustomerReason, setEditCustomerReason] = useState<string>('');
+
   const [completeTarget, setCompleteTarget] = useState<SalesInvoiceDetailDto | null>(null);
   const [completePaidAmount, setCompletePaidAmount] = useState<number>(0);
   const [completeMethod, setCompleteMethod] = useState<PaymentMethod>('Cash');
@@ -768,6 +784,42 @@ export function SalesInvoicesPage() {
       invalidateSalesCaches();
     },
     onError: (err) => void message.error(getApiErrorMessage(err, 'Không thể hủy hóa đơn.')),
+  });
+
+  const updateCustomerInfoMutation = useMutation({
+    mutationFn: ({
+      id,
+      customerId: nextCustomerId,
+      recipientName,
+      deliveryPhone,
+      deliveryAddress,
+      reason,
+    }: {
+      id: string;
+      customerId: string;
+      recipientName?: string | null;
+      deliveryPhone?: string | null;
+      deliveryAddress?: string | null;
+      reason?: string | null;
+    }) =>
+      apiEndpoints.updateSalesInvoiceCustomerInfo(id, {
+        customerId: nextCustomerId,
+        recipientName,
+        deliveryPhone,
+        deliveryAddress,
+        reason,
+      }),
+    onSuccess: (updated) => {
+      void message.success(`Đã cập nhật khách hàng / giao hàng cho hóa đơn ${updated.code}.`);
+      setEditCustomerTarget(null);
+      setEditCustomerReason('');
+      invalidateSalesCaches();
+      void queryClient.invalidateQueries({ queryKey: ['debt-summary-report'] });
+      void queryClient.invalidateQueries({ queryKey: ['partner-debt-ledger'] });
+      void queryClient.invalidateQueries({ queryKey: ['profit-report'] });
+    },
+    onError: (err) =>
+      void message.error(getApiErrorMessage(err, 'Không thể cập nhật thông tin khách hàng / giao hàng.')),
   });
 
   const columnOptions: ColumnOption[] = useMemo(() => {
@@ -1031,6 +1083,15 @@ export function SalesInvoicesPage() {
                 setCancelTarget(detail);
                 setCancelReason('');
               }}
+              onRequestEditCustomerInfo={(detail) => {
+                const currentPartner = customersQuery.data?.find((c) => c.id === detail.customerId);
+                setEditCustomerTarget(detail);
+                setEditCustomerId(detail.customerId);
+                setEditRecipientName(detail.recipientName ?? '');
+                setEditDeliveryPhone(detail.deliveryPhone ?? currentPartner?.phone ?? detail.customerPhone ?? '');
+                setEditDeliveryAddress(detail.deliveryAddress ?? currentPartner?.address ?? '');
+                setEditCustomerReason('');
+              }}
               onPrintDirect={handlePrintDirect}
               onOpenPrintPreview={(detail, mode) => setPrintPreview({ detail, mode })}
               completing={completeMutation.isPending}
@@ -1130,6 +1191,163 @@ export function SalesInvoicesPage() {
             />
           </div>
         </div>
+      </Modal>
+
+      {/* Edit Customer / Delivery Info Modal */}
+      <Modal
+        title={`Sửa khách hàng / giao hàng — ${editCustomerTarget?.code ?? ''}`}
+        open={Boolean(editCustomerTarget)}
+        onCancel={() => setEditCustomerTarget(null)}
+        onOk={() => {
+          if (!editCustomerTarget) return;
+          const isChangingCustomer = editCustomerId !== editCustomerTarget.customerId;
+          if (!editCustomerId) {
+            void message.warning('Vui lòng chọn khách hàng.');
+            return;
+          }
+          if (isChangingCustomer && !editCustomerReason.trim()) {
+            void message.warning('Vui lòng nhập lý do khi đổi khách hàng trên hóa đơn đã hoàn thành.');
+            return;
+          }
+          updateCustomerInfoMutation.mutate({
+            id: editCustomerTarget.id,
+            customerId: editCustomerId,
+            recipientName: editRecipientName.trim() || null,
+            deliveryPhone: editDeliveryPhone.trim() || null,
+            deliveryAddress: editDeliveryAddress.trim() || null,
+            reason: editCustomerReason.trim() || null,
+          });
+        }}
+        confirmLoading={updateCustomerInfoMutation.isPending}
+        okText="Lưu thay đổi"
+        cancelText="Đóng"
+      >
+        {editCustomerTarget && (() => {
+          const isLocked = isDateInLockedPeriod(
+            editCustomerTarget.invoiceDate,
+            periodLockQuery.data?.currentLockDate,
+          );
+          const customerList = customersQuery.data ?? [];
+          const hasCurrentInList = customerList.some((c) => c.id === editCustomerTarget.customerId);
+          const editCustomerOptions = hasCurrentInList
+            ? customerList.map((c) => ({
+                value: c.id,
+                label: `${c.code} — ${c.name}${c.phone ? ` (${c.phone})` : ''}`,
+              }))
+            : [
+                {
+                  value: editCustomerTarget.customerId,
+                  label: `${editCustomerTarget.customerCode} — ${editCustomerTarget.customerName} (hiện tại)`,
+                },
+                ...customerList.map((c) => ({
+                  value: c.id,
+                  label: `${c.code} — ${c.name}${c.phone ? ` (${c.phone})` : ''}`,
+                })),
+              ];
+
+          return (
+            <div className="space-y-3 text-xs">
+              {isLocked ? (
+                <Alert
+                  type="warning"
+                  showIcon
+                  message={`Hóa đơn thuộc kỳ đã khóa sổ (đến hết ${formatLockDateVn(periodLockQuery.data?.currentLockDate)}). Chỉ được phép sửa thông tin giao hàng, không thể đổi khách hàng.`}
+                />
+              ) : editCustomerId !== editCustomerTarget.customerId ? (
+                <Alert
+                  type="warning"
+                  showIcon
+                  message="Đổi khách hàng sẽ tự động chuyển công nợ và phiếu thu trực tiếp của hóa đơn sang khách mới, đồng thời tính lại số dư công nợ của cả 2 khách hàng."
+                />
+              ) : (
+                <Alert
+                  type="info"
+                  showIcon
+                  message="Chỉ sửa tên người nhận / SĐT / địa chỉ giao hàng sẽ không ảnh hưởng tới công nợ, sổ quỹ hay tồn kho."
+                />
+              )}
+
+              <div>
+                <div className="font-semibold text-slate-700 mb-1">
+                  Khách hàng <span className="text-red-500">*</span>
+                </div>
+                <Select
+                  showSearch
+                  className="w-full"
+                  optionFilterProp="label"
+                  placeholder="Chọn khách hàng..."
+                  disabled={isLocked}
+                  value={editCustomerId || undefined}
+                  onChange={(val) => {
+                    setEditCustomerId(val);
+                    const selected = customerList.find((c) => c.id === val);
+                    if (val === editCustomerTarget.customerId) {
+                      setEditRecipientName(editCustomerTarget.recipientName ?? '');
+                      setEditDeliveryPhone(
+                        editCustomerTarget.deliveryPhone ?? selected?.phone ?? editCustomerTarget.customerPhone ?? '',
+                      );
+                      setEditDeliveryAddress(
+                        editCustomerTarget.deliveryAddress ?? selected?.address ?? '',
+                      );
+                    } else if (selected) {
+                      setEditRecipientName(selected.name);
+                      setEditDeliveryPhone(selected.phone ?? '');
+                      setEditDeliveryAddress(selected.address ?? '');
+                    }
+                  }}
+                  options={editCustomerOptions}
+                />
+              </div>
+
+              <div>
+                <div className="font-semibold text-slate-700 mb-1">Người nhận hàng</div>
+                <Input
+                  maxLength={200}
+                  placeholder="Tên người nhận trên phiếu giao hàng"
+                  value={editRecipientName}
+                  onChange={(e) => setEditRecipientName(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <div className="font-semibold text-slate-700 mb-1">SĐT giao hàng</div>
+                <Input
+                  maxLength={32}
+                  placeholder="Số điện thoại giao hàng"
+                  value={editDeliveryPhone}
+                  onChange={(e) => setEditDeliveryPhone(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <div className="font-semibold text-slate-700 mb-1">Địa chỉ giao hàng</div>
+                <Input.TextArea
+                  rows={2}
+                  maxLength={500}
+                  placeholder="Địa chỉ giao hàng hiển thị trên hóa đơn & phiếu giao"
+                  value={editDeliveryAddress}
+                  onChange={(e) => setEditDeliveryAddress(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <div className="font-semibold text-slate-700 mb-1">
+                  Lý do chỉnh sửa{' '}
+                  {editCustomerId !== editCustomerTarget.customerId && (
+                    <span className="text-red-500">*</span>
+                  )}
+                </div>
+                <Input.TextArea
+                  rows={2}
+                  maxLength={500}
+                  placeholder="VD: Thu ngân chọn nhầm khách hàng / Khách đổi địa chỉ giao..."
+                  value={editCustomerReason}
+                  onChange={(e) => setEditCustomerReason(e.target.value)}
+                />
+              </div>
+            </div>
+          );
+        })()}
       </Modal>
 
       <DualPrintPreviewModal

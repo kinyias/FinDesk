@@ -116,6 +116,17 @@ public sealed class SalesInvoicesController(
         return Ok(result.Invoice);
     }
 
+    [HttpPatch("{id:guid}/customer-info")]
+    [Authorize(Policy = PolicyNames.RequireAdminOrAccountant)]
+    public async Task<ActionResult<SalesInvoiceDetailDto>> UpdateCustomerInfo(
+        Guid id,
+        [FromBody] UpdateSalesInvoiceCustomerInfoRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        SalesInvoiceDetailDto updated = await salesInvoiceService.UpdateCustomerInfoAsync(id, request, cancellationToken);
+        return Ok(updated);
+    }
+
     private async Task BroadcastSalesEventsAsync(
         SalesInvoiceCompletionResult result,
         CancellationToken cancellationToken)

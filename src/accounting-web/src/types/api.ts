@@ -771,6 +771,14 @@ export interface CompleteSalesInvoiceRequest {
   notes?: string | null;
 }
 
+export interface UpdateSalesInvoiceCustomerInfoRequest {
+  customerId: string;
+  recipientName?: string | null;
+  deliveryPhone?: string | null;
+  deliveryAddress?: string | null;
+  reason?: string | null;
+}
+
 export interface SalesReturnSummaryDto {
   id: string;
   code: string;

@@ -19,6 +19,7 @@ import type {
   ChangePasswordRequest,
   CompletePurchaseInvoiceRequest,
   CompleteSalesInvoiceRequest,
+  UpdateSalesInvoiceCustomerInfoRequest,
   CreateCashVoucherRequest,
   CreatePartnerRequest,
   CreateProductRequest,
@@ -458,6 +459,12 @@ export const apiEndpoints = {
 
   cancelSalesInvoice: async (id: string, cancelReason: string) =>
     (await httpClient.post<SalesInvoiceDetailDto>(`/api/sales-invoices/${id}/cancel`, { cancelReason })).data,
+
+  updateSalesInvoiceCustomerInfo: async (
+    id: string,
+    payload: UpdateSalesInvoiceCustomerInfoRequest,
+  ) =>
+    (await httpClient.patch<SalesInvoiceDetailDto>(`/api/sales-invoices/${id}/customer-info`, payload)).data,
 
   // Sales Returns (Khách trả hàng bán)
   getSalesReturns: async (params?: {

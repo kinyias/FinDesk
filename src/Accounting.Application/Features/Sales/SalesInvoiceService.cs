@@ -139,6 +139,13 @@ public sealed record CompleteSalesInvoiceRequest(
 
 public sealed record CancelSalesInvoiceRequest(string CancelReason);
 
+public sealed record UpdateSalesInvoiceCustomerInfoRequest(
+    Guid CustomerId,
+    string? RecipientName = null,
+    string? DeliveryPhone = null,
+    string? DeliveryAddress = null,
+    string? Reason = null);
+
 public sealed record ProductStockDto(
     Guid ProductId,
     string Sku,
@@ -197,6 +204,18 @@ public sealed class CancelSalesInvoiceRequestValidator : AbstractValidator<Cance
     }
 }
 
+public sealed class UpdateSalesInvoiceCustomerInfoRequestValidator : AbstractValidator<UpdateSalesInvoiceCustomerInfoRequest>
+{
+    public UpdateSalesInvoiceCustomerInfoRequestValidator()
+    {
+        RuleFor(x => x.CustomerId).NotEmpty().WithMessage("Vui lòng chọn khách hàng.");
+        RuleFor(x => x.RecipientName).MaximumLength(200);
+        RuleFor(x => x.DeliveryPhone).MaximumLength(32);
+        RuleFor(x => x.DeliveryAddress).MaximumLength(500);
+        RuleFor(x => x.Reason).MaximumLength(500);
+    }
+}
+
 public interface ISalesInvoiceService
 {
     Task<SalesInvoiceListResponse> GetListAsync(
@@ -238,6 +257,11 @@ public interface ISalesInvoiceService
         Guid id,
         CancelSalesInvoiceRequest request,
         CancellationToken cancellationToken = default);
+
+    Task<SalesInvoiceDetailDto> UpdateCustomerInfoAsync(
+        Guid id,
+        UpdateSalesInvoiceCustomerInfoRequest request,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed class SalesInvoiceService(
@@ -247,7 +271,8 @@ public sealed class SalesInvoiceService(
     IRecalculateCostEngine recalculateCostEngine,
     IPeriodLockService periodLockService,
     IValidator<SaveSalesInvoiceRequest> saveValidator,
-    IValidator<CancelSalesInvoiceRequest> cancelValidator) : ISalesInvoiceService
+    IValidator<CancelSalesInvoiceRequest> cancelValidator,
+    IValidator<UpdateSalesInvoiceCustomerInfoRequest> updateCustomerInfoValidator) : ISalesInvoiceService
 {
     private static readonly JsonSerializerOptions AuditJsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -1158,6 +1183,267 @@ public sealed class SalesInvoiceService(
                 .ToList();
 
             return new SalesInvoiceCompletionResult(detail, updatedStocks, null);
+        }
+        catch
+        {
+            await dbContext.RollbackTransactionAsync(cancellationToken);
+            throw;
+        }
+    }
+
+    public async Task<SalesInvoiceDetailDto> UpdateCustomerInfoAsync(
+        Guid id,
+        UpdateSalesInvoiceCustomerInfoRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        await updateCustomerInfoValidator.ValidateAndThrowAsync(request, cancellationToken);
+
+        string? recipientName = string.IsNullOrWhiteSpace(request.RecipientName) ? null : request.RecipientName.Trim();
+        string? deliveryPhone = string.IsNullOrWhiteSpace(request.DeliveryPhone) ? null : request.DeliveryPhone.Trim();
+        string? deliveryAddress = string.IsNullOrWhiteSpace(request.DeliveryAddress) ? null : request.DeliveryAddress.Trim();
+        string? reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
+
+        DateTimeOffset now = dateTimeProvider.UtcNow;
+        string actor = currentUserService.Username;
+
+        await using IAsyncDisposable tx = await dbContext.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            SalesInvoice invoice = await dbContext.SalesInvoices
+                .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+                ?? throw new NotFoundException($"Không tìm thấy hóa đơn bán hàng với ID '{id}'.");
+
+            if (invoice.Status != InvoiceStatus.Completed)
+            {
+                throw new BusinessRuleException(
+                    $"Chỉ được cập nhật khách hàng/địa chỉ bằng chức năng này cho hóa đơn đã hoàn thành (hiện tại: {invoice.Status}).",
+                    "SALES_INVALID_STATE");
+            }
+
+            Guid oldCustomerId = invoice.CustomerId;
+            Guid newCustomerId = request.CustomerId;
+            bool customerChanged = oldCustomerId != newCustomerId;
+
+            string? oldRecipientName = invoice.RecipientName;
+            string? oldDeliveryPhone = invoice.DeliveryPhone;
+            string? oldDeliveryAddress = invoice.DeliveryAddress;
+
+            bool deliveryChanged =
+                !string.Equals(oldRecipientName, recipientName, StringComparison.Ordinal) ||
+                !string.Equals(oldDeliveryPhone, deliveryPhone, StringComparison.Ordinal) ||
+                !string.Equals(oldDeliveryAddress, deliveryAddress, StringComparison.Ordinal);
+
+            if (!customerChanged && !deliveryChanged)
+            {
+                await dbContext.CommitTransactionAsync(cancellationToken);
+                return await GetDetailInternalAsync(invoice.Id, cancellationToken);
+            }
+
+            string? oldCustomerCode = null;
+            string? oldCustomerName = null;
+            string? newCustomerCode = null;
+            string? newCustomerName = null;
+            List<string> reassignedVoucherCodes = [];
+
+            if (customerChanged)
+            {
+                if (string.IsNullOrWhiteSpace(reason))
+                {
+                    throw new BusinessRuleException(
+                        "Vui lòng nhập lý do khi đổi khách hàng trên hóa đơn đã hoàn thành.",
+                        "REASON_REQUIRED");
+                }
+
+                await periodLockService.EnsureTransactionDateOpenAsync(
+                    invoice.InvoiceDate,
+                    "đổi khách hàng trên hóa đơn bán hàng",
+                    cancellationToken);
+
+                SalesReturn? activeReturn = await dbContext.SalesReturns
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(
+                        r => r.SalesInvoiceId == invoice.Id && r.Status == InvoiceStatus.Completed,
+                        cancellationToken);
+
+                if (activeReturn is not null)
+                {
+                    throw new BusinessRuleException(
+                        $"Hóa đơn {invoice.Code} đã phát sinh phiếu trả hàng bán {activeReturn.Code}. Vui lòng xóa phiếu trả hàng bán trước khi đổi khách hàng.",
+                        "SALES_HAS_ACTIVE_RETURNS");
+                }
+
+                await EnsureNoActiveAllocatedVouchersAsync(invoice, "đổi khách hàng trên", cancellationToken);
+
+                List<Guid> orderedPartnerIds = new[] { oldCustomerId, newCustomerId }
+                    .Distinct()
+                    .OrderBy(pid => pid)
+                    .ToList();
+
+                await dbContext.LockPartnersForUpdateAsync(orderedPartnerIds, cancellationToken);
+
+                Partner oldCustomer = await dbContext.Partners
+                    .FirstOrDefaultAsync(p => p.Id == oldCustomerId, cancellationToken)
+                    ?? throw new NotFoundException($"Không tìm thấy khách hàng cũ với ID '{oldCustomerId}'.");
+
+                Partner newCustomer = await dbContext.Partners
+                    .FirstOrDefaultAsync(p => p.Id == newCustomerId, cancellationToken)
+                    ?? throw new NotFoundException($"Không tìm thấy khách hàng mới với ID '{newCustomerId}'.");
+
+                if (newCustomer.PartnerType is not (PartnerType.Customer or PartnerType.Both))
+                {
+                    throw new BusinessRuleException(
+                        "Đối tác được chọn phải là Khách hàng hoặc Cả hai.",
+                        "PARTNER_NOT_CUSTOMER");
+                }
+
+                if (!newCustomer.IsActive)
+                {
+                    throw new BusinessRuleException(
+                        $"Khách hàng '{newCustomer.Name}' đang ở trạng thái ngừng hoạt động.");
+                }
+
+                oldCustomerCode = oldCustomer.Code;
+                oldCustomerName = oldCustomer.Name;
+                newCustomerCode = newCustomer.Code;
+                newCustomerName = newCustomer.Name;
+
+                List<CashVoucher> directVouchers = await dbContext.CashVouchers
+                    .Where(v => v.ReferenceInvoiceId == invoice.Id && v.PartnerId == oldCustomerId)
+                    .ToListAsync(cancellationToken);
+
+                foreach (CashVoucher voucher in directVouchers)
+                {
+                    await periodLockService.EnsureTransactionDateOpenAsync(
+                        voucher.VoucherDate,
+                        $"chuyển khách hàng cho phiếu thu {voucher.Code}",
+                        cancellationToken);
+                }
+
+                List<Guid> directVoucherIds = directVouchers.Select(v => v.Id).ToList();
+
+                foreach (CashVoucher voucher in directVouchers)
+                {
+                    voucher.PartnerId = newCustomerId;
+                    voucher.UpdatedAt = now;
+                    voucher.UpdatedBy = actor;
+                    reassignedVoucherCodes.Add(voucher.Code);
+                }
+
+                List<DebtTransaction> debtTxs = await dbContext.DebtTransactions
+                    .Where(d =>
+                        d.PartnerId == oldCustomerId &&
+                        d.DebtType == DebtType.Receivable &&
+                        ((d.RefId == invoice.Id &&
+                          (d.RefType == DebtRefType.SalesInvoice || d.RefType == DebtRefType.CancelSalesInvoice)) ||
+                         (directVoucherIds.Contains(d.RefId) &&
+                          (d.RefType == DebtRefType.CashVoucher ||
+                           d.RefType == DebtRefType.CancelSalesInvoice ||
+                           d.RefType == DebtRefType.Adjustment))))
+                    .ToListAsync(cancellationToken);
+
+                foreach (DebtTransaction debtTx in debtTxs)
+                {
+                    await periodLockService.EnsureTransactionDateOpenAsync(
+                        debtTx.TransactionDate,
+                        $"chuyển bút toán công nợ {debtTx.RefCode}",
+                        cancellationToken);
+                }
+
+                DateTimeOffset minDebtDate = debtTxs.Count > 0
+                    ? debtTxs.Min(d => d.TransactionDate.ToUniversalTime())
+                    : invoice.InvoiceDate.ToUniversalTime();
+
+                foreach (DebtTransaction debtTx in debtTxs)
+                {
+                    debtTx.PartnerId = newCustomerId;
+                }
+
+                List<InventoryTransaction> invTxs = await dbContext.InventoryTransactions
+                    .Where(t => t.RefId == invoice.Id && t.RefType == InventoryRefType.Sale)
+                    .ToListAsync(cancellationToken);
+
+                foreach (InventoryTransaction invTx in invTxs)
+                {
+                    invTx.Notes = $"Bán hàng {invoice.Code} — {newCustomer.Name}";
+                }
+
+                invoice.CustomerId = newCustomerId;
+                invoice.RecipientName = recipientName;
+                invoice.DeliveryPhone = deliveryPhone;
+                invoice.DeliveryAddress = deliveryAddress;
+                invoice.UpdatedAt = now;
+                invoice.UpdatedBy = actor;
+
+                // Flush PartnerId changes to PostgreSQL BEFORE reconciling both customers' debt ledgers
+                await dbContext.SaveChangesAsync(cancellationToken);
+
+                if (debtTxs.Count > 0)
+                {
+                    await PartnerDebtReconciler.ReconcileInTransactionAsync(
+                        dbContext,
+                        oldCustomer,
+                        DebtType.Receivable,
+                        minDebtDate,
+                        now,
+                        actor,
+                        cancellationToken);
+
+                    await PartnerDebtReconciler.ReconcileInTransactionAsync(
+                        dbContext,
+                        newCustomer,
+                        DebtType.Receivable,
+                        minDebtDate,
+                        now,
+                        actor,
+                        cancellationToken);
+                }
+            }
+            else
+            {
+                invoice.RecipientName = recipientName;
+                invoice.DeliveryPhone = deliveryPhone;
+                invoice.DeliveryAddress = deliveryAddress;
+                invoice.UpdatedAt = now;
+                invoice.UpdatedBy = actor;
+            }
+
+            dbContext.AuditLogs.Add(new AuditLog
+            {
+                UserId = currentUserService.UserId,
+                UserName = actor,
+                Timestamp = now,
+                MachineName = currentUserService.MachineName,
+                EntityName = nameof(SalesInvoice),
+                EntityId = invoice.Id.ToString(),
+                Action = "UpdateCustomerInfo",
+                BeforeJson = JsonSerializer.Serialize(new
+                {
+                    invoice.Code,
+                    CustomerId = oldCustomerId,
+                    CustomerCode = oldCustomerCode,
+                    CustomerName = oldCustomerName,
+                    RecipientName = oldRecipientName,
+                    DeliveryPhone = oldDeliveryPhone,
+                    DeliveryAddress = oldDeliveryAddress
+                }, AuditJsonOptions),
+                AfterJson = JsonSerializer.Serialize(new
+                {
+                    invoice.Code,
+                    CustomerId = newCustomerId,
+                    CustomerCode = newCustomerCode,
+                    CustomerName = newCustomerName,
+                    RecipientName = recipientName,
+                    DeliveryPhone = deliveryPhone,
+                    DeliveryAddress = deliveryAddress,
+                    Reason = reason,
+                    ReassignedVoucherCodes = reassignedVoucherCodes
+                }, AuditJsonOptions)
+            });
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await dbContext.CommitTransactionAsync(cancellationToken);
+
+            return await GetDetailInternalAsync(invoice.Id, cancellationToken);
         }
         catch
         {
