@@ -352,4 +352,112 @@ describe('usePosStore & POS calculations', () => {
     tab = usePosStore.getState().tabs.find((t) => t.draftInvoiceId === 'draft-posted-1')!;
     expect(tab.oldDebt).toBe(300_000);
   });
+
+  it('prefers explicit isLedgerPosted flag over customer balance heuristic', () => {
+    const store = usePosStore.getState();
+
+    // Posted draft where customer later paid off the same amount (currentReceivable === oldDebt)
+    store.loadDraftIntoTab(
+      {
+        id: 'draft-explicit-posted',
+        code: 'HD-EXPL-001',
+        customerId: vipCustomer.id,
+        customerCode: vipCustomer.code,
+        customerName: vipCustomer.name,
+        customerPhone: vipCustomer.phone,
+        invoiceDate: '2026-12-01T09:00:00Z',
+        recipientName: null,
+        deliveryPhone: null,
+        deliveryAddress: null,
+        subTotal: 500_000,
+        discount: 0,
+        totalAmount: 500_000,
+        paidAmount: 0,
+        oldDebt: 1_500_000,
+        newDebt: 2_000_000,
+        status: 'Draft',
+        notes: null,
+        cancelReason: null,
+        cancelledAt: null,
+        cancelledBy: null,
+        createdAt: '2026-12-01T09:00:00Z',
+        createdBy: 'sales',
+        isLedgerPosted: true,
+        items: [
+          {
+            id: 'line-1',
+            productId: sampleProduct.id,
+            productSku: sampleProduct.sku,
+            productName: sampleProduct.name,
+            unitName: sampleProduct.unitName,
+            specification: null,
+            quantity: 3,
+            unitPrice: 100_000,
+            discountAmount: 0,
+            totalLineAmount: 300_000,
+            notes: null,
+            currentStock: 0,
+          },
+        ],
+        paymentVouchers: [],
+      },
+      { ...vipCustomer, currentReceivable: 1_500_000 },
+    );
+
+    const postedTab = usePosStore.getState().tabs.find((t) => t.draftInvoiceId === 'draft-explicit-posted')!;
+    expect(postedTab.draftOriginalDebtAmount).toBe(500_000);
+    expect(postedTab.draftOriginalQtyByProductId).toEqual({ [sampleProduct.id]: 3 });
+
+    // Unposted legacy draft where customer receivable changed for another reason
+    store.loadDraftIntoTab(
+      {
+        id: 'draft-explicit-unposted',
+        code: 'HD-EXPL-002',
+        customerId: vipCustomer.id,
+        customerCode: vipCustomer.code,
+        customerName: vipCustomer.name,
+        customerPhone: vipCustomer.phone,
+        invoiceDate: '2026-12-01T09:00:00Z',
+        recipientName: null,
+        deliveryPhone: null,
+        deliveryAddress: null,
+        subTotal: 400_000,
+        discount: 0,
+        totalAmount: 400_000,
+        paidAmount: 0,
+        oldDebt: 1_500_000,
+        newDebt: 1_900_000,
+        status: 'Draft',
+        notes: null,
+        cancelReason: null,
+        cancelledAt: null,
+        cancelledBy: null,
+        createdAt: '2026-12-01T09:00:00Z',
+        createdBy: 'sales',
+        isLedgerPosted: false,
+        items: [
+          {
+            id: 'line-2',
+            productId: sampleProduct.id,
+            productSku: sampleProduct.sku,
+            productName: sampleProduct.name,
+            unitName: sampleProduct.unitName,
+            specification: null,
+            quantity: 4,
+            unitPrice: 100_000,
+            discountAmount: 0,
+            totalLineAmount: 400_000,
+            notes: null,
+            currentStock: 10,
+          },
+        ],
+        paymentVouchers: [],
+      },
+      { ...vipCustomer, currentReceivable: 2_300_000 },
+    );
+
+    const unpostedTab = usePosStore.getState().tabs.find((t) => t.draftInvoiceId === 'draft-explicit-unposted')!;
+    expect(unpostedTab.draftOriginalDebtAmount).toBe(0);
+    expect(unpostedTab.draftOriginalQtyByProductId).toEqual({});
+  });
 });

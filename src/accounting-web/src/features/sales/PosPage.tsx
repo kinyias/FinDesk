@@ -331,6 +331,7 @@ export function PosPage() {
     void queryClient.invalidateQueries({ queryKey: ['sales-invoices'] });
     void queryClient.invalidateQueries({ queryKey: ['products'] });
     void queryClient.invalidateQueries({ queryKey: ['products-quick-search'] });
+    void queryClient.invalidateQueries({ queryKey: ['pos-cart-stocks'] });
     void queryClient.invalidateQueries({ queryKey: ['partners'] });
     void queryClient.invalidateQueries({ queryKey: ['cash-vouchers'] });
   }, [queryClient]);
@@ -582,8 +583,17 @@ export function PosPage() {
   useEffect(() => {
     const triggerSingleTemplatePrint = (kind: 'delivery' | 'invoice') => {
       if (activeTab.items.length > 0 && !completeMutation.isPending && !saveDraftMutation.isPending && !hasBlockingStockError) {
-        requestedPrintModeRef.current = kind;
-        completeMutation.mutate();
+        const templateLabel = kind === 'delivery' ? 'Phiếu giao hàng' : 'Hóa đơn bán hàng';
+        Modal.confirm({
+          title: `Thanh toán & in ${templateLabel}?`,
+          content: `Đơn hàng hiện có ${activeTab.items.length} dòng (${formatVnd(totals.totalAmount)}). Nhấn xác nhận để hoàn tất thanh toán và in ${templateLabel}.`,
+          okText: 'Xác nhận thanh toán & In',
+          cancelText: 'Hủy',
+          onOk: () => {
+            requestedPrintModeRef.current = kind;
+            completeMutation.mutate();
+          },
+        });
         return;
       }
       if (lastCompletedInvoice) {
@@ -670,6 +680,7 @@ export function PosPage() {
     saveDraftMutation.isPending,
     selectedLineKey,
     settingsQuery.data,
+    totals.totalAmount,
   ]);
 
   const customerOptions: SelectProps['options'] = useMemo(
@@ -725,7 +736,7 @@ export function PosPage() {
                   }`}
                   onClick={(e) => {
                     e.stopPropagation();
-                    closeTab(tab.tabId);
+                    closeTab(tab.tabId, walkInCustomer);
                   }}
                 >
                   <CloseOutlined className="text-[11px]" />
@@ -876,7 +887,7 @@ export function PosPage() {
               <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-slate-300 rounded-md shadow-lg max-h-80 overflow-y-auto divide-y divide-slate-100">
                 {searchResults.map((p, idx) => {
                   const liveStock = getEffectiveStock(p.id, p.currentStock);
-                  const inCart = activeTab.items.find((i) => i.productId === p.id)?.quantity ?? 0;
+                  const inCart = cartQtyByProductId[p.id] ?? 0;
                   const outOfStock = liveStock <= 0;
                   return (
                     <button
@@ -1472,7 +1483,11 @@ export function PosPage() {
             <div className="grid grid-cols-2 gap-2">
               <Dropdown.Button
                 size="large"
-                disabled={activeTab.items.length === 0 || completeMutation.isPending}
+                disabled={
+                  activeTab.items.length === 0 ||
+                  completeMutation.isPending ||
+                  saveDraftMutation.isPending
+                }
                 onClick={() => handlePrintQuotation()}
                 className="w-full flex [&>button:first-child]:flex-1 [&>button:first-child]:text-xs [&>button:first-child]:font-medium"
                 icon={<DownOutlined />}
@@ -1505,7 +1520,19 @@ export function PosPage() {
                 icon={<SaveOutlined />}
                 loading={saveDraftMutation.isPending}
                 disabled={activeTab.items.length === 0 || completeMutation.isPending}
-                onClick={() => saveDraftMutation.mutate()}
+                onClick={() => {
+                  if (activeTab.paidAmountTouched && totals.appliedToInvoice > 0) {
+                    Modal.confirm({
+                      title: 'Lưu tạm sẽ ghi nhận đã thu 0 ₫',
+                      content: `Bạn đang nhập khách thanh toán ${formatVnd(totals.appliedToInvoice)}. Khi lưu tạm, hệ thống sẽ đặt số tiền đã thu là 0 ₫ và ghi công nợ ${formatVnd(totals.totalAmount)}. Bạn có muốn tiếp tục?`,
+                      okText: 'Lưu tạm & Ghi nợ',
+                      cancelText: 'Quay lại',
+                      onOk: () => saveDraftMutation.mutate(),
+                    });
+                    return;
+                  }
+                  saveDraftMutation.mutate();
+                }}
                 className="text-xs font-medium"
               >
                 Lưu tạm
@@ -1517,7 +1544,11 @@ export function PosPage() {
               type="primary"
               icon={<CheckCircleOutlined />}
               loading={completeMutation.isPending}
-              disabled={activeTab.items.length === 0 || hasBlockingStockError}
+              disabled={
+                activeTab.items.length === 0 ||
+                hasBlockingStockError ||
+                saveDraftMutation.isPending
+              }
               onClick={() => {
                 requestedPrintModeRef.current = autoPrintBothOnF9 ? 'both' : 'none';
                 completeMutation.mutate();

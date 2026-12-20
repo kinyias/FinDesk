@@ -468,9 +468,11 @@ export const usePosStore = create<PosStoreState>()(
           created.customerAddress = partner?.address ?? detail.deliveryAddress;
           const draftDebt = roundMoney(Math.max(0, detail.totalAmount - detail.paidAmount));
           const isAlreadyPosted =
-            !partner ||
-            draftDebt === 0 ||
-            Math.abs(partner.currentReceivable - detail.oldDebt) > 0.005;
+            typeof detail.isLedgerPosted === 'boolean'
+              ? detail.isLedgerPosted
+              : !partner ||
+                draftDebt === 0 ||
+                Math.abs(partner.currentReceivable - detail.oldDebt) > 0.005;
           created.draftOriginalCustomerId = detail.customerId;
           created.draftOriginalDebtAmount = isAlreadyPosted ? draftDebt : 0;
           created.oldDebt = detail.oldDebt;

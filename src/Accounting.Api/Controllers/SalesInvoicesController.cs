@@ -43,8 +43,9 @@ public sealed class SalesInvoicesController(
         [FromBody] SaveSalesInvoiceRequest request,
         CancellationToken cancellationToken = default)
     {
-        SalesInvoiceDetailDto created = await salesInvoiceService.CreateDraftAsync(request, cancellationToken);
-        return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
+        SalesInvoiceCompletionResult result = await salesInvoiceService.CreateDraftAsync(request, cancellationToken);
+        await BroadcastSalesEventsAsync(result, cancellationToken);
+        return CreatedAtAction(nameof(GetById), new { id = result.Invoice.Id }, result.Invoice);
     }
 
     [HttpPut("{id:guid}")]
@@ -53,7 +54,9 @@ public sealed class SalesInvoicesController(
         [FromBody] SaveSalesInvoiceRequest request,
         CancellationToken cancellationToken = default)
     {
-        return Ok(await salesInvoiceService.UpdateDraftAsync(id, request, cancellationToken));
+        SalesInvoiceCompletionResult result = await salesInvoiceService.UpdateDraftAsync(id, request, cancellationToken);
+        await BroadcastSalesEventsAsync(result, cancellationToken);
+        return Ok(result.Invoice);
     }
 
     [HttpDelete("{id:guid}")]

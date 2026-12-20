@@ -109,7 +109,8 @@ public sealed record SalesInvoiceDetailDto(
     string CreatedBy,
     IReadOnlyList<SalesInvoiceItemDetailDto> Items,
     IReadOnlyList<SalesInvoicePaymentVoucherDto> PaymentVouchers,
-    decimal ReturnCreditAmount = 0m);
+    decimal ReturnCreditAmount = 0m,
+    bool IsLedgerPosted = false);
 
 public sealed record SaveSalesInvoiceItemRequest(
     Guid ProductId,
@@ -206,11 +207,11 @@ public interface ISalesInvoiceService
         Guid id,
         CancellationToken cancellationToken = default);
 
-    Task<SalesInvoiceDetailDto> CreateDraftAsync(
+    Task<SalesInvoiceCompletionResult> CreateDraftAsync(
         SaveSalesInvoiceRequest request,
         CancellationToken cancellationToken = default);
 
-    Task<SalesInvoiceDetailDto> UpdateDraftAsync(
+    Task<SalesInvoiceCompletionResult> UpdateDraftAsync(
         Guid id,
         SaveSalesInvoiceRequest request,
         CancellationToken cancellationToken = default);
@@ -375,7 +376,7 @@ public sealed class SalesInvoiceService(
         CancellationToken cancellationToken = default) =>
         GetDetailInternalAsync(id, cancellationToken);
 
-    public async Task<SalesInvoiceDetailDto> CreateDraftAsync(
+    public async Task<SalesInvoiceCompletionResult> CreateDraftAsync(
         SaveSalesInvoiceRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -389,23 +390,35 @@ public sealed class SalesInvoiceService(
         await using IAsyncDisposable tx = await dbContext.BeginTransactionAsync(cancellationToken);
         try
         {
+            // Khóa Product + Partner TRƯỚC khi sinh số HD liên tiếp để tránh deadlock và chống race condition tuyệt đối
+            List<Guid> orderedProductIds = draftRequest.Items
+                .Select(i => i.ProductId)
+                .Distinct()
+                .OrderBy(pid => pid)
+                .ToList();
+
+            await dbContext.LockProductsForUpdateAsync(orderedProductIds, cancellationToken);
+            await dbContext.LockPartnersForUpdateAsync([draftRequest.CustomerId], cancellationToken);
+
             string code = await GenerateNextInvoiceCodeAsync(draftRequest.InvoiceDate, cancellationToken);
             SalesInvoice invoice = CreateInvoiceEntity(code, draftRequest, prepared, now);
             invoice.PaidAmount = 0m;
 
             dbContext.SalesInvoices.Add(invoice);
-            await CompleteInTransactionAsync(
+            SalesCommitOutcome outcome = await CompleteInTransactionAsync(
                 invoice,
                 draftRequest.PaymentMethod,
                 draftRequest.InvoiceDate,
                 cancellationToken,
+                locksAlreadyAcquired: true,
                 targetStatus: InvoiceStatus.Draft,
                 auditAction: "CreateDraft");
 
             await dbContext.SaveChangesAsync(cancellationToken);
             await dbContext.CommitTransactionAsync(cancellationToken);
 
-            return await GetDetailInternalAsync(invoice.Id, cancellationToken);
+            SalesInvoiceDetailDto detail = await GetDetailInternalAsync(invoice.Id, cancellationToken);
+            return new SalesInvoiceCompletionResult(detail, outcome.UpdatedStocks, null);
         }
         catch
         {
@@ -414,7 +427,7 @@ public sealed class SalesInvoiceService(
         }
     }
 
-    public async Task<SalesInvoiceDetailDto> UpdateDraftAsync(
+    public async Task<SalesInvoiceCompletionResult> UpdateDraftAsync(
         Guid id,
         SaveSalesInvoiceRequest request,
         CancellationToken cancellationToken = default)
@@ -443,23 +456,55 @@ public sealed class SalesInvoiceService(
                     "SALES_NOT_DRAFT");
             }
 
-            await ReversePostedLedgerForDraftIfExistsAsync(existing, now, actor, cancellationToken);
+            await EnsureNoActiveAllocatedVouchersAsync(existing, "chỉnh sửa", cancellationToken);
+
+            List<Guid> oldProductIds = existing.Items.Select(i => i.ProductId).Distinct().ToList();
+            List<Guid> unionProductIds = oldProductIds
+                .Concat(draftRequest.Items.Select(i => i.ProductId))
+                .Distinct()
+                .OrderBy(pid => pid)
+                .ToList();
+            List<Guid> unionPartnerIds = new[] { existing.CustomerId, draftRequest.CustomerId }
+                .Distinct()
+                .OrderBy(pid => pid)
+                .ToList();
+
+            if (unionProductIds.Count > 0)
+            {
+                await dbContext.LockProductsForUpdateAsync(unionProductIds, cancellationToken);
+            }
+            await dbContext.LockPartnersForUpdateAsync(unionPartnerIds, cancellationToken);
+
+            await ReversePostedLedgerForDraftIfExistsAsync(
+                existing,
+                now,
+                actor,
+                cancellationToken,
+                locksAlreadyAcquired: true);
 
             SalesInvoice invoice = await LoadAndApplyDraftUpdateAsync(id, draftRequest, prepared, cancellationToken);
             invoice.PaidAmount = 0m;
 
-            await CompleteInTransactionAsync(
+            SalesCommitOutcome outcome = await CompleteInTransactionAsync(
                 invoice,
                 draftRequest.PaymentMethod,
                 draftRequest.InvoiceDate,
                 cancellationToken,
+                locksAlreadyAcquired: true,
                 targetStatus: InvoiceStatus.Draft,
                 auditAction: "UpdateDraft");
 
             await dbContext.SaveChangesAsync(cancellationToken);
+
+            IReadOnlyList<ProductStockDto> updatedStocks = await MergeRemovedProductStocksAsync(
+                outcome.UpdatedStocks,
+                oldProductIds,
+                cancellationToken);
+
             await dbContext.CommitTransactionAsync(cancellationToken);
 
-            return await GetDetailInternalAsync(invoice.Id, cancellationToken);
+            SalesInvoiceDetailDto detail = await GetDetailInternalAsync(invoice.Id, cancellationToken);
+            return new SalesInvoiceCompletionResult(detail, updatedStocks, null);
         }
         catch
         {
@@ -496,7 +541,31 @@ public sealed class SalesInvoiceService(
                     "SALES_NOT_DRAFT");
             }
 
-            await ReversePostedLedgerForDraftIfExistsAsync(existing, now, actor, cancellationToken);
+            await EnsureNoActiveAllocatedVouchersAsync(existing, "cập nhật và chốt", cancellationToken);
+
+            List<Guid> oldProductIds = existing.Items.Select(i => i.ProductId).Distinct().ToList();
+            List<Guid> unionProductIds = oldProductIds
+                .Concat(request.Items.Select(i => i.ProductId))
+                .Distinct()
+                .OrderBy(pid => pid)
+                .ToList();
+            List<Guid> unionPartnerIds = new[] { existing.CustomerId, request.CustomerId }
+                .Distinct()
+                .OrderBy(pid => pid)
+                .ToList();
+
+            if (unionProductIds.Count > 0)
+            {
+                await dbContext.LockProductsForUpdateAsync(unionProductIds, cancellationToken);
+            }
+            await dbContext.LockPartnersForUpdateAsync(unionPartnerIds, cancellationToken);
+
+            await ReversePostedLedgerForDraftIfExistsAsync(
+                existing,
+                now,
+                actor,
+                cancellationToken,
+                locksAlreadyAcquired: true);
 
             SalesInvoice invoice = await LoadAndApplyDraftUpdateAsync(id, request, prepared, cancellationToken);
 
@@ -504,13 +573,20 @@ public sealed class SalesInvoiceService(
                 invoice,
                 request.PaymentMethod,
                 request.InvoiceDate,
-                cancellationToken);
+                cancellationToken,
+                locksAlreadyAcquired: true);
 
             await dbContext.SaveChangesAsync(cancellationToken);
+
+            IReadOnlyList<ProductStockDto> updatedStocks = await MergeRemovedProductStocksAsync(
+                outcome.UpdatedStocks,
+                oldProductIds,
+                cancellationToken);
+
             await dbContext.CommitTransactionAsync(cancellationToken);
 
             SalesInvoiceDetailDto detail = await GetDetailInternalAsync(invoice.Id, cancellationToken);
-            return new SalesInvoiceCompletionResult(detail, outcome.UpdatedStocks, outcome.CreatedEvent);
+            return new SalesInvoiceCompletionResult(detail, updatedStocks, outcome.CreatedEvent);
         }
         catch
         {
@@ -752,15 +828,23 @@ public sealed class SalesInvoiceService(
 
             await EnsurePeriodUnlockedAsync(invoice.InvoiceDate, cancellationToken);
 
+            decimal alreadyPaid = AccountingMath.RoundMoney(invoice.PaidAmount);
             decimal paidAmount = request?.PaidAmount.HasValue == true
                 ? AccountingMath.RoundMoney(request.PaidAmount.Value)
-                : invoice.PaidAmount;
+                : alreadyPaid;
 
             if (paidAmount < 0m || paidAmount > invoice.TotalAmount)
             {
                 throw new BusinessRuleException(
                     "Số tiền khách thanh toán phải nằm trong khoảng từ 0 đến tổng tiền hóa đơn.",
                     "INVALID_PAYMENT_AMOUNT");
+            }
+
+            if (paidAmount < alreadyPaid)
+            {
+                throw new BusinessRuleException(
+                    $"Hóa đơn {invoice.Code} đã ghi nhận thu {alreadyPaid:N0} đ qua Sổ quỹ. Không thể giảm số tiền thanh toán xuống thấp hơn số đã thu.",
+                    "PAYMENT_LESS_THAN_ALREADY_PAID");
             }
 
             invoice.PaidAmount = paidAmount;
@@ -771,7 +855,7 @@ public sealed class SalesInvoiceService(
 
             PaymentMethod paymentMethod = request?.PaymentMethod ?? PaymentMethod.Cash;
             DateTimeOffset paymentDate = (request?.PaymentDate ?? invoice.InvoiceDate).ToUniversalTime();
-            if (paidAmount > 0m || request?.PaymentDate.HasValue == true)
+            if (paidAmount > alreadyPaid || request?.PaymentDate.HasValue == true)
             {
                 await periodLockService.EnsureTransactionDateOpenAsync(
                     paymentDate,
@@ -785,6 +869,7 @@ public sealed class SalesInvoiceService(
             {
                 outcome = await FinalizePostedDraftAsync(
                     invoice,
+                    alreadyPaid,
                     paidAmount,
                     paymentMethod,
                     paymentDate,
@@ -1351,11 +1436,59 @@ public sealed class SalesInvoiceService(
             .AnyAsync(d => d.RefId == invoiceId && d.RefType == DebtRefType.SalesInvoice, cancellationToken);
     }
 
+    private async Task EnsureNoActiveAllocatedVouchersAsync(
+        SalesInvoice invoice,
+        string actionLabel,
+        CancellationToken cancellationToken)
+    {
+        List<string> activeAllocationVoucherCodes = await dbContext.CashVoucherAllocations
+            .AsNoTracking()
+            .Where(a => a.InvoiceId == invoice.Id &&
+                        a.InvoiceType == "SalesInvoice" &&
+                        a.CashVoucher != null &&
+                        a.CashVoucher.Status == InvoiceStatus.Completed)
+            .Select(a => a.CashVoucher!.Code)
+            .ToListAsync(cancellationToken);
+
+        if (activeAllocationVoucherCodes.Count > 0)
+        {
+            throw new BusinessRuleException(
+                $"Hóa đơn {invoice.Code} đã được gắn phiếu thu công nợ ({string.Join(", ", activeAllocationVoucherCodes)}). Vui lòng xóa hoặc hủy phiếu thu trên Sổ quỹ trước khi {actionLabel} hóa đơn.",
+                "SALES_HAS_ALLOCATED_VOUCHERS");
+        }
+    }
+
+    private async Task<IReadOnlyList<ProductStockDto>> MergeRemovedProductStocksAsync(
+        IReadOnlyList<ProductStockDto> currentStocks,
+        IReadOnlyCollection<Guid> oldProductIds,
+        CancellationToken cancellationToken)
+    {
+        HashSet<Guid> presentIds = currentStocks.Select(s => s.ProductId).ToHashSet();
+        List<Guid> removedProductIds = oldProductIds
+            .Where(pid => !presentIds.Contains(pid))
+            .Distinct()
+            .ToList();
+
+        if (removedProductIds.Count == 0)
+        {
+            return currentStocks;
+        }
+
+        List<ProductStockDto> removedStocks = await dbContext.Products
+            .AsNoTracking()
+            .Where(p => removedProductIds.Contains(p.Id))
+            .Select(p => new ProductStockDto(p.Id, p.Sku, p.Name, p.CurrentStock))
+            .ToListAsync(cancellationToken);
+
+        return currentStocks.Concat(removedStocks).ToList();
+    }
+
     private async Task ReversePostedLedgerForDraftIfExistsAsync(
         SalesInvoice invoice,
         DateTimeOffset now,
         string actor,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool locksAlreadyAcquired = false)
     {
         bool hasPosted = await HasPostedLedgerEntriesAsync(invoice.Id, cancellationToken);
         if (!hasPosted)
@@ -1371,11 +1504,14 @@ public sealed class SalesInvoiceService(
             .OrderBy(pid => pid)
             .ToList();
 
-        if (orderedProductIds.Count > 0)
+        if (!locksAlreadyAcquired)
         {
-            await dbContext.LockProductsForUpdateAsync(orderedProductIds, cancellationToken);
+            if (orderedProductIds.Count > 0)
+            {
+                await dbContext.LockProductsForUpdateAsync(orderedProductIds, cancellationToken);
+            }
+            await dbContext.LockPartnersForUpdateAsync([invoice.CustomerId], cancellationToken);
         }
-        await dbContext.LockPartnersForUpdateAsync([invoice.CustomerId], cancellationToken);
 
         Partner? customer = await dbContext.Partners
             .FirstOrDefaultAsync(p => p.Id == invoice.CustomerId, cancellationToken);
@@ -1433,6 +1569,7 @@ public sealed class SalesInvoiceService(
 
     private async Task<SalesCommitOutcome> FinalizePostedDraftAsync(
         SalesInvoice invoice,
+        decimal alreadyPaid,
         decimal paidAmount,
         PaymentMethod paymentMethod,
         DateTimeOffset paymentDate,
@@ -1452,7 +1589,8 @@ public sealed class SalesInvoiceService(
         invoice.UpdatedAt = now;
         invoice.UpdatedBy = actor;
 
-        if (paidAmount > 0m)
+        decimal additionalPayment = AccountingMath.RoundMoney(paidAmount - alreadyPaid);
+        if (additionalPayment > 0m)
         {
             string receiptCode = await GenerateNextReceiptVoucherCodeAsync(paymentDate, cancellationToken);
             CashVoucher receiptVoucher = new()
@@ -1463,7 +1601,7 @@ public sealed class SalesInvoiceService(
                 PartnerId = customer.Id,
                 ReferenceInvoiceId = invoice.Id,
                 ReferenceInvoiceCode = invoice.Code,
-                Amount = paidAmount,
+                Amount = additionalPayment,
                 PaymentMethod = paymentMethod,
                 VoucherDate = paymentDate.ToUniversalTime(),
                 Description = $"Thu tiền bán hàng hóa đơn {invoice.Code}",
@@ -1473,7 +1611,7 @@ public sealed class SalesInvoiceService(
             };
             dbContext.CashVouchers.Add(receiptVoucher);
 
-            decimal finalReceivable = AccountingMath.RoundMoney(customer.CurrentReceivable - paidAmount);
+            decimal finalReceivable = AccountingMath.RoundMoney(customer.CurrentReceivable - additionalPayment);
             dbContext.DebtTransactions.Add(new DebtTransaction
             {
                 PartnerId = customer.Id,
@@ -1482,7 +1620,7 @@ public sealed class SalesInvoiceService(
                 RefType = DebtRefType.CashVoucher,
                 RefId = receiptVoucher.Id,
                 RefCode = receiptVoucher.Code,
-                AmountChange = -paidAmount,
+                AmountChange = -additionalPayment,
                 BalanceAfter = finalReceivable,
                 Notes = $"Thu tiền bán hàng {invoice.Code} ({receiptVoucher.Code})",
                 CreatedAt = now,
@@ -1778,6 +1916,11 @@ public sealed class SalesInvoiceService(
             .Where(d => d.RefId == invoice.Id && d.RefType == DebtRefType.SalesInvoice)
             .FirstOrDefaultAsync(cancellationToken);
 
+        bool isLedgerPosted = invoiceDebtTx is not null ||
+            await dbContext.InventoryTransactions
+                .AsNoTracking()
+                .AnyAsync(t => t.RefId == invoice.Id && t.RefType == InventoryRefType.Sale, cancellationToken);
+
         decimal oldDebt;
         decimal newDebt;
         if (invoiceDebtTx is not null)
@@ -1910,7 +2053,8 @@ public sealed class SalesInvoiceService(
             invoice.CreatedBy,
             items,
             paymentVouchers,
-            returnCreditAmount);
+            returnCreditAmount,
+            isLedgerPosted);
     }
 
     private async Task<string> GenerateNextInvoiceCodeAsync(DateTimeOffset invoiceDate, CancellationToken cancellationToken)

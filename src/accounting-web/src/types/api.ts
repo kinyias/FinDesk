@@ -740,6 +740,7 @@ export interface SalesInvoiceDetailDto {
   items: SalesInvoiceItemDetailDto[];
   paymentVouchers: SalesInvoicePaymentVoucherDto[];
   returnCreditAmount?: number;
+  isLedgerPosted?: boolean;
 }
 
 export interface SaveSalesInvoiceItemRequest {

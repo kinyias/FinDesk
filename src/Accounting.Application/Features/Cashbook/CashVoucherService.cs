@@ -353,7 +353,9 @@ public sealed class CashVoucherService(
                 .AsNoTracking()
                 .Where(s =>
                     s.CustomerId == partnerId &&
-                    s.Status == InvoiceStatus.Completed &&
+                    (s.Status == InvoiceStatus.Completed ||
+                     (s.Status == InvoiceStatus.Draft &&
+                      dbContext.DebtTransactions.Any(d => d.RefId == s.Id && d.RefType == DebtRefType.SalesInvoice))) &&
                     s.TotalAmount > s.PaidAmount)
                 .OrderBy(s => s.InvoiceDate)
                 .ThenBy(s => s.CreatedAt)
@@ -915,6 +917,22 @@ public sealed class CashVoucherService(
                 throw new NotFoundException("Một hoặc nhiều hóa đơn bán hàng được chọn không tồn tại.");
             }
 
+            HashSet<Guid> postedDraftIds = invoices
+                .Where(inv => inv.Status == InvoiceStatus.Draft)
+                .Select(inv => inv.Id)
+                .ToHashSet();
+
+            if (postedDraftIds.Count > 0)
+            {
+                List<Guid> verifiedPostedDraftIds = await dbContext.DebtTransactions
+                    .AsNoTracking()
+                    .Where(d => postedDraftIds.Contains(d.RefId) && d.RefType == DebtRefType.SalesInvoice)
+                    .Select(d => d.RefId)
+                    .Distinct()
+                    .ToListAsync(cancellationToken);
+                postedDraftIds = verifiedPostedDraftIds.ToHashSet();
+            }
+
             Dictionary<Guid, decimal> returnCredits = await GetSalesReturnCreditsByInvoiceIdsAsync(ids, cancellationToken);
             Dictionary<Guid, SalesInvoice> map = invoices.ToDictionary(x => x.Id);
             foreach (CashVoucherInvoiceAllocationInput item in requested)
@@ -924,9 +942,10 @@ public sealed class CashVoucherService(
                 {
                     throw new BusinessRuleException($"Hóa đơn {inv.Code} không thuộc khách hàng {customer.Name}.");
                 }
-                if (inv.Status != InvoiceStatus.Completed)
+                bool isCollectibleDraft = inv.Status == InvoiceStatus.Draft && postedDraftIds.Contains(inv.Id);
+                if (inv.Status != InvoiceStatus.Completed && !isCollectibleDraft)
                 {
-                    throw new BusinessRuleException($"Chỉ được phân bổ thanh toán vào hóa đơn đã hoàn thành ({inv.Code}).");
+                    throw new BusinessRuleException($"Chỉ được phân bổ thanh toán vào hóa đơn đã hoàn thành hoặc phiếu tạm đã ghi công nợ ({inv.Code}).");
                 }
 
                 decimal returnCredit = returnCredits.GetValueOrDefault(inv.Id);
@@ -957,7 +976,9 @@ public sealed class CashVoucherService(
             List<SalesInvoice> openInvoices = await dbContext.SalesInvoices
                 .Where(s =>
                     s.CustomerId == customer.Id &&
-                    s.Status == InvoiceStatus.Completed &&
+                    (s.Status == InvoiceStatus.Completed ||
+                     (s.Status == InvoiceStatus.Draft &&
+                      dbContext.DebtTransactions.Any(d => d.RefId == s.Id && d.RefType == DebtRefType.SalesInvoice))) &&
                     s.TotalAmount > s.PaidAmount)
                 .OrderBy(s => s.InvoiceDate)
                 .ThenBy(s => s.CreatedAt)
@@ -1131,7 +1152,8 @@ public sealed class CashVoucherService(
 
                 foreach (CashVoucherAllocation alloc in voucher.Allocations.Where(a => a.InvoiceType == "SalesInvoice"))
                 {
-                    if (salesMap.TryGetValue(alloc.InvoiceId, out SalesInvoice? inv) && inv.Status == InvoiceStatus.Completed)
+                    if (salesMap.TryGetValue(alloc.InvoiceId, out SalesInvoice? inv) &&
+                        inv.Status is InvoiceStatus.Completed or InvoiceStatus.Draft)
                     {
                         inv.PaidAmount = Math.Max(0m, AccountingMath.RoundMoney(inv.PaidAmount - alloc.AllocatedAmount));
                         inv.UpdatedAt = now;
@@ -1174,7 +1196,10 @@ public sealed class CashVoucherService(
         if (voucher.Category == VoucherCategory.CustomerDebtCollection)
         {
             SalesInvoice? inv = await dbContext.SalesInvoices
-                .FirstOrDefaultAsync(s => s.Id == voucher.ReferenceInvoiceId.Value && s.Status == InvoiceStatus.Completed, cancellationToken);
+                .FirstOrDefaultAsync(
+                    s => s.Id == voucher.ReferenceInvoiceId.Value &&
+                         (s.Status == InvoiceStatus.Completed || s.Status == InvoiceStatus.Draft),
+                    cancellationToken);
             if (inv is not null)
             {
                 inv.PaidAmount = Math.Max(0m, AccountingMath.RoundMoney(inv.PaidAmount - voucher.Amount));
