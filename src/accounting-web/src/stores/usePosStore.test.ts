@@ -264,4 +264,27 @@ describe('usePosStore & POS calculations', () => {
     expect(tab.items[0].currentStock).toBe(11);
     expect(usePosStore.getState().liveStockByProductId[sampleProduct.id]).toBe(11);
   });
+
+  it('closeTab removes active tab when multiple exist and replaces the last tab with a fresh order', () => {
+    const store = usePosStore.getState();
+    const tab1Id = store.activeTabId;
+    const tab2Id = store.addTab();
+    store.addOrIncrementProduct(tab2Id, sampleProduct, 1);
+
+    // Closing tab2 when 2 tabs exist removes tab2 and activates tab1
+    store.closeTab(tab2Id, vipCustomer);
+    let state = usePosStore.getState();
+    expect(state.tabs).toHaveLength(1);
+    expect(state.activeTabId).toBe(tab1Id);
+
+    // Closing the last remaining tab replaces it with a new empty tab with defaultCustomer
+    const prevCounter = state.nextTabCounter;
+    store.closeTab(tab1Id, vipCustomer);
+    state = usePosStore.getState();
+    expect(state.tabs).toHaveLength(1);
+    expect(state.tabs[0].tabId).not.toBe(tab1Id);
+    expect(state.tabs[0].items).toHaveLength(0);
+    expect(state.tabs[0].customerId).toBe(vipCustomer.id);
+    expect(state.nextTabCounter).toBe(prevCounter + 1);
+  });
 });

@@ -350,7 +350,7 @@ export function PosPage() {
         duration: 5,
       });
 
-      resetTab(activeTab.tabId, walkInCustomer);
+      closeTab(activeTab.tabId, walkInCustomer);
       setSearchText('');
       setSelectedLineKey(null);
       invalidateAfterSale();
@@ -392,7 +392,7 @@ export function PosPage() {
     onSuccess: (saved) => {
       void message.success(`Đã lưu phiếu tạm ${saved.code}.`);
       invalidateAfterSale();
-      resetTab(activeTab.tabId, walkInCustomer);
+      closeTab(activeTab.tabId, walkInCustomer);
       setSearchText('');
       setSelectedLineKey(null);
     },

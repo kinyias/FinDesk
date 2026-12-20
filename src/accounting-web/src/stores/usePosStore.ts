@@ -170,7 +170,7 @@ interface PosStoreState {
   recentRemoteSale: SalesInvoiceCreatedEventDto | null;
 
   addTab: () => string;
-  closeTab: (tabId: string) => void;
+  closeTab: (tabId: string, defaultCustomer?: PartnerDto | null) => void;
   setActiveTab: (tabId: string) => void;
   resetTab: (tabId: string, defaultCustomer?: PartnerDto | null) => void;
 
@@ -238,10 +238,18 @@ export const usePosStore = create<PosStoreState>()(
         return created.tabId;
       },
 
-      closeTab: (tabId) => {
+      closeTab: (tabId, defaultCustomer) => {
         const { tabs, activeTabId, nextTabCounter } = get();
         if (tabs.length <= 1) {
           const fresh = createEmptyOrderTab(nextTabCounter);
+          if (defaultCustomer) {
+            fresh.customerId = defaultCustomer.id;
+            fresh.customerCode = defaultCustomer.code;
+            fresh.customerName = defaultCustomer.name;
+            fresh.customerPhone = defaultCustomer.phone;
+            fresh.customerAddress = defaultCustomer.address;
+            fresh.oldDebt = defaultCustomer.currentReceivable;
+          }
           set({
             tabs: [fresh],
             activeTabId: fresh.tabId,
