@@ -51,6 +51,7 @@ interface LedgerDisplayRow {
   transactionDate: string | null;
   refCode: string | null;
   refTypeLabel: string | null;
+  productSku: string | null;
   description: string;
   lineSubNote: string | null;
   colorOrSpec: string | null;
@@ -60,6 +61,7 @@ interface LedgerDisplayRow {
   increaseAmount: number | null;
   decreaseAmount: number | null;
   runningBalance: number | null;
+  notes: string | null;
 }
 
 function formatShortDate(iso: string | null | undefined): string {
@@ -241,6 +243,14 @@ export function DebtReportPage() {
       ),
     },
     {
+      title: 'Mã hàng',
+      dataIndex: 'productSku',
+      key: 'productSku',
+      width: 112,
+      render: (v: string | null) =>
+        v ? <span className="text-xs font-mono text-slate-600">{v}</span> : null,
+    },
+    {
       title: 'Diễn giải',
       dataIndex: 'notes',
       key: 'notes',
@@ -302,6 +312,7 @@ export function DebtReportPage() {
         transactionDate: null,
         refCode: null,
         refTypeLabel: null,
+        productSku: null,
         description: 'Nợ đầu kỳ',
         lineSubNote: null,
         colorOrSpec: null,
@@ -311,6 +322,7 @@ export function DebtReportPage() {
         increaseAmount: null,
         decreaseAmount: null,
         runningBalance: ledger.openingDebt,
+        notes: null,
       },
     ];
 
@@ -333,6 +345,7 @@ export function DebtReportPage() {
             transactionDate: isFirst ? entry.transactionDate : null,
             refCode: isFirst ? entry.refCode : null,
             refTypeLabel: isFirst ? entry.refTypeLabel : null,
+            productSku: item.productSku || null,
             description: item.productName,
             lineSubNote:
               item.discountAmount > 0 ? `CK dòng: -${formatVnd(item.discountAmount)}` : null,
@@ -343,6 +356,7 @@ export function DebtReportPage() {
             increaseAmount: isIncrease ? item.totalLineAmount : null,
             decreaseAmount: !isIncrease && entry.decreaseAmount > 0 ? item.totalLineAmount : null,
             runningBalance: isFirst ? entry.runningBalance : null,
+            notes: item.notes?.trim() || null,
           });
         });
 
@@ -358,6 +372,7 @@ export function DebtReportPage() {
             transactionDate: null,
             refCode: null,
             refTypeLabel: null,
+            productSku: null,
             description: 'Chiết khấu hóa đơn',
             lineSubNote: null,
             colorOrSpec: null,
@@ -367,6 +382,7 @@ export function DebtReportPage() {
             increaseAmount: isIncrease ? -invDiscount : null,
             decreaseAmount: !isIncrease ? -invDiscount : null,
             runningBalance: null,
+            notes: null,
           });
         }
 
@@ -382,6 +398,7 @@ export function DebtReportPage() {
             transactionDate: null,
             refCode: null,
             refTypeLabel: null,
+            productSku: null,
             description: 'Chi phí nhập thêm',
             lineSubNote: null,
             colorOrSpec: null,
@@ -391,6 +408,7 @@ export function DebtReportPage() {
             increaseAmount: isIncrease ? invExtraCost : null,
             decreaseAmount: !isIncrease ? invExtraCost : null,
             runningBalance: null,
+            notes: null,
           });
         }
 
@@ -409,6 +427,7 @@ export function DebtReportPage() {
           transactionDate: entry.transactionDate,
           refCode: entry.refCode,
           refTypeLabel: entry.refTypeLabel,
+          productSku: null,
           description: entry.notes || entry.refTypeLabel,
           lineSubNote: null,
           colorOrSpec: null,
@@ -418,6 +437,7 @@ export function DebtReportPage() {
           increaseAmount: entry.increaseAmount > 0 ? entry.increaseAmount : null,
           decreaseAmount: entry.decreaseAmount > 0 ? entry.decreaseAmount : null,
           runningBalance: entry.runningBalance,
+          notes: null,
         });
       }
     });
@@ -454,6 +474,14 @@ export function DebtReportPage() {
           </Tooltip>
         );
       },
+    },
+    {
+      title: 'Mã hàng',
+      dataIndex: 'productSku',
+      key: 'productSku',
+      width: 112,
+      render: (v: string | null) =>
+        v ? <span className="text-xs font-mono text-slate-600">{v}</span> : null,
     },
     {
       title: 'Diễn giải',
@@ -580,6 +608,14 @@ export function DebtReportPage() {
           </span>
         );
       },
+    },
+    {
+      title: 'Ghi chú',
+      dataIndex: 'notes',
+      key: 'notes',
+      width: 150,
+      render: (v: string | null) =>
+        v ? <span className="text-xs text-slate-600">{v}</span> : null,
     },
   ];
 
@@ -798,7 +834,7 @@ export function DebtReportPage() {
                 bordered
                 rowKey="rowKey"
                 pagination={false}
-                scroll={{ x: 1020 }}
+                scroll={{ x: 1240 }}
                 dataSource={ledgerDisplayRows}
                 columns={detailedLedgerColumns}
                 locale={{ emptyText: 'Không có chứng từ phát sinh trong khoảng thời gian đã chọn.' }}
@@ -818,24 +854,25 @@ export function DebtReportPage() {
                 }}
                 summary={() => (
                   <Table.Summary.Row className="bg-blue-50 font-bold">
-                    <Table.Summary.Cell index={0} colSpan={7} align="right">
+                    <Table.Summary.Cell index={0} colSpan={8} align="right">
                       <span className="text-xs text-slate-800">CỘNG PHÁT SINH & SỐ DƯ CUỐI KỲ</span>
                     </Table.Summary.Cell>
-                    <Table.Summary.Cell index={7} align="right">
+                    <Table.Summary.Cell index={8} align="right">
                       <span className="tabular-nums text-xs text-slate-900">
                         {formatVnd(ledger.periodIncrease)}
                       </span>
                     </Table.Summary.Cell>
-                    <Table.Summary.Cell index={8} align="right">
+                    <Table.Summary.Cell index={9} align="right">
                       <span className="tabular-nums text-xs text-emerald-700">
                         {formatVnd(ledger.periodDecrease)}
                       </span>
                     </Table.Summary.Cell>
-                    <Table.Summary.Cell index={9} align="right">
+                    <Table.Summary.Cell index={10} align="right">
                       <span className="tabular-nums text-xs text-[#0070F4]">
                         {formatVnd(ledger.closingDebt)}
                       </span>
                     </Table.Summary.Cell>
+                    <Table.Summary.Cell index={11} />
                   </Table.Summary.Row>
                 )}
               />

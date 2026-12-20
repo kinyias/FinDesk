@@ -251,11 +251,15 @@ public sealed class ReportsAndBenchmarkTests(
             IXLWorksheet ws = wb.Worksheet("DoiChieuCongNo");
             Assert.Equal("BẢNG ĐỐI CHIẾU CÔNG NỢ PHẢI THU KHÁCH HÀNG", ws.Cell(1, 1).GetString());
             Assert.Equal("STT", ws.Cell(6, 1).GetString());
-            Assert.Equal("Quy cách", ws.Cell(6, 5).GetString());
-            Assert.Equal("Chủng loại", ws.Cell(6, 6).GetString());
-            Assert.Equal("Nợ đầu kỳ", ws.Cell(7, 4).GetString());
+            Assert.Equal("Mã hàng", ws.Cell(6, 4).GetString());
+            Assert.Equal("Quy cách", ws.Cell(6, 6).GetString());
+            Assert.Equal("Chủng loại", ws.Cell(6, 7).GetString());
+            Assert.Equal("Ghi chú", ws.Cell(6, 13).GetString());
+            Assert.Equal("Nợ đầu kỳ", ws.Cell(7, 5).GetString());
             Assert.Contains(ws.CellsUsed(), c => c.GetString().Contains(product.Name, StringComparison.Ordinal));
+            Assert.Contains(ws.CellsUsed(), c => c.GetString().Contains(product.Sku, StringComparison.Ordinal));
             Assert.Contains(ws.CellsUsed(), c => c.GetString().Contains("Phi 42", StringComparison.Ordinal));
+            Assert.Contains(ws.CellsUsed(), c => c.GetString().Contains("Mã màu 597", StringComparison.Ordinal));
             bool hasSignature = ws.CellsUsed().Any(c => c.GetString().Contains("ĐẠI DIỆN ĐƠN VỊ", StringComparison.Ordinal));
             Assert.True(hasSignature);
         }
