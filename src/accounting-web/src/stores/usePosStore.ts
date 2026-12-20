@@ -46,6 +46,9 @@ export interface PosOrderTab {
   title: string;
   draftInvoiceId: string | null;
   draftInvoiceCode: string | null;
+  draftOriginalQtyByProductId?: Record<string, number>;
+  draftOriginalCustomerId?: string | null;
+  draftOriginalDebtAmount?: number;
   customerId: string | null;
   customerCode: string;
   customerName: string;
@@ -315,6 +318,13 @@ export const usePosStore = create<PosStoreState>()(
               return tab;
             }
             const isSameCustomer = tab.customerId === customer.id;
+            const draftDebtCredit =
+              tab.draftInvoiceId &&
+              tab.draftOriginalCustomerId === customer.id &&
+              (tab.draftOriginalDebtAmount ?? 0) > 0
+                ? (tab.draftOriginalDebtAmount ?? 0)
+                : 0;
+            const effectiveOldDebt = roundMoney(customer.currentReceivable - draftDebtCredit);
             const defaultRecipient = customer.code === 'KH-0000' ? '' : customer.name;
             const defaultPhone = customer.phone || '';
             const defaultAddress = customer.address || '';
@@ -326,7 +336,7 @@ export const usePosStore = create<PosStoreState>()(
               customerName: customer.name,
               customerPhone: customer.phone,
               customerAddress: customer.address,
-              oldDebt: customer.currentReceivable,
+              oldDebt: effectiveOldDebt,
               recipientName: isSameCustomer
                 ? tab.recipientName || defaultRecipient
                 : defaultRecipient,
@@ -456,7 +466,14 @@ export const usePosStore = create<PosStoreState>()(
           created.customerName = detail.customerName;
           created.customerPhone = detail.customerPhone;
           created.customerAddress = partner?.address ?? detail.deliveryAddress;
-          created.oldDebt = partner?.currentReceivable ?? detail.oldDebt;
+          const draftDebt = roundMoney(Math.max(0, detail.totalAmount - detail.paidAmount));
+          const isAlreadyPosted =
+            !partner ||
+            draftDebt === 0 ||
+            Math.abs(partner.currentReceivable - detail.oldDebt) > 0.005;
+          created.draftOriginalCustomerId = detail.customerId;
+          created.draftOriginalDebtAmount = isAlreadyPosted ? draftDebt : 0;
+          created.oldDebt = detail.oldDebt;
           created.invoiceDateIso = detail.invoiceDate;
           created.invoiceDateTouched = true;
           created.recipientName = detail.recipientName ?? '';
@@ -482,6 +499,9 @@ export const usePosStore = create<PosStoreState>()(
             discountValue: item.discountAmount,
             notes: item.notes ?? '',
           }));
+          created.draftOriginalQtyByProductId = isAlreadyPosted
+            ? computeCartQuantityByProductId(created.items)
+            : {};
 
           return {
             tabs: [...state.tabs, created],

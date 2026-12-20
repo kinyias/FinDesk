@@ -310,53 +310,7 @@ function ExpandedSalesRow({
         </div>
 
         <Space size={6} wrap>
-          {detail.status === 'Draft' && (
-            <>
-              <Button
-                size="small"
-                icon={<EditOutlined />}
-                onClick={() => onOpenDraftInPos(detail)}
-              >
-                Mở trên POS
-              </Button>
-              <Button
-                size="small"
-                type="primary"
-                icon={<CheckCircleOutlined />}
-                loading={completing}
-                onClick={() => onQuickCompleteDraft(detail)}
-              >
-                Chốt & Thu tiền
-              </Button>
-              <Popconfirm
-                title="Xóa phiếu tạm này?"
-                onConfirm={() => onDeleteInvoice(detail.id)}
-                okText="Xóa"
-                cancelText="Đóng"
-                disabled={isDateInLockedPeriod(detail.invoiceDate, currentLockDate)}
-              >
-                <Tooltip
-                  title={
-                    isDateInLockedPeriod(detail.invoiceDate, currentLockDate)
-                      ? `Đã khóa sổ đến hết ngày ${formatLockDateVn(currentLockDate)}`
-                      : undefined
-                  }
-                >
-                  <Button
-                    size="small"
-                    danger
-                    icon={<DeleteOutlined />}
-                    loading={deleting}
-                    disabled={isDateInLockedPeriod(detail.invoiceDate, currentLockDate)}
-                  >
-                    Xóa tạm
-                  </Button>
-                </Tooltip>
-              </Popconfirm>
-            </>
-          )}
-
-          {detail.status === 'Completed' && (
+          {(detail.status === 'Draft' || detail.status === 'Completed') && (
             <>
               <Button
                 size="small"
@@ -417,6 +371,58 @@ function ExpandedSalesRow({
               >
                 Xem mẫu
               </Button>
+            </>
+          )}
+
+          {detail.status === 'Draft' && (
+            <>
+              <Button
+                size="small"
+                icon={<EditOutlined />}
+                onClick={() => onOpenDraftInPos(detail)}
+              >
+                Mở trên POS
+              </Button>
+              <Button
+                size="small"
+                type="primary"
+                icon={<CheckCircleOutlined />}
+                loading={completing}
+                onClick={() => onQuickCompleteDraft(detail)}
+              >
+                Chốt & Thu tiền
+              </Button>
+              <Popconfirm
+                title="Xóa phiếu tạm này?"
+                description="Hoàn tồn kho, tính lại giá vốn MAC và đảo công nợ khách hàng đã ghi nhận."
+                onConfirm={() => onDeleteInvoice(detail.id)}
+                okText="Xóa"
+                cancelText="Đóng"
+                disabled={isDateInLockedPeriod(detail.invoiceDate, currentLockDate)}
+              >
+                <Tooltip
+                  title={
+                    isDateInLockedPeriod(detail.invoiceDate, currentLockDate)
+                      ? `Đã khóa sổ đến hết ngày ${formatLockDateVn(currentLockDate)}`
+                      : undefined
+                  }
+                >
+                  <Button
+                    size="small"
+                    danger
+                    icon={<DeleteOutlined />}
+                    loading={deleting}
+                    disabled={isDateInLockedPeriod(detail.invoiceDate, currentLockDate)}
+                  >
+                    Xóa tạm
+                  </Button>
+                </Tooltip>
+              </Popconfirm>
+            </>
+          )}
+
+          {detail.status === 'Completed' && (
+            <>
               <Button
                 size="small"
                 icon={<RollbackOutlined />}

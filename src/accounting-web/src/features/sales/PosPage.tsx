@@ -65,7 +65,7 @@ import type {
   SalesInvoiceDetailDto,
   SaveSalesInvoiceRequest,
 } from '../../types/api';
-import { formatQty, formatUnitPrice, formatVnd } from '../../utils/formatters';
+import { formatQty, formatUnitPrice, formatVnd, roundMoney } from '../../utils/formatters';
 
 interface QuickCustomerFormValues {
   name: string;
@@ -174,10 +174,29 @@ export function PosPage() {
       return;
     }
     const latest = customersQuery.data.find((c) => c.id === activeTab.customerId);
-    if (latest && latest.currentReceivable !== activeTab.oldDebt) {
+    if (!latest) {
+      return;
+    }
+    const draftDebtCredit =
+      activeTab.draftInvoiceId &&
+      activeTab.draftOriginalCustomerId === latest.id &&
+      (activeTab.draftOriginalDebtAmount ?? 0) > 0
+        ? (activeTab.draftOriginalDebtAmount ?? 0)
+        : 0;
+    const expectedOldDebt = roundMoney(latest.currentReceivable - draftDebtCredit);
+    if (expectedOldDebt !== activeTab.oldDebt) {
       setTabCustomer(activeTab.tabId, latest);
     }
-  }, [customersQuery.data, activeTab?.tabId, activeTab?.customerId, activeTab?.oldDebt, setTabCustomer]);
+  }, [
+    customersQuery.data,
+    activeTab?.tabId,
+    activeTab?.customerId,
+    activeTab?.oldDebt,
+    activeTab?.draftInvoiceId,
+    activeTab?.draftOriginalCustomerId,
+    activeTab?.draftOriginalDebtAmount,
+    setTabCustomer,
+  ]);
 
   const searchQuery = useQuery({
     queryKey: ['products-quick-search', searchText.trim()],
@@ -227,9 +246,14 @@ export function PosPage() {
   const searchResults = searchQuery.data ?? [];
 
   const getEffectiveStock = useCallback(
-    (productId: string, fallbackStock: number) =>
-      liveStockByProductId[productId] ?? fallbackStock,
-    [liveStockByProductId],
+    (productId: string, fallbackStock: number) => {
+      const baseStock = liveStockByProductId[productId] ?? fallbackStock;
+      const reservedByDraft = activeTab.draftInvoiceId
+        ? (activeTab.draftOriginalQtyByProductId?.[productId] ?? 0)
+        : 0;
+      return Number((baseStock + reservedByDraft).toFixed(4));
+    },
+    [liveStockByProductId, activeTab.draftInvoiceId, activeTab.draftOriginalQtyByProductId],
   );
 
   const totals = useMemo(() => computeOrderTotals(activeTab), [activeTab]);
@@ -385,12 +409,33 @@ export function PosPage() {
         throw new Error('INVALID_PAYLOAD');
       }
       if (activeTab.draftInvoiceId) {
-        return apiEndpoints.updateSalesDraft(activeTab.draftInvoiceId, payload);
+        return apiEndpoints.updateSalesDraft(activeTab.draftInvoiceId, {
+          ...payload,
+          paidAmount: 0,
+        });
       }
-      return apiEndpoints.createSalesDraft(payload);
+      return apiEndpoints.createSalesDraft({
+        ...payload,
+        paidAmount: 0,
+      });
     },
     onSuccess: (saved) => {
-      void message.success(`Đã lưu phiếu tạm ${saved.code}.`);
+      setLastCompletedInvoice(saved);
+      void message.success({
+        content: (
+          <span>
+            Đã lưu tạm &amp; ghi công nợ <strong>{saved.code}</strong> ({formatVnd(saved.totalAmount)}).{' '}
+            <button
+              type="button"
+              className="underline font-medium text-[#0070F4] ml-1"
+              onClick={() => setPreviewInvoice({ invoice: saved, mode: 'invoice' })}
+            >
+              Xem / In
+            </button>
+          </span>
+        ),
+        duration: 5,
+      });
       invalidateAfterSale();
       closeTab(activeTab.tabId, walkInCustomer);
       setSearchText('');

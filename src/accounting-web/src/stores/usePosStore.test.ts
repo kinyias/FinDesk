@@ -287,4 +287,69 @@ describe('usePosStore & POS calculations', () => {
     expect(state.tabs[0].customerId).toBe(vipCustomer.id);
     expect(state.nextTabCounter).toBe(prevCounter + 1);
   });
+
+  it('tracks original draft quantities and debt when loading a posted draft into POS', () => {
+    const store = usePosStore.getState();
+    store.loadDraftIntoTab(
+      {
+        id: 'draft-posted-1',
+        code: 'HD-POSTED-001',
+        customerId: vipCustomer.id,
+        customerCode: vipCustomer.code,
+        customerName: vipCustomer.name,
+        customerPhone: vipCustomer.phone,
+        invoiceDate: '2026-12-01T09:00:00Z',
+        recipientName: null,
+        deliveryPhone: null,
+        deliveryAddress: null,
+        subTotal: 500_000,
+        discount: 0,
+        totalAmount: 500_000,
+        paidAmount: 0,
+        oldDebt: 1_500_000,
+        newDebt: 2_000_000,
+        status: 'Draft',
+        notes: null,
+        cancelReason: null,
+        cancelledAt: null,
+        cancelledBy: null,
+        createdAt: '2026-12-01T09:00:00Z',
+        createdBy: 'sales',
+        items: [
+          {
+            id: 'line-1',
+            productId: sampleProduct.id,
+            productSku: sampleProduct.sku,
+            productName: sampleProduct.name,
+            unitName: sampleProduct.unitName,
+            specification: null,
+            quantity: 5,
+            unitPrice: 100_000,
+            discountAmount: 0,
+            totalLineAmount: 500_000,
+            notes: null,
+            currentStock: 0,
+          },
+        ],
+        paymentVouchers: [],
+      },
+      { ...vipCustomer, currentReceivable: 2_000_000 },
+    );
+
+    let tab = usePosStore.getState().tabs.find((t) => t.draftInvoiceId === 'draft-posted-1')!;
+    expect(tab.oldDebt).toBe(1_500_000);
+    expect(tab.draftOriginalDebtAmount).toBe(500_000);
+    expect(tab.draftOriginalQtyByProductId).toEqual({ [sampleProduct.id]: 5 });
+
+    // Refetching the same customer keeps oldDebt excluding this draft's posted amount
+    store.setTabCustomer(tab.tabId, { ...vipCustomer, currentReceivable: 2_000_000 });
+    tab = usePosStore.getState().tabs.find((t) => t.draftInvoiceId === 'draft-posted-1')!;
+    expect(tab.oldDebt).toBe(1_500_000);
+
+    // Switching to another customer uses that customer's full currentReceivable
+    const otherCustomer: PartnerDto = { ...vipCustomer, id: 'cust-other', code: 'KH-0099', currentReceivable: 300_000 };
+    store.setTabCustomer(tab.tabId, otherCustomer);
+    tab = usePosStore.getState().tabs.find((t) => t.draftInvoiceId === 'draft-posted-1')!;
+    expect(tab.oldDebt).toBe(300_000);
+  });
 });
