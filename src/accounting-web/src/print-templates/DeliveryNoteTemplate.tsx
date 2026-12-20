@@ -42,18 +42,18 @@ export function DeliveryNoteTemplate({ data, paperSize = 'A5' }: DeliveryNoteTem
       </div>
 
       <h2 className="fd-doc-title">PHIẾU GIAO HÀNG</h2>
-      <div
-        style={{
-          textAlign: 'center',
-          fontSize: isK80 ? '9.5px' : '11px',
-          color: '#475569',
-          marginBottom: '8px',
-        }}
-      >
-        {isK80
-          ? `Số: ${data.code} · ${formatDateTime(data.invoiceDate)}`
-          : '(Bản kiểm đếm kho & giao nhận — Không hiển thị giá)'}
-      </div>
+      {isK80 && (
+        <div
+          style={{
+            textAlign: 'center',
+            fontSize: '9.5px',
+            color: '#475569',
+            marginBottom: '8px',
+          }}
+        >
+          {`Số: ${data.code} · ${formatDateTime(data.invoiceDate)}`}
+        </div>
+      )}
 
       <div className="fd-meta-grid">
         <div>

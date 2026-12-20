@@ -240,11 +240,47 @@ public sealed class DebtReportRepository(
                 },
                 cancellationToken: cancellationToken));
 
+        List<DebtLedgerRawRow> rawList = rawEntries.AsList();
+
+        List<Guid> salesInvoiceIds = [];
+        List<Guid> purchaseInvoiceIds = [];
+        List<Guid> salesReturnIds = [];
+        List<Guid> purchaseReturnIds = [];
+
+        foreach (DebtLedgerRawRow row in rawList)
+        {
+            DebtRefType refType = Enum.Parse<DebtRefType>(row.RefType, ignoreCase: true);
+            switch (refType)
+            {
+                case DebtRefType.SalesInvoice:
+                    salesInvoiceIds.Add(row.RefId);
+                    break;
+                case DebtRefType.PurchaseInvoice:
+                    purchaseInvoiceIds.Add(row.RefId);
+                    break;
+                case DebtRefType.SalesReturn:
+                    salesReturnIds.Add(row.RefId);
+                    break;
+                case DebtRefType.PurchaseReturn:
+                    purchaseReturnIds.Add(row.RefId);
+                    break;
+            }
+        }
+
+        Dictionary<(DebtRefType RefType, Guid RefId), InvoiceDetailBundle> invoiceDetails =
+            await LoadDocumentDetailsAsync(
+                conn,
+                salesInvoiceIds,
+                purchaseInvoiceIds,
+                salesReturnIds,
+                purchaseReturnIds,
+                cancellationToken);
+
         List<DebtLedgerEntryDto> entries = [];
         decimal periodIncrease = 0m;
         decimal periodDecrease = 0m;
 
-        foreach (DebtLedgerRawRow row in rawEntries)
+        foreach (DebtLedgerRawRow row in rawList)
         {
             DebtRefType refType = Enum.Parse<DebtRefType>(row.RefType, ignoreCase: true);
             decimal change = AccountingMath.RoundMoney(row.AmountChange);
@@ -253,6 +289,8 @@ public sealed class DebtReportRepository(
 
             periodIncrease = AccountingMath.RoundMoney(periodIncrease + inc);
             periodDecrease = AccountingMath.RoundMoney(periodDecrease + dec);
+
+            invoiceDetails.TryGetValue((refType, row.RefId), out InvoiceDetailBundle? detail);
 
             entries.Add(new DebtLedgerEntryDto(
                 row.Id,
@@ -266,7 +304,10 @@ public sealed class DebtReportRepository(
                 change,
                 AccountingMath.RoundMoney(row.RunningBalance),
                 row.Notes,
-                row.CreatedBy));
+                row.CreatedBy,
+                detail?.Discount ?? 0m,
+                detail?.ExtraCost ?? 0m,
+                detail?.Items));
         }
 
         decimal closingDebt = AccountingMath.RoundMoney(openingDebt + periodIncrease - periodDecrease);
@@ -362,6 +403,188 @@ public sealed class DebtReportRepository(
         public string Name { get; init; } = string.Empty;
         public string? Phone { get; init; }
         public string? Address { get; init; }
+    }
+
+    private static async Task<Dictionary<(DebtRefType RefType, Guid RefId), InvoiceDetailBundle>> LoadDocumentDetailsAsync(
+        DbConnection conn,
+        List<Guid> salesInvoiceIds,
+        List<Guid> purchaseInvoiceIds,
+        List<Guid> salesReturnIds,
+        List<Guid> purchaseReturnIds,
+        CancellationToken cancellationToken)
+    {
+        Dictionary<(DebtRefType RefType, Guid RefId), InvoiceDetailBundle> result = [];
+
+        if (salesInvoiceIds.Count > 0)
+        {
+            const string salesSql = """
+                SELECT i."SalesInvoiceId" AS "DocId",
+                       inv."Discount" AS "InvoiceDiscount",
+                       CAST(0 AS numeric(18, 2)) AS "InvoiceExtraCost",
+                       i."Id",
+                       i."ProductId",
+                       p."Sku" AS "ProductSku",
+                       p."Name" AS "ProductName",
+                       COALESCE(u."Name", '') AS "UnitName",
+                       p."Specification",
+                       i."Quantity",
+                       i."UnitPrice",
+                       i."DiscountAmount",
+                       i."TotalLineAmount",
+                       i."Notes"
+                FROM "SalesInvoiceItems" i
+                INNER JOIN "SalesInvoices" inv ON inv."Id" = i."SalesInvoiceId"
+                INNER JOIN "Products" p ON p."Id" = i."ProductId"
+                LEFT JOIN "Units" u ON u."Id" = p."UnitId"
+                WHERE i."SalesInvoiceId" = ANY(@Ids)
+                ORDER BY i."SalesInvoiceId", i."Id";
+                """;
+            IEnumerable<DocumentItemRawRow> rows = await conn.QueryAsync<DocumentItemRawRow>(
+                new CommandDefinition(salesSql, new { Ids = salesInvoiceIds.Distinct().ToArray() }, cancellationToken: cancellationToken));
+            AppendGroupedItems(result, DebtRefType.SalesInvoice, rows);
+        }
+
+        if (purchaseInvoiceIds.Count > 0)
+        {
+            const string purchaseSql = """
+                SELECT i."PurchaseInvoiceId" AS "DocId",
+                       inv."Discount" AS "InvoiceDiscount",
+                       inv."ExtraCost" AS "InvoiceExtraCost",
+                       i."Id",
+                       i."ProductId",
+                       p."Sku" AS "ProductSku",
+                       p."Name" AS "ProductName",
+                       COALESCE(u."Name", '') AS "UnitName",
+                       p."Specification",
+                       i."Quantity",
+                       i."UnitPrice",
+                       i."DiscountAmount",
+                       i."TotalLineAmount",
+                       i."Notes"
+                FROM "PurchaseInvoiceItems" i
+                INNER JOIN "PurchaseInvoices" inv ON inv."Id" = i."PurchaseInvoiceId"
+                INNER JOIN "Products" p ON p."Id" = i."ProductId"
+                LEFT JOIN "Units" u ON u."Id" = p."UnitId"
+                WHERE i."PurchaseInvoiceId" = ANY(@Ids)
+                ORDER BY i."PurchaseInvoiceId", i."Id";
+                """;
+            IEnumerable<DocumentItemRawRow> rows = await conn.QueryAsync<DocumentItemRawRow>(
+                new CommandDefinition(purchaseSql, new { Ids = purchaseInvoiceIds.Distinct().ToArray() }, cancellationToken: cancellationToken));
+            AppendGroupedItems(result, DebtRefType.PurchaseInvoice, rows);
+        }
+
+        if (salesReturnIds.Count > 0)
+        {
+            const string salesReturnSql = """
+                SELECT i."SalesReturnId" AS "DocId",
+                       CAST(0 AS numeric(18, 2)) AS "InvoiceDiscount",
+                       CAST(0 AS numeric(18, 2)) AS "InvoiceExtraCost",
+                       i."Id",
+                       i."ProductId",
+                       p."Sku" AS "ProductSku",
+                       p."Name" AS "ProductName",
+                       COALESCE(u."Name", '') AS "UnitName",
+                       p."Specification",
+                       i."Quantity",
+                       i."UnitPrice",
+                       CAST(0 AS numeric(18, 2)) AS "DiscountAmount",
+                       i."TotalLineAmount",
+                       i."Notes"
+                FROM "SalesReturnItems" i
+                INNER JOIN "Products" p ON p."Id" = i."ProductId"
+                LEFT JOIN "Units" u ON u."Id" = p."UnitId"
+                WHERE i."SalesReturnId" = ANY(@Ids)
+                ORDER BY i."SalesReturnId", i."Id";
+                """;
+            IEnumerable<DocumentItemRawRow> rows = await conn.QueryAsync<DocumentItemRawRow>(
+                new CommandDefinition(salesReturnSql, new { Ids = salesReturnIds.Distinct().ToArray() }, cancellationToken: cancellationToken));
+            AppendGroupedItems(result, DebtRefType.SalesReturn, rows);
+        }
+
+        if (purchaseReturnIds.Count > 0)
+        {
+            const string purchaseReturnSql = """
+                SELECT i."PurchaseReturnId" AS "DocId",
+                       CAST(0 AS numeric(18, 2)) AS "InvoiceDiscount",
+                       CAST(0 AS numeric(18, 2)) AS "InvoiceExtraCost",
+                       i."Id",
+                       i."ProductId",
+                       p."Sku" AS "ProductSku",
+                       p."Name" AS "ProductName",
+                       COALESCE(u."Name", '') AS "UnitName",
+                       p."Specification",
+                       i."Quantity",
+                       i."ReturnUnitCost" AS "UnitPrice",
+                       CAST(0 AS numeric(18, 2)) AS "DiscountAmount",
+                       i."TotalLineAmount",
+                       i."Notes"
+                FROM "PurchaseReturnItems" i
+                INNER JOIN "Products" p ON p."Id" = i."ProductId"
+                LEFT JOIN "Units" u ON u."Id" = p."UnitId"
+                WHERE i."PurchaseReturnId" = ANY(@Ids)
+                ORDER BY i."PurchaseReturnId", i."Id";
+                """;
+            IEnumerable<DocumentItemRawRow> rows = await conn.QueryAsync<DocumentItemRawRow>(
+                new CommandDefinition(purchaseReturnSql, new { Ids = purchaseReturnIds.Distinct().ToArray() }, cancellationToken: cancellationToken));
+            AppendGroupedItems(result, DebtRefType.PurchaseReturn, rows);
+        }
+
+        return result;
+    }
+
+    private static void AppendGroupedItems(
+        Dictionary<(DebtRefType RefType, Guid RefId), InvoiceDetailBundle> target,
+        DebtRefType refType,
+        IEnumerable<DocumentItemRawRow> rows)
+    {
+        foreach (DocumentItemRawRow r in rows)
+        {
+            (DebtRefType, Guid) key = (refType, r.DocId);
+            if (!target.TryGetValue(key, out InvoiceDetailBundle? bundle))
+            {
+                bundle = new InvoiceDetailBundle(
+                    AccountingMath.RoundMoney(r.InvoiceDiscount),
+                    AccountingMath.RoundMoney(r.InvoiceExtraCost),
+                    []);
+                target[key] = bundle;
+            }
+
+            bundle.Items.Add(new DebtLedgerInvoiceItemDto(
+                r.Id,
+                r.ProductId,
+                r.ProductSku,
+                r.ProductName,
+                r.UnitName,
+                r.Specification,
+                r.Quantity,
+                r.UnitPrice,
+                AccountingMath.RoundMoney(r.DiscountAmount),
+                AccountingMath.RoundMoney(r.TotalLineAmount),
+                r.Notes));
+        }
+    }
+
+    private sealed record InvoiceDetailBundle(
+        decimal Discount,
+        decimal ExtraCost,
+        List<DebtLedgerInvoiceItemDto> Items);
+
+    private sealed class DocumentItemRawRow
+    {
+        public Guid DocId { get; init; }
+        public decimal InvoiceDiscount { get; init; }
+        public decimal InvoiceExtraCost { get; init; }
+        public Guid Id { get; init; }
+        public Guid ProductId { get; init; }
+        public string ProductSku { get; init; } = string.Empty;
+        public string ProductName { get; init; } = string.Empty;
+        public string UnitName { get; init; } = string.Empty;
+        public string? Specification { get; init; }
+        public decimal Quantity { get; init; }
+        public decimal UnitPrice { get; init; }
+        public decimal DiscountAmount { get; init; }
+        public decimal TotalLineAmount { get; init; }
+        public string? Notes { get; init; }
     }
 
     private sealed class DebtLedgerRawRow

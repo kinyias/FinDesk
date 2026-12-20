@@ -63,6 +63,41 @@ body,
   padding: 12px 16px !important;
 }
 
+.findesk-debt-detail-table .ant-table-thead > tr > th {
+  background-color: #0070f4 !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+  font-size: 12px !important;
+  padding: 7px 8px !important;
+  white-space: nowrap;
+}
+
+.findesk-debt-detail-table .ant-table-tbody > tr > td {
+  padding: 6px 8px !important;
+  font-size: 12.5px !important;
+  border-color: #cbd5e1 !important;
+}
+
+.findesk-debt-detail-table .ant-table-tbody > tr.fd-group-alt > td {
+  background-color: #edf2f7;
+}
+
+.findesk-debt-detail-table .ant-table-tbody > tr.fd-group-opening > td {
+  background-color: #f8fafc;
+}
+
+.findesk-debt-detail-table .ant-table-tbody > tr.fd-group-first > td {
+  border-top: 1px solid #64748b !important;
+}
+
+.findesk-debt-detail-table .ant-table-tbody > tr.fd-group-last > td {
+  border-bottom: 1px solid #64748b !important;
+}
+
+.findesk-debt-detail-table .ant-table-tbody > tr:hover > td {
+  background-color: #e0f2fe !important;
+}
+
 /* Crisp focus ring for keyboard navigation */
 button:focus-visible,
 a:focus-visible,

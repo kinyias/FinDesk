@@ -100,8 +100,14 @@ public sealed class DebtReportExcelExporter(IDebtReportService debtReportService
     {
         PartnerDebtLedgerResponse ledger = await debtReportService.GetPartnerLedgerAsync(
             partnerId, debtType, fromDate, toDate, cancellationToken);
-        ExcelExportGuard.EnsureRowLimit(ledger.Entries.Count, "Sổ chi tiết công nợ đối tác");
 
+        int estimatedRows = ledger.Entries.Sum(e =>
+            e.Items is { Count: > 0 }
+                ? e.Items.Count + (e.InvoiceDiscount > 0m ? 1 : 0) + (e.InvoiceExtraCost > 0m ? 1 : 0)
+                : 1);
+        ExcelExportGuard.EnsureRowLimit(estimatedRows, "Sổ chi tiết công nợ đối tác");
+
+        const int totalCols = 11;
         using XLWorkbook workbook = new();
         IXLWorksheet ws = workbook.Worksheets.Add("DoiChieuCongNo");
 
@@ -110,32 +116,39 @@ public sealed class DebtReportExcelExporter(IDebtReportService debtReportService
             : "BẢNG ĐỐI CHIẾU CÔNG NỢ PHẢI TRẢ NHÀ CUNG CẤP";
 
         ws.Cell(1, 1).Value = docTitle;
-        ws.Range(1, 1, 1, 7).Merge();
+        ws.Range(1, 1, 1, totalCols).Merge();
         ws.Cell(1, 1).Style.Font.Bold = true;
         ws.Cell(1, 1).Style.Font.FontSize = 14;
         ws.Cell(1, 1).Style.Font.FontColor = XLColor.FromHtml("#0052CC");
         ws.Cell(1, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
 
         ws.Cell(2, 1).Value = $"Đối tác: {ledger.PartnerCode} — {ledger.PartnerName}";
-        ws.Range(2, 1, 2, 7).Merge();
+        ws.Range(2, 1, 2, totalCols).Merge();
         ws.Cell(2, 1).Style.Font.Bold = true;
 
         ws.Cell(3, 1).Value = $"SĐT: {ledger.Phone ?? "—"} · Địa chỉ: {ledger.Address ?? "—"}";
-        ws.Range(3, 1, 3, 7).Merge();
+        ws.Range(3, 1, 3, totalCols).Merge();
 
         ws.Cell(4, 1).Value =
             $"Kỳ đối chiếu: {ledger.FromDate.ToVietnamTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} đến {ledger.ToDate.ToVietnamTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}";
-        ws.Range(4, 1, 4, 7).Merge();
+        ws.Range(4, 1, 4, totalCols).Merge();
         ws.Cell(4, 1).Style.Font.Italic = true;
+
+        string increaseHeader = debtType == DebtType.Receivable ? "Phát sinh nợ" : "Phát sinh tăng";
+        string decreaseHeader = debtType == DebtType.Receivable ? "Phát sinh có" : "Phát sinh giảm";
 
         string[] headers =
         [
-            "Ngày chứng từ",
+            "STT",
+            "Ngày",
             "Mã chứng từ",
-            "Loại nghiệp vụ",
             "Diễn giải",
-            "Phát sinh tăng",
-            "Phát sinh giảm",
+            "Quy cách",
+            "Chủng loại",
+            "Số lượng",
+            "Đơn giá",
+            increaseHeader,
+            decreaseHeader,
             "Số dư lũy kế"
         ];
 
@@ -147,57 +160,194 @@ public sealed class DebtReportExcelExporter(IDebtReportService debtReportService
             cell.Style.Font.Bold = true;
             cell.Style.Font.FontColor = XLColor.White;
             cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#0070F4");
-            cell.Style.Alignment.Horizontal = c >= 4 ? XLAlignmentHorizontalValues.Right : XLAlignmentHorizontalValues.Left;
+            cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+            cell.Style.Alignment.Horizontal = c switch
+            {
+                0 or 1 or 5 => XLAlignmentHorizontalValues.Center,
+                >= 6 => XLAlignmentHorizontalValues.Right,
+                _ => XLAlignmentHorizontalValues.Left
+            };
         }
 
+        ws.Row(headerRow).Height = 22;
+
+        // Dòng số dư đầu kỳ
         int row = headerRow + 1;
-        ws.Cell(row, 1).Value = ledger.FromDate.ToVietnamTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
-        ws.Cell(row, 2).Value = "ĐẦU KỲ";
-        ws.Cell(row, 3).Value = "Số dư nợ đầu kỳ";
-        ws.Cell(row, 4).Value = "Số dư chuyển sang từ kỳ trước";
-        WriteMoneyCell(ws.Cell(row, 7), ledger.OpeningDebt, bold: true);
-        ws.Range(row, 1, row, 7).Style.Fill.BackgroundColor = XLColor.FromHtml("#F8FAFC");
+        ws.Cell(row, 4).Value = "Nợ đầu kỳ";
+        ws.Cell(row, 4).Style.Font.Bold = true;
+        ws.Cell(row, 4).Style.Font.Italic = true;
+        ws.Cell(row, 4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        WriteMoneyCell(ws.Cell(row, 11), ledger.OpeningDebt, bold: true);
+        ws.Range(row, 1, row, totalCols).Style.Fill.BackgroundColor = XLColor.FromHtml("#F8FAFC");
         row++;
 
-        foreach (DebtLedgerEntryDto entry in ledger.Entries)
+        XLColor altGroupFill = XLColor.FromHtml("#EDF2F7");
+        XLColor whiteFill = XLColor.White;
+        XLColor groupBorderColor = XLColor.FromHtml("#94A3B8");
+        XLColor innerBorderColor = XLColor.FromHtml("#CBD5E1");
+
+        for (int i = 0; i < ledger.Entries.Count; i++)
         {
-            ws.Cell(row, 1).Value = entry.TransactionDate.ToVietnamTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
-            ws.Cell(row, 2).Value = entry.RefCode;
-            ws.Cell(row, 3).Value = entry.RefTypeLabel;
-            ws.Cell(row, 4).Value = entry.Notes ?? "—";
-            WriteMoneyCell(ws.Cell(row, 5), entry.IncreaseAmount);
-            WriteMoneyCell(ws.Cell(row, 6), entry.DecreaseAmount);
-            WriteMoneyCell(ws.Cell(row, 7), entry.RunningBalance, bold: true);
-            row++;
+            DebtLedgerEntryDto entry = ledger.Entries[i];
+            int groupStartRow = row;
+            XLColor bgColor = i % 2 == 1 ? altGroupFill : whiteFill;
+            bool isIncreaseEntry = entry.IncreaseAmount > 0m;
+            bool hasItems = entry.Items is { Count: > 0 };
+
+            if (hasItems)
+            {
+                foreach (DebtLedgerInvoiceItemDto item in entry.Items!)
+                {
+                    bool isFirst = row == groupStartRow;
+                    if (isFirst)
+                    {
+                        WriteEntryGroupLeadCells(ws, row, i + 1, entry);
+                    }
+
+                    string description = item.DiscountAmount > 0m
+                        ? $"{item.ProductName} (CK dòng: {item.DiscountAmount.ToString("#,##0", CultureInfo.InvariantCulture)})"
+                        : item.ProductName;
+
+                    ws.Cell(row, 4).Value = description;
+                    ws.Cell(row, 5).Value = item.Specification?.Trim() ?? string.Empty;
+                    ws.Cell(row, 5).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                    ws.Cell(row, 6).Value = item.UnitName;
+                    ws.Cell(row, 6).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+                    IXLCell qtyCell = ws.Cell(row, 7);
+                    qtyCell.Value = item.Quantity;
+                    qtyCell.Style.NumberFormat.Format = item.Quantity == decimal.Truncate(item.Quantity)
+                        ? "#,##0"
+                        : "#,##0.####";
+                    qtyCell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+
+                    WriteMoneyCell(ws.Cell(row, 8), item.UnitPrice);
+
+                    if (isIncreaseEntry)
+                    {
+                        WriteMoneyCell(ws.Cell(row, 9), item.TotalLineAmount);
+                    }
+                    else if (entry.DecreaseAmount > 0m)
+                    {
+                        WriteMoneyCell(ws.Cell(row, 10), item.TotalLineAmount);
+                    }
+
+                    row++;
+                }
+
+                if (entry.InvoiceDiscount > 0m)
+                {
+                    ws.Cell(row, 4).Value = "Chiết khấu hóa đơn";
+                    ws.Cell(row, 4).Style.Font.Italic = true;
+                    ws.Cell(row, 4).Style.Font.FontColor = XLColor.FromHtml("#475569");
+                    int amountCol = isIncreaseEntry ? 9 : 10;
+                    WriteMoneyCell(ws.Cell(row, amountCol), -entry.InvoiceDiscount);
+                    row++;
+                }
+
+                if (entry.InvoiceExtraCost > 0m)
+                {
+                    ws.Cell(row, 4).Value = "Chi phí nhập thêm";
+                    ws.Cell(row, 4).Style.Font.Italic = true;
+                    ws.Cell(row, 4).Style.Font.FontColor = XLColor.FromHtml("#475569");
+                    int amountCol = isIncreaseEntry ? 9 : 10;
+                    WriteMoneyCell(ws.Cell(row, amountCol), entry.InvoiceExtraCost);
+                    row++;
+                }
+            }
+            else
+            {
+                WriteEntryGroupLeadCells(ws, row, i + 1, entry);
+                ws.Cell(row, 4).Value = !string.IsNullOrWhiteSpace(entry.Notes)
+                    ? entry.Notes
+                    : entry.RefTypeLabel;
+
+                if (entry.IncreaseAmount > 0m)
+                {
+                    WriteMoneyCell(ws.Cell(row, 9), entry.IncreaseAmount);
+                }
+                if (entry.DecreaseAmount > 0m)
+                {
+                    WriteMoneyCell(ws.Cell(row, 10), entry.DecreaseAmount);
+                }
+
+                row++;
+            }
+
+            int groupEndRow = row - 1;
+            IXLRange groupRange = ws.Range(groupStartRow, 1, groupEndRow, totalCols);
+            groupRange.Style.Fill.BackgroundColor = bgColor;
+            groupRange.Style.Border.TopBorder = XLBorderStyleValues.Thin;
+            groupRange.Style.Border.TopBorderColor = groupBorderColor;
+            groupRange.Style.Border.BottomBorder = XLBorderStyleValues.Thin;
+            groupRange.Style.Border.BottomBorderColor = groupBorderColor;
+            groupRange.Style.Border.InsideBorder = XLBorderStyleValues.Hair;
+            groupRange.Style.Border.InsideBorderColor = innerBorderColor;
         }
 
         ws.Cell(row, 1).Value = "CỘNG PHÁT SINH & SỐ DƯ CUỐI KỲ";
-        ws.Range(row, 1, row, 4).Merge();
+        ws.Range(row, 1, row, 8).Merge();
         ws.Cell(row, 1).Style.Font.Bold = true;
-        WriteMoneyCell(ws.Cell(row, 5), ledger.PeriodIncrease, bold: true);
-        WriteMoneyCell(ws.Cell(row, 6), ledger.PeriodDecrease, bold: true);
-        WriteMoneyCell(ws.Cell(row, 7), ledger.ClosingDebt, bold: true);
-        ws.Range(row, 1, row, 7).Style.Fill.BackgroundColor = XLColor.FromHtml("#EFF6FF");
+        ws.Cell(row, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+        WriteMoneyCell(ws.Cell(row, 9), ledger.PeriodIncrease, bold: true);
+        WriteMoneyCell(ws.Cell(row, 10), ledger.PeriodDecrease, bold: true);
+        WriteMoneyCell(ws.Cell(row, 11), ledger.ClosingDebt, bold: true);
+        ws.Range(row, 1, row, totalCols).Style.Fill.BackgroundColor = XLColor.FromHtml("#EFF6FF");
 
-        ws.Range(headerRow, 1, row, 7).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
-        ws.Range(headerRow, 1, row, 7).Style.Border.InsideBorder = XLBorderStyleValues.Hair;
+        IXLRange tableRange = ws.Range(headerRow, 1, row, totalCols);
+        tableRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+        tableRange.Style.Border.OutsideBorderColor = groupBorderColor;
+        for (int c = 1; c < totalCols; c++)
+        {
+            IXLRange colRange = ws.Range(headerRow, c, row, c);
+            colRange.Style.Border.RightBorder = XLBorderStyleValues.Thin;
+            colRange.Style.Border.RightBorderColor = innerBorderColor;
+        }
 
         int sigRow = row + 2;
         ws.Cell(sigRow, 1).Value = "ĐẠI DIỆN ĐƠN VỊ (Ký, ghi rõ họ tên)";
-        ws.Range(sigRow, 1, sigRow, 3).Merge();
+        ws.Range(sigRow, 1, sigRow, 4).Merge();
         ws.Cell(sigRow, 1).Style.Font.Bold = true;
         ws.Cell(sigRow, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
 
-        ws.Cell(sigRow, 5).Value = "XÁC NHẬN CỦA ĐỐI TÁC (Ký, ghi rõ họ tên)";
-        ws.Range(sigRow, 5, sigRow, 7).Merge();
-        ws.Cell(sigRow, 5).Style.Font.Bold = true;
-        ws.Cell(sigRow, 5).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        ws.Cell(sigRow, 8).Value = "XÁC NHẬN CỦA ĐỐI TÁC (Ký, ghi rõ họ tên)";
+        ws.Range(sigRow, 8, sigRow, totalCols).Merge();
+        ws.Cell(sigRow, 8).Style.Font.Bold = true;
+        ws.Cell(sigRow, 8).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
 
-        ExcelExportGuard.AutoAdjustColumnsIfSafe(ws, ledger.Entries.Count, 7, 10.0, 48.0);
+        ExcelExportGuard.AutoAdjustColumnsIfSafe(ws, estimatedRows, totalCols, 8.0, 48.0);
+        ws.Column(1).Width = Math.Max(ws.Column(1).Width, 6.0);
+        ws.Column(2).Width = Math.Max(ws.Column(2).Width, 12.0);
+        ws.Column(3).Width = Math.Max(ws.Column(3).Width, 16.0);
+        ws.Column(4).Width = Math.Max(ws.Column(4).Width, 34.0);
+        ws.Column(5).Width = Math.Max(ws.Column(5).Width, 16.0);
+        ws.Column(6).Width = Math.Max(ws.Column(6).Width, 10.0);
 
         using MemoryStream ms = new();
         workbook.SaveAs(ms);
         return ms.ToArray();
+    }
+
+    private static void WriteEntryGroupLeadCells(
+        IXLWorksheet ws,
+        int row,
+        int stt,
+        DebtLedgerEntryDto entry)
+    {
+        IXLCell sttCell = ws.Cell(row, 1);
+        sttCell.Value = stt;
+        sttCell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+        IXLCell dateCell = ws.Cell(row, 2);
+        dateCell.Value = entry.TransactionDate.ToVietnamTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+        dateCell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+        IXLCell refCell = ws.Cell(row, 3);
+        refCell.Value = entry.RefCode;
+        refCell.Style.Font.FontColor = XLColor.FromHtml("#0052CC");
+        refCell.Style.Font.Bold = true;
+
+        WriteMoneyCell(ws.Cell(row, 11), entry.RunningBalance, bold: true);
     }
 
     private static void WriteMoneyCell(IXLCell cell, decimal value, bool bold = false)

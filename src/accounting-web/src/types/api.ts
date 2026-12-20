@@ -923,6 +923,20 @@ export interface DebtSummaryReportResponse {
   items: DebtSummaryRowDto[];
 }
 
+export interface DebtLedgerInvoiceItemDto {
+  id: string;
+  productId: string;
+  productSku: string;
+  productName: string;
+  unitName: string;
+  specification: string | null;
+  quantity: number;
+  unitPrice: number;
+  discountAmount: number;
+  totalLineAmount: number;
+  notes: string | null;
+}
+
 export interface DebtLedgerEntryDto {
   id: string;
   transactionDate: string;
@@ -936,6 +950,9 @@ export interface DebtLedgerEntryDto {
   runningBalance: number;
   notes: string | null;
   createdBy: string;
+  invoiceDiscount?: number;
+  invoiceExtraCost?: number;
+  items?: DebtLedgerInvoiceItemDto[] | null;
 }
 
 export interface PartnerDebtLedgerResponse {

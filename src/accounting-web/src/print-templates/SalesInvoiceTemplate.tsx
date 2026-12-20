@@ -60,18 +60,6 @@ export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTem
       </div>
 
       <h2 className="fd-doc-title">{isQuotation ? 'BẢNG BÁO GIÁ' : 'HÓA ĐƠN BÁN HÀNG'}</h2>
-      {isQuotation && !isK80 && (
-        <div
-          style={{
-            textAlign: 'center',
-            fontSize: '11px',
-            color: '#475569',
-            marginBottom: '6px',
-          }}
-        >
-          (Báo giá tham khảo trước khi thanh toán)
-        </div>
-      )}
       {isK80 && (
         <div
           style={{

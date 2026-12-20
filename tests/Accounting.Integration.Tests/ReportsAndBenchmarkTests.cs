@@ -110,7 +110,7 @@ public sealed class ReportsAndBenchmarkTests(
         SalesInvoiceDetailDto hd2 = await PostJsonAsync<SalesInvoiceDetailDto>(adminClient, "/api/sales-invoices/complete",
             new SaveSalesInvoiceRequest(
                 customer.Id, fromDate.AddDays(3).AddHours(10), null, null, null, 0m, 160_000m, PaymentMethod.BankTransfer, "HD trong kỳ",
-                [new SaveSalesInvoiceItemRequest(product.Id, 6m, 160_000m, 0m)]));
+                [new SaveSalesInvoiceItemRequest(product.Id, 6m, 160_000m, 0m, "Mã màu 597")]));
 
         // 15/08: THB-1 khách trả 2 cái từ HD-2 (@ 160k = 320k, hoàn tiền mặt 120k -> giảm công nợ ròng 200k) -> Tồn 12 (+225k = 1.350.000)
         await PostJsonAsync<SalesReturnDetailDto>(adminClient, "/api/sales-returns",
@@ -181,6 +181,23 @@ public sealed class ReportsAndBenchmarkTests(
         Assert.Equal(recRow.ClosingDebt, recLedger.Entries[^1].RunningBalance);
         Assert.DoesNotContain(recLedger.Entries, e => e.Notes == "HD sau kỳ");
 
+        // Kiểm tra chi tiết hàng hóa trong hóa đơn bán & phiếu trả hàng bán
+        DebtLedgerEntryDto hd2LedgerEntry = Assert.Single(recLedger.Entries, e => e.RefType == DebtRefType.SalesInvoice && e.RefId == hd2.Id);
+        Assert.NotNull(hd2LedgerEntry.Items);
+        DebtLedgerInvoiceItemDto hd2LedgerItem = Assert.Single(hd2LedgerEntry.Items);
+        Assert.Equal(product.Name, hd2LedgerItem.ProductName);
+        Assert.Equal("Phi 42", hd2LedgerItem.Specification);
+        Assert.Equal("Mã màu 597", hd2LedgerItem.Notes);
+        Assert.Equal(6m, hd2LedgerItem.Quantity);
+        Assert.Equal(160_000m, hd2LedgerItem.UnitPrice);
+        Assert.Equal(960_000m, hd2LedgerItem.TotalLineAmount);
+
+        DebtLedgerEntryDto salesReturnEntry = Assert.Single(recLedger.Entries, e => e.RefType == DebtRefType.SalesReturn);
+        Assert.NotNull(salesReturnEntry.Items);
+        DebtLedgerInvoiceItemDto salesReturnItem = Assert.Single(salesReturnEntry.Items);
+        Assert.Equal(2m, salesReturnItem.Quantity);
+        Assert.Equal(320_000m, salesReturnItem.TotalLineAmount);
+
         // === KIỂM THỬ BÁO CÁO CÔNG NỢ PHẢI TRẢ ===
         DebtSummaryReportResponse? paySummary = await adminClient.GetFromJsonAsync<DebtSummaryReportResponse>(
             $"/api/reports/debt/summary?debtType=Payable&fromDate={fromQs}&toDate={toQs}&onlyWithBalance=true&search={Uri.EscapeDataString(supplier.Code)}",
@@ -203,6 +220,19 @@ public sealed class ReportsAndBenchmarkTests(
         Assert.Equal(payRow.ClosingDebt, payLedger.ClosingDebt);
         Assert.Equal(payRow.ClosingDebt, payLedger.Entries[^1].RunningBalance);
 
+        // Kiểm tra chi tiết hàng hóa trong phiếu nhập & phiếu trả hàng nhập
+        DebtLedgerEntryDto pn2LedgerEntry = Assert.Single(payLedger.Entries, e => e.RefType == DebtRefType.PurchaseInvoice && e.RefId == pn2.Id);
+        Assert.NotNull(pn2LedgerEntry.Items);
+        DebtLedgerInvoiceItemDto pn2LedgerItem = Assert.Single(pn2LedgerEntry.Items);
+        Assert.Equal(product.Name, pn2LedgerItem.ProductName);
+        Assert.Equal(10m, pn2LedgerItem.Quantity);
+        Assert.Equal(120_000m, pn2LedgerItem.UnitPrice);
+        Assert.Equal(1_200_000m, pn2LedgerItem.TotalLineAmount);
+
+        DebtLedgerEntryDto purchaseReturnEntry = Assert.Single(payLedger.Entries, e => e.RefType == DebtRefType.PurchaseReturn);
+        Assert.NotNull(purchaseReturnEntry.Items);
+        Assert.Equal(4m, Assert.Single(purchaseReturnEntry.Items).Quantity);
+
         // Kiểm tra Export Excel Tổng hợp công nợ & Bảng đối chiếu công nợ khách hàng
         byte[] debtSummaryXlsx = await adminClient.GetByteArrayAsync(
             $"/api/reports/debt/export?debtType=Receivable&fromDate={fromQs}&toDate={toQs}&search={Uri.EscapeDataString(customer.Code)}");
@@ -220,6 +250,12 @@ public sealed class ReportsAndBenchmarkTests(
         {
             IXLWorksheet ws = wb.Worksheet("DoiChieuCongNo");
             Assert.Equal("BẢNG ĐỐI CHIẾU CÔNG NỢ PHẢI THU KHÁCH HÀNG", ws.Cell(1, 1).GetString());
+            Assert.Equal("STT", ws.Cell(6, 1).GetString());
+            Assert.Equal("Quy cách", ws.Cell(6, 5).GetString());
+            Assert.Equal("Chủng loại", ws.Cell(6, 6).GetString());
+            Assert.Equal("Nợ đầu kỳ", ws.Cell(7, 4).GetString());
+            Assert.Contains(ws.CellsUsed(), c => c.GetString().Contains(product.Name, StringComparison.Ordinal));
+            Assert.Contains(ws.CellsUsed(), c => c.GetString().Contains("Phi 42", StringComparison.Ordinal));
             bool hasSignature = ws.CellsUsed().Any(c => c.GetString().Contains("ĐẠI DIỆN ĐƠN VỊ", StringComparison.Ordinal));
             Assert.True(hasSignature);
         }

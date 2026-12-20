@@ -31,6 +31,19 @@ public sealed record DebtSummaryReportResponse(
     bool IsReconciled,
     IReadOnlyList<DebtSummaryRowDto> Items);
 
+public sealed record DebtLedgerInvoiceItemDto(
+    Guid Id,
+    Guid ProductId,
+    string ProductSku,
+    string ProductName,
+    string UnitName,
+    string? Specification,
+    decimal Quantity,
+    decimal UnitPrice,
+    decimal DiscountAmount,
+    decimal TotalLineAmount,
+    string? Notes);
+
 public sealed record DebtLedgerEntryDto(
     Guid Id,
     DateTimeOffset TransactionDate,
@@ -43,7 +56,10 @@ public sealed record DebtLedgerEntryDto(
     decimal AmountChange,
     decimal RunningBalance,
     string? Notes,
-    string CreatedBy);
+    string CreatedBy,
+    decimal InvoiceDiscount = 0m,
+    decimal InvoiceExtraCost = 0m,
+    IReadOnlyList<DebtLedgerInvoiceItemDto>? Items = null);
 
 public sealed record PartnerDebtLedgerResponse(
     Guid PartnerId,
