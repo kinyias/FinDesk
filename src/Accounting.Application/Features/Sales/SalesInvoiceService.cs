@@ -2043,14 +2043,15 @@ public sealed class SalesInvoiceService(
             CreatedBy = currentUserService.Username
         };
 
-        foreach (SaveSalesInvoiceItemRequest itemReq in request.Items)
+        for (int i = 0; i < request.Items.Count; i++)
         {
+            SaveSalesInvoiceItemRequest itemReq = request.Items[i];
             decimal qty = AccountingMath.RoundQuantity(itemReq.Quantity);
             decimal unitPrice = AccountingMath.RoundUnitPrice(itemReq.UnitPrice);
             decimal discountAmount = AccountingMath.RoundMoney(itemReq.DiscountAmount);
             decimal lineAmount = AccountingMath.CalculateLineAmount(qty, unitPrice, discountAmount);
 
-            invoice.Items.Add(new SalesInvoiceItem
+            invoice.Items.Add(new SalesInvoiceItem(Guid.CreateVersion7(now.AddMilliseconds(i)))
             {
                 SalesInvoiceId = invoice.Id,
                 ProductId = itemReq.ProductId,
@@ -2110,14 +2111,15 @@ public sealed class SalesInvoiceService(
         dbContext.SalesInvoiceItems.RemoveRange(invoice.Items);
         invoice.Items.Clear();
 
-        foreach (SaveSalesInvoiceItemRequest itemReq in request.Items)
+        for (int i = 0; i < request.Items.Count; i++)
         {
+            SaveSalesInvoiceItemRequest itemReq = request.Items[i];
             decimal qty = AccountingMath.RoundQuantity(itemReq.Quantity);
             decimal unitPrice = AccountingMath.RoundUnitPrice(itemReq.UnitPrice);
             decimal discountAmount = AccountingMath.RoundMoney(itemReq.DiscountAmount);
             decimal lineAmount = AccountingMath.CalculateLineAmount(qty, unitPrice, discountAmount);
 
-            SalesInvoiceItem newItem = new()
+            SalesInvoiceItem newItem = new(Guid.CreateVersion7(now.AddMilliseconds(i)))
             {
                 SalesInvoiceId = invoice.Id,
                 ProductId = itemReq.ProductId,

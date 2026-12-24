@@ -72,6 +72,14 @@ public sealed class SalesInvoice : AuditableEntity, IConcurrencyToken
 
 public sealed class SalesInvoiceItem : BaseEntity
 {
+    public SalesInvoiceItem()
+    {
+    }
+
+    public SalesInvoiceItem(Guid id) : base(id)
+    {
+    }
+
     public Guid SalesInvoiceId { get; set; }
     public SalesInvoice? SalesInvoice { get; set; }
     public Guid ProductId { get; set; }
