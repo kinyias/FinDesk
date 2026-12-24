@@ -10,6 +10,7 @@
 
 ## Mục lục
 
+- [Video demo](#video-demo)
 - [Tính năng nổi bật](#tính-năng-nổi-bật)
 - [Kiến trúc & Công nghệ](#kiến-trúc--công-nghệ)
 - [Cấu trúc thư mục](#cấu-trúc-thư-mục)
@@ -17,6 +18,16 @@
 - [Kiểm thử (Testing)](#kiểm-thử-testing)
 - [Đóng gói & Triển khai mạng LAN](#đóng-gói--triển-khai-mạng-lan)
 - [Tài liệu liên quan](#tài-liệu-liên-quan)
+
+---
+
+## Video demo
+
+<p align="center">
+  <img src="docs/docs/src/findesk.avif" alt="FinDesk Demo" width="100%" />
+</p>
+
+> Nếu video không hiển thị trực tiếp trên trình xem Markdown hiện tại, bạn có thể mở trực tiếp tại [docs/docs/src/findesk.webm](docs/docs/src/findesk.webm).
 
 ---
 
