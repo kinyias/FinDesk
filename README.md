@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/docs/src/assets/findesk-banner.jpg" alt="FinDesk — Phần mềm Kế toán & Bán hàng Nội địa (LAN)" width="100%" />
+</p>
+
 # FinDesk — Phần mềm Kế toán & Bán hàng Nội địa (LAN)
 
 **FinDesk** (`LanAccountingSuite`) là ứng dụng kế toán bán hàng, quản lý kho và công nợ chạy nội địa (On-premise) trên hệ điều hành Windows theo mô hình **C# Hybrid React** (WPF + WebView2 + React + ASP.NET Core + PostgreSQL), hỗ trợ vận hành đa máy trạm trên **mạng LAN nội bộ** theo phong cách thao tác nhanh, mật độ dữ liệu cao.
