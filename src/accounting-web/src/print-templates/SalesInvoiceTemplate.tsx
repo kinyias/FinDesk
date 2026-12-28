@@ -10,7 +10,7 @@ export interface SalesInvoiceTemplateProps {
 
 /**
  * Mẫu 2: HÓA ĐƠN BÁN HÀNG.
- * Hiển thị đầy đủ đơn giá, chiết khấu, thành tiền, công nợ cũ/mới, số tiền bằng chữ và VietQR động.
+ * Hiển thị đầy đủ đơn giá, thành tiền, công nợ cũ/mới, số tiền bằng chữ và VietQR động.
  */
 export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTemplateProps) {
   const isK80 = paperSize === 'K80';
@@ -147,7 +147,6 @@ export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTem
                 <div>Đơn giá</div>
                 <div style={{ fontSize: '9.5px', fontWeight: 500, color: '#475569' }}>(vnđ)</div>
               </th>
-              <th className="fd-text-right fd-nowrap fd-col-fit">CK</th>
               <th className="fd-text-right fd-nowrap fd-col-fit">Thành tiền</th>
               <th className="fd-text-left" style={{ width: '18%' }}>
                 Ghi chú
@@ -172,11 +171,6 @@ export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTem
                 </td>
                 <td className="fd-text-right fd-tabular fd-nowrap fd-col-fit">
                   {formatUnitPrice(item.unitPrice, '—', false)}
-                </td>
-                <td className="fd-text-right fd-tabular fd-nowrap fd-col-fit">
-                  {item.discountAmount > 0
-                    ? formatVnd(item.discountAmount, { showSymbol: false })
-                    : '0'}
                 </td>
                 <td
                   className="fd-text-right fd-tabular fd-nowrap fd-col-fit"
