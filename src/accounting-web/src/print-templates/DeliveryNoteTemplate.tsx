@@ -75,19 +75,13 @@ export function DeliveryNoteTemplate({ data, paperSize = 'A5' }: DeliveryNoteTem
       </div>
 
       {isK80 ? (
-        <table className="fd-table">
+        <table className="fd-table fd-table--auto">
           <thead>
             <tr>
-              <th className="fd-text-left" style={{ width: '42%' }}>
-                Hàng hóa
-              </th>
-              <th className="fd-text-center" style={{ width: '14%' }}>
-                ĐVT
-              </th>
-              <th className="fd-text-right" style={{ width: '16%' }}>
-                SL
-              </th>
-              <th className="fd-text-left" style={{ width: '28%' }}>
+              <th className="fd-text-left">Hàng hóa</th>
+              <th className="fd-text-center fd-nowrap fd-col-fit">ĐVT</th>
+              <th className="fd-text-right fd-nowrap fd-col-fit">SL</th>
+              <th className="fd-text-left" style={{ width: '26%' }}>
                 Ghi chú
               </th>
             </tr>
@@ -103,8 +97,11 @@ export function DeliveryNoteTemplate({ data, paperSize = 'A5' }: DeliveryNoteTem
                     <div style={{ fontSize: '9.5px', color: '#475569' }}>{item.specification}</div>
                   )}
                 </td>
-                <td className="fd-text-center">{item.unitName}</td>
-                <td className="fd-text-right fd-tabular" style={{ fontWeight: 700 }}>
+                <td className="fd-text-center fd-nowrap fd-col-fit">{item.unitName}</td>
+                <td
+                  className="fd-text-right fd-tabular fd-nowrap fd-col-fit"
+                  style={{ fontWeight: 700 }}
+                >
                   {formatQty(item.quantity)}
                 </td>
                 <td className="fd-text-left" style={{ color: '#475569' }}>
@@ -115,21 +112,13 @@ export function DeliveryNoteTemplate({ data, paperSize = 'A5' }: DeliveryNoteTem
           </tbody>
         </table>
       ) : (
-        <table className="fd-table">
+        <table className="fd-table fd-table--auto">
           <thead>
             <tr>
-              <th className="fd-text-center" style={{ width: '7%' }}>
-                STT
-              </th>
-              <th className="fd-text-left" style={{ width: '49%' }}>
-                Tên hàng hóa
-              </th>
-              <th className="fd-text-center" style={{ width: '10%' }}>
-                ĐVT
-              </th>
-              <th className="fd-text-right" style={{ width: '12%' }}>
-                Số lượng
-              </th>
+              <th className="fd-text-center fd-nowrap fd-col-fit fd-col-tight">STT</th>
+              <th className="fd-text-left">Tên hàng hóa</th>
+              <th className="fd-text-center fd-nowrap fd-col-fit">ĐVT</th>
+              <th className="fd-text-right fd-nowrap fd-col-fit">Số lượng</th>
               <th className="fd-text-left" style={{ width: '22%' }}>
                 Ghi chú
               </th>
@@ -138,15 +127,20 @@ export function DeliveryNoteTemplate({ data, paperSize = 'A5' }: DeliveryNoteTem
           <tbody>
             {data.items.map((item) => (
               <tr key={`${item.lineNumber}-${item.productSku}`}>
-                <td className="fd-text-center fd-tabular">{item.lineNumber}</td>
+                <td className="fd-text-center fd-tabular fd-nowrap fd-col-fit fd-col-tight">
+                  {item.lineNumber}
+                </td>
                 <td className="fd-text-left">
                   <div style={{ fontWeight: 500 }}>{item.productName}</div>
                   {item.specification && (
                     <div style={{ fontSize: '10px', color: '#64748b' }}>{item.specification}</div>
                   )}
                 </td>
-                <td className="fd-text-center">{item.unitName}</td>
-                <td className="fd-text-right fd-tabular" style={{ fontWeight: 700 }}>
+                <td className="fd-text-center fd-nowrap fd-col-fit">{item.unitName}</td>
+                <td
+                  className="fd-text-right fd-tabular fd-nowrap fd-col-fit"
+                  style={{ fontWeight: 700 }}
+                >
                   {formatQty(item.quantity)}
                 </td>
                 <td className="fd-text-left" style={{ color: '#475569' }}>

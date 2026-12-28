@@ -95,19 +95,13 @@ export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTem
       </div>
 
       {isK80 ? (
-        <table className="fd-table">
+        <table className="fd-table fd-table--auto">
           <thead>
             <tr>
-              <th className="fd-text-left" style={{ width: '40%' }}>
-                Tên hàng
-              </th>
-              <th className="fd-text-right" style={{ width: '12%' }}>
-                SL
-              </th>
-              <th className="fd-text-right" style={{ width: '26%' }}>
-                Thành tiền
-              </th>
-              <th className="fd-text-left" style={{ width: '22%' }}>
+              <th className="fd-text-left">Tên hàng</th>
+              <th className="fd-text-right fd-nowrap fd-col-fit">SL</th>
+              <th className="fd-text-right fd-nowrap fd-col-fit">Thành tiền</th>
+              <th className="fd-text-left" style={{ width: '20%' }}>
                 Ghi chú
               </th>
             </tr>
@@ -119,13 +113,20 @@ export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTem
                   <div style={{ fontWeight: 600 }}>{item.productName}</div>
                   <div style={{ fontSize: '9.5px', color: '#475569' }} className="fd-tabular">
                     {item.specification ? `${item.specification} · ` : ''}
-                    {formatUnitPrice(item.unitPrice)}/{item.unitName}
-                    {item.discountAmount > 0 ? ` (-${formatVnd(item.discountAmount)})` : ''}
+                    {formatUnitPrice(item.unitPrice, '—', false)}/{item.unitName}
+                    {item.discountAmount > 0
+                      ? ` (-${formatVnd(item.discountAmount, { showSymbol: false })})`
+                      : ''}
                   </div>
                 </td>
-                <td className="fd-text-right fd-tabular">{formatQty(item.quantity)}</td>
-                <td className="fd-text-right fd-tabular" style={{ fontWeight: 700 }}>
-                  {formatVnd(item.totalLineAmount)}
+                <td className="fd-text-right fd-tabular fd-nowrap fd-col-fit">
+                  {formatQty(item.quantity)}
+                </td>
+                <td
+                  className="fd-text-right fd-tabular fd-nowrap fd-col-fit"
+                  style={{ fontWeight: 700 }}
+                >
+                  {formatVnd(item.totalLineAmount, { showSymbol: false })}
                 </td>
                 <td className="fd-text-left" style={{ color: '#475569' }}>
                   {item.notes || ''}
@@ -135,31 +136,20 @@ export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTem
           </tbody>
         </table>
       ) : (
-        <table className="fd-table">
+        <table className="fd-table fd-table--auto">
           <thead>
             <tr>
-              <th className="fd-text-center" style={{ width: '6%' }}>
-                STT
+              <th className="fd-text-center fd-nowrap fd-col-fit fd-col-tight">STT</th>
+              <th className="fd-text-left">Tên hàng hóa</th>
+              <th className="fd-text-center fd-nowrap fd-col-fit">ĐVT</th>
+              <th className="fd-text-right fd-nowrap fd-col-fit">SL</th>
+              <th className="fd-text-right fd-nowrap fd-col-fit">
+                <div>Đơn giá</div>
+                <div style={{ fontSize: '9.5px', fontWeight: 500, color: '#475569' }}>(vnđ)</div>
               </th>
-              <th className="fd-text-left" style={{ width: '25%' }}>
-                Tên hàng hóa
-              </th>
-              <th className="fd-text-center" style={{ width: '7%' }}>
-                ĐVT
-              </th>
-              <th className="fd-text-right" style={{ width: '7%' }}>
-                SL
-              </th>
-              <th className="fd-text-right" style={{ width: '13%' }}>
-                Đơn giá
-              </th>
-              <th className="fd-text-right" style={{ width: '11%' }}>
-                Chiết khấu
-              </th>
-              <th className="fd-text-right" style={{ width: '15%' }}>
-                Thành tiền
-              </th>
-              <th className="fd-text-left" style={{ width: '16%' }}>
+              <th className="fd-text-right fd-nowrap fd-col-fit">CK</th>
+              <th className="fd-text-right fd-nowrap fd-col-fit">Thành tiền</th>
+              <th className="fd-text-left" style={{ width: '18%' }}>
                 Ghi chú
               </th>
             </tr>
@@ -167,21 +157,32 @@ export function SalesInvoiceTemplate({ data, paperSize = 'A4' }: SalesInvoiceTem
           <tbody>
             {data.items.map((item) => (
               <tr key={`${item.lineNumber}-${item.productSku}`}>
-                <td className="fd-text-center fd-tabular">{item.lineNumber}</td>
+                <td className="fd-text-center fd-tabular fd-nowrap fd-col-fit fd-col-tight">
+                  {item.lineNumber}
+                </td>
                 <td className="fd-text-left">
                   <div style={{ fontWeight: 600 }}>{item.productName}</div>
                   {item.specification && (
                     <div style={{ fontSize: '10px', color: '#64748b' }}>{item.specification}</div>
                   )}
                 </td>
-                <td className="fd-text-center">{item.unitName}</td>
-                <td className="fd-text-right fd-tabular">{formatQty(item.quantity)}</td>
-                <td className="fd-text-right fd-tabular">{formatUnitPrice(item.unitPrice)}</td>
-                <td className="fd-text-right fd-tabular">
-                  {item.discountAmount > 0 ? formatVnd(item.discountAmount) : '0'}
+                <td className="fd-text-center fd-nowrap fd-col-fit">{item.unitName}</td>
+                <td className="fd-text-right fd-tabular fd-nowrap fd-col-fit">
+                  {formatQty(item.quantity)}
                 </td>
-                <td className="fd-text-right fd-tabular" style={{ fontWeight: 700 }}>
-                  {formatVnd(item.totalLineAmount)}
+                <td className="fd-text-right fd-tabular fd-nowrap fd-col-fit">
+                  {formatUnitPrice(item.unitPrice, '—', false)}
+                </td>
+                <td className="fd-text-right fd-tabular fd-nowrap fd-col-fit">
+                  {item.discountAmount > 0
+                    ? formatVnd(item.discountAmount, { showSymbol: false })
+                    : '0'}
+                </td>
+                <td
+                  className="fd-text-right fd-tabular fd-nowrap fd-col-fit"
+                  style={{ fontWeight: 700 }}
+                >
+                  {formatVnd(item.totalLineAmount, { showSymbol: false })}
                 </td>
                 <td className="fd-text-left" style={{ color: '#475569' }}>
                   {item.notes || ''}

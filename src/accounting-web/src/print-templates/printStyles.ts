@@ -229,6 +229,28 @@ ${p}table.fd-table th {
   font-size: ${isK80 ? '10px' : '11px'};
 }
 
+${p}table.fd-table--auto {
+  table-layout: auto;
+}
+
+${p}table.fd-table th.fd-nowrap,
+${p}table.fd-table td.fd-nowrap {
+  white-space: nowrap;
+  word-wrap: normal;
+  overflow-wrap: normal;
+}
+
+${p}table.fd-table--auto th.fd-col-fit,
+${p}table.fd-table--auto td.fd-col-fit {
+  width: 1%;
+}
+
+${p}table.fd-table th.fd-col-tight,
+${p}table.fd-table td.fd-col-tight {
+  padding-left: 2px;
+  padding-right: 2px;
+}
+
 ${p}.fd-text-right { text-align: right; }
 ${p}.fd-text-center { text-align: center; }
 ${p}.fd-text-left { text-align: left; }

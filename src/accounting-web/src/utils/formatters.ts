@@ -73,13 +73,15 @@ const unitPriceFormatter = new Intl.NumberFormat('vi-VN', {
 export function formatUnitPrice(
   value: number | string | null | undefined,
   emptyText = '—',
+  showSymbol = true,
 ): string {
   const num = toNumeric(value);
   if (num === null) {
     return emptyText;
   }
   const normalized = Object.is(num, -0) ? 0 : num;
-  return `${unitPriceFormatter.format(normalized)} ₫`;
+  const formatted = unitPriceFormatter.format(normalized);
+  return showSymbol ? `${formatted} ₫` : formatted;
 }
 
 /**
