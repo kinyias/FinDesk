@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Form, Input, Modal, Tabs, Tag } from 'antd';
 import {
   CheckCircleOutlined,
@@ -20,6 +21,12 @@ export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const setAuth = useAuthStore((s) => s.setAuth);
+  const versionQuery = useQuery({
+    queryKey: ['app-version'],
+    queryFn: apiEndpoints.getAppVersion,
+    retry: false,
+    staleTime: 5 * 60 * 1000,
+  });
 
   const serverUrl = useAppConfigStore((s) => s.serverUrl);
   const mode = useAppConfigStore((s) => s.mode);
@@ -289,6 +296,11 @@ export function LoginPage() {
               Cấu hình IP Máy chủ LAN
             </Button>
           </div>
+          {versionQuery.data?.serverVersion && (
+            <div className="mt-2 text-center text-[11px] text-slate-400">
+              FinDesk v{versionQuery.data.serverVersion}
+            </div>
+          )}
         </div>
       </div>
 

@@ -44,8 +44,10 @@ Name: "desktopicon"; Description: "Tạo biểu tượng FinDesk trên màn hìn
 ; WPF DesktopShell Self-Contained (Mode = Client, IsConfigured = false -> tự bật dialog nhập IP Server)
 Source: "staging\Client\App\*"; DestDir: "{app}\App"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+#ifndef SkipRedist
 #ifexist "redist\MicrosoftEdgeWebview2Setup.exe"
 Source: "redist\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: ignoreversion deleteafterinstall nocompression
+#endif
 #endif
 
 [Icons]

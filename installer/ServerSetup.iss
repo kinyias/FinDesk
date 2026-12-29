@@ -57,12 +57,14 @@ Source: "scripts\detect-lan-ip.ps1"; DestDir: "{app}\scripts"; Flags: ignorevers
 Source: "..\docs\DEPLOYMENT_GUIDE.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 #endif
 
-; Redistributables tùy chọn (nhúng tự động nếu đặt trong installer\redist\)
+; Redistributables tùy chọn (nhúng tự động nếu đặt trong installer\redist\ và không truyền /DSkipRedist)
+#ifndef SkipRedist
 #ifexist "redist\MicrosoftEdgeWebview2Setup.exe"
 Source: "redist\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: ignoreversion deleteafterinstall nocompression
 #endif
 #ifexist "redist\postgresql-16-windows-x64.exe"
 Source: "redist\postgresql-16-windows-x64.exe"; DestDir: "{app}\redist"; Flags: ignoreversion nocompression
+#endif
 #endif
 
 [Icons]

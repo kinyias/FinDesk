@@ -8,6 +8,8 @@ param(
     [switch]$SkipFrontend,
     [switch]$SkipInnoSetup,
     [switch]$InstallInnoSetup,
+    [switch]$SkipRedist,
+    [switch]$ServerOnly,
     [string]$RuntimeIdentifier = "win-x64",
     [string]$Version = "1.0.0",
     [string]$MinClientVersion = "1.0.0",
@@ -154,20 +156,28 @@ if (-not $SkipInnoSetup) {
     }
 
     if ($isccPath) {
-        Write-Host "[5/5] Compiling ServerSetup.iss & ClientSetup.iss (v$Version) via '$isccPath'..." -ForegroundColor Yellow
-        & $isccPath "/DMyAppVersion=$Version" (Join-Path $PSScriptRoot "ServerSetup.iss")
+        $isccArgs = @("/DMyAppVersion=$Version")
+        if ($SkipRedist) {
+            $isccArgs += "/DSkipRedist=1"
+            Write-Host "[5/5] SkipRedist enabled — bỏ qua nhúng redist\ để giảm dung lượng bộ cài." -ForegroundColor Cyan
+        }
+
+        Write-Host "[5/5] Compiling ServerSetup.iss (v$Version) via '$isccPath'..." -ForegroundColor Yellow
+        & $isccPath @isccArgs (Join-Path $PSScriptRoot "ServerSetup.iss")
         if ($LASTEXITCODE -ne 0) { throw "ISCC.exe failed for ServerSetup.iss." }
 
-        & $isccPath "/DMyAppVersion=$Version" (Join-Path $PSScriptRoot "ClientSetup.iss")
-        if ($LASTEXITCODE -ne 0) { throw "ISCC.exe failed for ClientSetup.iss." }
+        if (-not $ServerOnly) {
+            Write-Host "[5/5] Compiling ClientSetup.iss (v$Version) via '$isccPath'..." -ForegroundColor Yellow
+            & $isccPath @isccArgs (Join-Path $PSScriptRoot "ClientSetup.iss")
+            if ($LASTEXITCODE -ne 0) { throw "ISCC.exe failed for ClientSetup.iss." }
+        }
 
         $serverExePath = Join-Path $outputDir "ServerSetup.exe"
         $clientExePath = Join-Path $outputDir "ClientSetup.exe"
-        if ((Test-Path $serverExePath) -and (Test-Path $clientExePath)) {
+        $manifestPath = Join-Path $outputDir "latest.json"
+        if (Test-Path $serverExePath) {
             $serverHash = (Get-FileHash -Path $serverExePath -Algorithm SHA256).Hash
-            $clientHash = (Get-FileHash -Path $clientExePath -Algorithm SHA256).Hash
             $serverSize = (Get-Item -Path $serverExePath).Length
-            $clientSize = (Get-Item -Path $clientExePath).Length
             $tagName = "v$Version"
             $baseUrl = "https://github.com/$GitHubRepo/releases/download/$tagName"
             $notes = if ([string]::IsNullOrWhiteSpace($ReleaseNotes)) {
@@ -177,17 +187,23 @@ if (-not $SkipInnoSetup) {
                 $ReleaseNotes
             }
 
-            $manifest = [ordered]@{
-                version      = $Version
-                releasedAt   = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
-                releaseNotes = $notes
-                server       = [ordered]@{
-                    fileName = "ServerSetup.exe"
-                    url      = "$baseUrl/ServerSetup.exe"
-                    sha256   = $serverHash
-                    sizeBytes = $serverSize
+            $clientManifest = $null
+            if ($ServerOnly -and (Test-Path $manifestPath)) {
+                try {
+                    $prevManifest = Get-Content -Path $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                    if ($prevManifest.client) {
+                        $clientManifest = $prevManifest.client
+                        Write-Host "    Giữ nguyên thông tin client v$($clientManifest.version) từ latest.json cũ." -ForegroundColor Gray
+                    }
                 }
-                client       = [ordered]@{
+                catch {
+                    Write-Warning "Không đọc được latest.json cũ để giữ mục client."
+                }
+            }
+            elseif ((-not $ServerOnly) -and (Test-Path $clientExePath)) {
+                $clientHash = (Get-FileHash -Path $clientExePath -Algorithm SHA256).Hash
+                $clientSize = (Get-Item -Path $clientExePath).Length
+                $clientManifest = [ordered]@{
                     version            = $Version
                     minRequiredVersion = $MinClientVersion
                     fileName           = "ClientSetup.exe"
@@ -196,7 +212,19 @@ if (-not $SkipInnoSetup) {
                     sizeBytes          = $clientSize
                 }
             }
-            $manifestPath = Join-Path $outputDir "latest.json"
+
+            $manifest = [ordered]@{
+                version      = $Version
+                releasedAt   = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+                releaseNotes = $notes
+                server       = [ordered]@{
+                    fileName  = "ServerSetup.exe"
+                    url       = "$baseUrl/ServerSetup.exe"
+                    sha256    = $serverHash
+                    sizeBytes = $serverSize
+                }
+                client       = $clientManifest
+            }
             $utf8NoBomManifest = [System.Text.UTF8Encoding]::new($false)
             [System.IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 4), $utf8NoBomManifest)
             Write-Host "Đã tạo manifest update tại '$manifestPath'." -ForegroundColor Green
