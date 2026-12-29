@@ -17,6 +17,25 @@ function formatBytes(bytes: number | null | undefined): string {
   return mb >= 1 ? `${mb.toFixed(1)} MB` : `${(bytes / 1024).toFixed(0)} KB`;
 }
 
+function compareVersions(left: string, right: string): number {
+  const parse = (raw: string) =>
+    raw
+      .trim()
+      .replace(/^v/i, '')
+      .split(/[-+]/)[0]
+      .split('.')
+      .map((part) => Number.parseInt(part, 10) || 0);
+
+  const l = parse(left);
+  const r = parse(right);
+  const len = Math.max(l.length, r.length);
+  for (let i = 0; i < len; i += 1) {
+    const diff = (l[i] ?? 0) - (r[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
 export function UpdatesTab() {
   const queryClient = useQueryClient();
   const [checkResult, setCheckResult] = useState<UpdateCheckResultDto | null>(null);
@@ -199,8 +218,15 @@ export function UpdatesTab() {
   });
 
   const versionInfo = versionQuery.data;
-  const serverReadyToApply =
-    Boolean(versionInfo?.isServerInstallerCached) || Boolean(checkResult?.isServerCached);
+  const isCachedVersionNewer = Boolean(
+    versionInfo?.isServerInstallerCached &&
+      versionInfo.cachedVersion &&
+      versionInfo.serverVersion &&
+      compareVersions(versionInfo.cachedVersion, versionInfo.serverVersion) > 0,
+  );
+  const canApplyUpdate = checkResult
+    ? checkResult.hasUpdate && checkResult.isServerCached
+    : isCachedVersionNewer;
   const isBusy = downloadMutation.isPending || applyMutation.isPending || Boolean(restartingState?.active);
 
   return (
@@ -234,9 +260,9 @@ export function UpdatesTab() {
               v{versionInfo?.serverVersion ?? '—'}
             </div>
           </div>
-          {versionInfo?.isServerInstallerCached && (
+          {isCachedVersionNewer && (!checkResult || checkResult.hasUpdate) && (
             <Tag color="green" className="m-0">
-              Đã tải v{versionInfo.cachedVersion}
+              Đã tải v{versionInfo?.cachedVersion}
             </Tag>
           )}
         </div>
@@ -320,25 +346,24 @@ export function UpdatesTab() {
               </Button>
             )}
 
-            {serverReadyToApply && (
-              <Popconfirm
-                title="Sao lưu & Cập nhật máy chủ?"
-                description="Hệ thống sẽ tự sao lưu dữ liệu trước khi nâng cấp. Các máy trạm sẽ tạm gián đoạn trong ít phút."
-                okText="Cập nhật ngay"
-                cancelText="Hủy"
-                onConfirm={() => applyMutation.mutate()}
+            <Popconfirm
+              title="Sao lưu & Cập nhật máy chủ?"
+              description="Hệ thống sẽ tự sao lưu dữ liệu trước khi nâng cấp. Các máy trạm sẽ tạm gián đoạn trong ít phút."
+              okText="Cập nhật ngay"
+              cancelText="Hủy"
+              disabled={!canApplyUpdate || downloadMutation.isPending}
+              onConfirm={() => applyMutation.mutate()}
+            >
+              <Button
+                type="primary"
+                danger
+                icon={<RocketOutlined />}
+                loading={applyMutation.isPending}
+                disabled={!canApplyUpdate || downloadMutation.isPending}
               >
-                <Button
-                  type="primary"
-                  danger
-                  icon={<RocketOutlined />}
-                  loading={applyMutation.isPending}
-                  disabled={downloadMutation.isPending}
-                >
-                  Sao lưu & Cập nhật
-                </Button>
-              </Popconfirm>
-            )}
+                Sao lưu & Cập nhật
+              </Button>
+            </Popconfirm>
           </Space>
         )}
       </div>

@@ -10,6 +10,6 @@
     <Deterministic>true</Deterministic>
     <Authors>FinDesk Team</Authors>
     <Product>FinDesk - LanAccountingSuite</Product>
-    <Version>1.0.4</Version>
+    <Version>1.0.5</Version>
   </PropertyGroup>
 </Project>

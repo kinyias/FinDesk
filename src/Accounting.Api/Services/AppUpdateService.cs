@@ -499,7 +499,7 @@ public sealed class AppUpdateService(
 $ErrorActionPreference = 'Continue'
 Start-Sleep -Seconds 2
 try {{
-    $proc = Start-Process -FilePath '{escapedExe}' -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=""{escapedLog}""' -Wait -PassThru
+    $proc = Start-Process -FilePath '{escapedExe}' -ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=""{escapedLog}""' -Wait -PassThru
 }}
 finally {{
     $svc = Get-Service -Name 'LanAccountingServer' -ErrorAction SilentlyContinue
@@ -511,7 +511,8 @@ finally {{
 ";
         File.WriteAllText(runnerScriptPath, scriptContent, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
 
-        // Ưu tiên chạy qua Scheduled Task độc lập (SYSTEM) để KHÔNG bị kéo chết khi Windows Service LanAccountingServer dừng lại.
+        // Ưu tiên chạy qua Scheduled Task độc lập trong phiên người dùng tương tác (/IT) để
+        // HIỆN cửa sổ tiến trình Inno Setup (/SILENT) trên màn hình và KHÔNG bị chết theo Windows Service.
         if (TryLaunchViaScheduledTask(runnerScriptPath))
         {
             if (logger.IsEnabled(LogLevel.Information))
@@ -543,48 +544,84 @@ finally {{
         try
         {
             string taskAction = $"powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{runnerScriptPath}\"";
-            using Process? createProc = Process.Start(new ProcessStartInfo
-            {
-                FileName = "schtasks.exe",
-                Arguments = $"/Create /TN \"{ScheduledTaskName}\" /TR \"{taskAction.Replace("\"", "\\\"")}\" /SC ONCE /ST 00:00 /RU SYSTEM /RL HIGHEST /F",
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            });
+            string? interactiveUser = GetInteractiveUserName();
 
-            if (createProc is null)
+            string createArgs = !string.IsNullOrWhiteSpace(interactiveUser)
+                ? $"/Create /TN \"{ScheduledTaskName}\" /TR \"{taskAction.Replace("\"", "\\\"")}\" /SC ONCE /ST 00:00 /RU \"{interactiveUser}\" /IT /RL HIGHEST /F"
+                : $"/Create /TN \"{ScheduledTaskName}\" /TR \"{taskAction.Replace("\"", "\\\"")}\" /SC ONCE /ST 00:00 /RU SYSTEM /RL HIGHEST /F";
+
+            if (!RunSchtasks(createArgs))
             {
-                return false;
+                if (!string.IsNullOrWhiteSpace(interactiveUser))
+                {
+                    // Fallback về SYSTEM nếu không tạo được task tương tác (ví dụ máy chủ không có user đăng nhập hoặc thiếu quyền)
+                    string fallbackArgs = $"/Create /TN \"{ScheduledTaskName}\" /TR \"{taskAction.Replace("\"", "\\\"")}\" /SC ONCE /ST 00:00 /RU SYSTEM /RL HIGHEST /F";
+                    if (!RunSchtasks(fallbackArgs))
+                    {
+                        return false;
+                    }
+                }
+                else
+                {
+                    return false;
+                }
             }
 
-            createProc.WaitForExit(10000);
-            if (createProc.ExitCode != 0)
-            {
-                return false;
-            }
-
-            using Process? runProc = Process.Start(new ProcessStartInfo
-            {
-                FileName = "schtasks.exe",
-                Arguments = $"/Run /TN \"{ScheduledTaskName}\"",
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            });
-
-            if (runProc is null)
-            {
-                return false;
-            }
-
-            runProc.WaitForExit(10000);
-            return runProc.ExitCode == 0;
+            return RunSchtasks($"/Run /TN \"{ScheduledTaskName}\"");
         }
         catch
         {
             return false;
+        }
+    }
+
+    private static bool RunSchtasks(string arguments)
+    {
+        using Process? proc = Process.Start(new ProcessStartInfo
+        {
+            FileName = "schtasks.exe",
+            Arguments = arguments,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        });
+
+        if (proc is null)
+        {
+            return false;
+        }
+
+        proc.WaitForExit(10000);
+        return proc.ExitCode == 0;
+    }
+
+    private static string? GetInteractiveUserName()
+    {
+        try
+        {
+            using Process? proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = "-NoProfile -ExecutionPolicy Bypass -Command \"(Get-CimInstance Win32_ComputerSystem).UserName\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            });
+
+            if (proc is null)
+            {
+                return null;
+            }
+
+            string output = proc.StandardOutput.ReadToEnd().Trim();
+            proc.WaitForExit(5000);
+            return string.IsNullOrWhiteSpace(output) ? null : output;
+        }
+        catch
+        {
+            return null;
         }
     }
 
