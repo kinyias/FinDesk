@@ -16,6 +16,7 @@ import {
 import {
   BankOutlined,
   CheckCircleOutlined,
+  CloudDownloadOutlined,
   CloudServerOutlined,
   DesktopOutlined,
   HistoryOutlined,
@@ -51,6 +52,7 @@ import {
 import { AuditLogsTab } from './AuditLogsTab';
 import { BackupRestoreTab } from './BackupRestoreTab';
 import { PeriodLockTab } from './PeriodLockTab';
+import { UpdatesTab } from './UpdatesTab';
 import { UsersManagementTab } from './UsersManagementTab';
 
 export function SettingsPage() {
@@ -977,6 +979,15 @@ export function SettingsPage() {
                     </span>
                   ),
                   children: <BackupRestoreTab />,
+                },
+                {
+                  key: 'updates',
+                  label: (
+                    <span className="flex items-center gap-1.5">
+                      <CloudDownloadOutlined /> Cập nhật phần mềm
+                    </span>
+                  ),
+                  children: <UpdatesTab />,
                 },
                 {
                   key: 'users',

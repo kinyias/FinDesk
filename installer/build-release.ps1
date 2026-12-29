@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Đóng gói self-contained FinDesk Server & Client (API + React wwwroot + DesktopShell)
     và biên dịch bộ cài đặt ServerSetup.exe / ClientSetup.exe bằng Inno Setup 6 (nếu có ISCC.exe).
@@ -8,7 +8,11 @@ param(
     [switch]$SkipFrontend,
     [switch]$SkipInnoSetup,
     [switch]$InstallInnoSetup,
-    [string]$RuntimeIdentifier = "win-x64"
+    [string]$RuntimeIdentifier = "win-x64",
+    [string]$Version = "1.0.0",
+    [string]$MinClientVersion = "1.0.0",
+    [string]$ReleaseNotes = "",
+    [string]$GitHubRepo = "kinyias/FinDesk"
 )
 
 $ErrorActionPreference = 'Stop'
@@ -66,8 +70,8 @@ if (-not (Test-Path (Join-Path $distDir "index.html"))) {
 }
 
 # 2. Publish Accounting.Api (Self-contained .NET 10 + SPA wwwroot)
-Write-Host "[2/5] Publishing Accounting.Api ($RuntimeIdentifier, self-contained)..." -ForegroundColor Yellow
-dotnet publish $apiProj -c Release -r $RuntimeIdentifier --self-contained true -o $serverApiDir
+Write-Host "[2/5] Publishing Accounting.Api ($RuntimeIdentifier, self-contained, v$Version)..." -ForegroundColor Yellow
+dotnet publish $apiProj -c Release -r $RuntimeIdentifier --self-contained true -p:Version=$Version -o $serverApiDir
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish Accounting.Api thất bại." }
 
 # Loại bỏ file cấu hình Development khỏi gói Release
@@ -82,8 +86,8 @@ Copy-Item -Path (Join-Path $distDir "*") -Destination $wwwrootDir -Recurse -Forc
 Write-Host "    Copied static SPA bundle into '$wwwrootDir'." -ForegroundColor Gray
 
 # 3. Publish Accounting.DesktopShell (Self-contained .NET 10 WPF + WebView2)
-Write-Host "[3/5] Publishing Accounting.DesktopShell ($RuntimeIdentifier, self-contained)..." -ForegroundColor Yellow
-dotnet publish $shellProj -c Release -r $RuntimeIdentifier --self-contained true -o $serverAppDir
+Write-Host "[3/5] Publishing Accounting.DesktopShell ($RuntimeIdentifier, self-contained, v$Version)..." -ForegroundColor Yellow
+dotnet publish $shellProj -c Release -r $RuntimeIdentifier --self-contained true -p:Version=$Version -o $serverAppDir
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish Accounting.DesktopShell thất bại." }
 
 # Nhân bản sang Client staging rồi ghi cấu hình chuẩn Production (tắt Dev UiUrl localhost:5173)
@@ -150,15 +154,56 @@ if (-not $SkipInnoSetup) {
     }
 
     if ($isccPath) {
-        Write-Host "[5/5] Compiling ServerSetup.iss & ClientSetup.iss via '$isccPath'..." -ForegroundColor Yellow
-        & $isccPath (Join-Path $PSScriptRoot "ServerSetup.iss")
+        Write-Host "[5/5] Compiling ServerSetup.iss & ClientSetup.iss (v$Version) via '$isccPath'..." -ForegroundColor Yellow
+        & $isccPath "/DMyAppVersion=$Version" (Join-Path $PSScriptRoot "ServerSetup.iss")
         if ($LASTEXITCODE -ne 0) { throw "ISCC.exe failed for ServerSetup.iss." }
 
-        & $isccPath (Join-Path $PSScriptRoot "ClientSetup.iss")
+        & $isccPath "/DMyAppVersion=$Version" (Join-Path $PSScriptRoot "ClientSetup.iss")
         if ($LASTEXITCODE -ne 0) { throw "ISCC.exe failed for ClientSetup.iss." }
 
+        $serverExePath = Join-Path $outputDir "ServerSetup.exe"
+        $clientExePath = Join-Path $outputDir "ClientSetup.exe"
+        if ((Test-Path $serverExePath) -and (Test-Path $clientExePath)) {
+            $serverHash = (Get-FileHash -Path $serverExePath -Algorithm SHA256).Hash
+            $clientHash = (Get-FileHash -Path $clientExePath -Algorithm SHA256).Hash
+            $serverSize = (Get-Item -Path $serverExePath).Length
+            $clientSize = (Get-Item -Path $clientExePath).Length
+            $tagName = "v$Version"
+            $baseUrl = "https://github.com/$GitHubRepo/releases/download/$tagName"
+            $notes = if ([string]::IsNullOrWhiteSpace($ReleaseNotes)) {
+                "FinDesk $tagName - Cập nhật hệ thống."
+            }
+            else {
+                $ReleaseNotes
+            }
+
+            $manifest = [ordered]@{
+                version      = $Version
+                releasedAt   = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+                releaseNotes = $notes
+                server       = [ordered]@{
+                    fileName = "ServerSetup.exe"
+                    url      = "$baseUrl/ServerSetup.exe"
+                    sha256   = $serverHash
+                    sizeBytes = $serverSize
+                }
+                client       = [ordered]@{
+                    version            = $Version
+                    minRequiredVersion = $MinClientVersion
+                    fileName           = "ClientSetup.exe"
+                    url                = "$baseUrl/ClientSetup.exe"
+                    sha256             = $clientHash
+                    sizeBytes          = $clientSize
+                }
+            }
+            $manifestPath = Join-Path $outputDir "latest.json"
+            $utf8NoBomManifest = [System.Text.UTF8Encoding]::new($false)
+            [System.IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 4), $utf8NoBomManifest)
+            Write-Host "Đã tạo manifest update tại '$manifestPath'." -ForegroundColor Green
+        }
+
         Write-Host "Đã tạo thành công bộ cài đặt tại '$outputDir':" -ForegroundColor Green
-        Get-ChildItem $outputDir -Filter "*.exe" | ForEach-Object { Write-Host "  - $($_.FullName)" }
+        Get-ChildItem $outputDir | Where-Object { $_.Extension -in ".exe", ".json" } | ForEach-Object { Write-Host "  - $($_.FullName)" }
     }
     else {
         Write-Warning "[5/5] Không tìm thấy Inno Setup 6 (ISCC.exe). Thư mục staging Server & Client đã sẵn sàng tại '$stagingRoot'."

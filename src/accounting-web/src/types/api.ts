@@ -1408,3 +1408,63 @@ export interface StocktakePreviewStateItemDto {
   systemQty: number;
   avgCost?: number | null;
 }
+
+export interface UpdateArtifactInfoDto {
+  fileName: string;
+  url: string;
+  sha256: string;
+  sizeBytes: number;
+}
+
+export interface ClientUpdateArtifactInfoDto {
+  version: string;
+  minRequiredVersion: string;
+  fileName: string;
+  url: string;
+  sha256: string;
+  sizeBytes: number;
+}
+
+export interface AppVersionInfoDto {
+  serverVersion: string;
+  manifestUrl: string;
+  isServerInstallerCached: boolean;
+  isClientInstallerCached: boolean;
+  cachedVersion: string | null;
+  cachedClientVersion: string | null;
+  cachedMinClientVersion: string | null;
+  cachedServerSha256: string | null;
+  cachedClientSha256: string | null;
+}
+
+export interface UpdateCheckResultDto {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  releasedAt: string | null;
+  releaseNotes: string;
+  server: UpdateArtifactInfoDto;
+  client: ClientUpdateArtifactInfoDto | null;
+  isServerCached: boolean;
+  isClientCached: boolean;
+  checkedAtUtc: string;
+}
+
+export interface UpdateDownloadResultDto {
+  version: string;
+  serverFileName: string;
+  serverSha256: string;
+  serverSizeBytes: number;
+  clientDownloaded: boolean;
+  clientFileName: string | null;
+  clientSha256: string | null;
+  clientSizeBytes: number | null;
+  message: string;
+}
+
+export interface UpdateApplyResultDto {
+  scheduled: boolean;
+  backupFileName: string | null;
+  installerPath: string;
+  message: string;
+}

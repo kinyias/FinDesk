@@ -80,8 +80,12 @@ import type {
   StocktakePreviewStateRequest,
   SystemSettingDto,
   UnitDto,
+  UpdateApplyResultDto,
   UpdateAuditArchiveSettingsRequest,
   UpdateBackupSettingsRequest,
+  UpdateCheckResultDto,
+  UpdateDownloadResultDto,
+  AppVersionInfoDto,
   UpdatePartnerRequest,
   UpdateProductRequest,
   UpdateUserRequest,
@@ -742,4 +746,29 @@ export const apiEndpoints = {
 
   previewStocktakeState: async (payload: StocktakePreviewStateRequest) =>
     (await httpClient.post<StocktakePreviewStateItemDto[]>('/api/stocktakes/preview-state', payload)).data,
+
+  // Online Updates
+  getAppVersion: async () =>
+    (await httpClient.get<AppVersionInfoDto>('/api/updates/version')).data,
+
+  checkForUpdates: async () =>
+    (await httpClient.get<UpdateCheckResultDto>('/api/updates/check', { timeout: 30000 })).data,
+
+  downloadUpdate: async (includeClient = true) =>
+    (
+      await httpClient.post<UpdateDownloadResultDto>(
+        '/api/updates/download',
+        { includeClient },
+        { timeout: 1800000 },
+      )
+    ).data,
+
+  applyServerUpdate: async (skipBackup = false) =>
+    (
+      await httpClient.post<UpdateApplyResultDto>(
+        '/api/updates/apply-server',
+        { skipBackup },
+        { timeout: 600000 },
+      )
+    ).data,
 };

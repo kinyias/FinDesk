@@ -4,7 +4,9 @@
 
 #define MyAppName "FinDesk Server"
 #define MyAppShortName "FinDesk"
+#ifndef MyAppVersion
 #define MyAppVersion "1.0.0"
+#endif
 #define MyAppPublisher "FinDesk Accounting"
 #define MyAppExeName "Accounting.DesktopShell.exe"
 

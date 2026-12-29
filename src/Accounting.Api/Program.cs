@@ -91,6 +91,18 @@ try
     builder.Services.AddSignalR();
     builder.Services.AddSingleton<ILanConnectionTracker, InMemoryLanConnectionTracker>();
     builder.Services.AddSingleton<IMaintenanceModeCoordinator, MaintenanceModeCoordinator>();
+    builder.Services.Configure<UpdateOptions>(builder.Configuration.GetSection(UpdateOptions.SectionName));
+    builder.Services.AddHttpClient("AppUpdates", client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(20);
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("FinDesk-Updater/1.0");
+    });
+    builder.Services.AddHttpClient("AppUpdatesDownload", client =>
+    {
+        client.Timeout = TimeSpan.FromMinutes(30);
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("FinDesk-Updater/1.0");
+    });
+    builder.Services.AddScoped<IAppUpdateService, AppUpdateService>();
     if (!cliCommandOnly)
     {
         builder.Services.AddHostedService<PgBackupBackgroundService>();
