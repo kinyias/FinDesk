@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Cài đặt & cấu hình máy chủ FinDesk LAN: PostgreSQL 16, DB/User, EF Core Migration,
     Windows Service (LanAccountingServer) và Windows Firewall (Private/Domain TCP 5000).
@@ -434,22 +434,26 @@ autovacuum_analyze_scale_factor = 0.02
         throw "EF Core Migration (--migrate-only) thất bại với mã lỗi $($migrateProc.ExitCode). Kiểm tra logs tại '$apiDir\logs'."
     }
 
-    # 4. Đăng ký & khởi động Windows Service LanAccountingServer (Automatic + Auto Recovery)
+    # 4. Đăng ký hoặc cập nhật Windows Service LanAccountingServer (Automatic + Auto Recovery)
+    # Lưu ý: KHÔNG dùng sc.exe delete trên service đang tồn tại để tránh lỗi 1072 (ERROR_SERVICE_MARKED_FOR_DELETE)
+    # khi nâng cấp tự động từ chính service đó.
     $serviceName = "LanAccountingServer"
+    $binPathArg = "`"$apiExe`""
     $existingSvc = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
     if ($existingSvc) {
-        Write-Log "Dừng và cập nhật lại Windows Service '$serviceName'..."
+        Write-Log "Cập nhật cấu hình Windows Service '$serviceName'..."
         if ($existingSvc.Status -ne 'Stopped') {
             Stop-Service -Name $serviceName -Force -ErrorAction SilentlyContinue
-            $existingSvc.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(20))
+            $existingSvc.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(25))
         }
-        & sc.exe delete $serviceName | Out-Null
-        Start-Sleep -Seconds 2
+        & sc.exe config $serviceName "binPath=" $binPathArg "start=" "auto" "DisplayName=" "FinDesk Accounting LAN Server" | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Không thể cập nhật cấu hình Windows Service '$serviceName' (mã lỗi $LASTEXITCODE)." }
     }
-
-    $binPathArg = "`"$apiExe`""
-    & sc.exe create $serviceName "binPath=" $binPathArg "start=" "auto" "DisplayName=" "FinDesk Accounting LAN Server" | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "Không thể tạo Windows Service '$serviceName'." }
+    else {
+        Write-Log "Đăng ký mới Windows Service '$serviceName'..."
+        & sc.exe create $serviceName "binPath=" $binPathArg "start=" "auto" "DisplayName=" "FinDesk Accounting LAN Server" | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Không thể tạo Windows Service '$serviceName' (mã lỗi $LASTEXITCODE)." }
+    }
 
     & sc.exe description $serviceName "Máy chủ API, SignalR và sao lưu tự động trên mạng LAN cho phần mềm kế toán FinDesk." | Out-Null
     & sc.exe failure $serviceName "reset=" 86400 "actions=" "restart/5000/restart/15000/restart/30000" | Out-Null

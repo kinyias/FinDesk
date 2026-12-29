@@ -136,10 +136,10 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ResultCode: Integer;
 begin
-  { Dừng Windows Service LanAccountingServer nếu đang chạy để tránh khóa tệp khi nâng cấp }
+  { Dừng Windows Service LanAccountingServer và đóng DesktopShell (nếu đang mở) để tránh khóa tệp khi nâng cấp }
   Exec(
     'powershell.exe',
-    '-NoProfile -ExecutionPolicy Bypass -Command "$svc = Get-Service -Name ''LanAccountingServer'' -ErrorAction SilentlyContinue; if ($svc -and $svc.Status -ne ''Stopped'') { Stop-Service -Name ''LanAccountingServer'' -Force -ErrorAction SilentlyContinue; $svc.WaitForStatus(''Stopped'', [TimeSpan]::FromSeconds(25)) }"',
+    '-NoProfile -ExecutionPolicy Bypass -Command "$svc = Get-Service -Name ''LanAccountingServer'' -ErrorAction SilentlyContinue; if ($svc -and $svc.Status -ne ''Stopped'') { Stop-Service -Name ''LanAccountingServer'' -Force -ErrorAction SilentlyContinue; $svc.WaitForStatus(''Stopped'', [TimeSpan]::FromSeconds(25)) }; Get-Process -Name ''Accounting.DesktopShell'' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue"',
     '',
     SW_HIDE,
     ewWaitUntilTerminated,

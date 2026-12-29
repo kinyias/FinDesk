@@ -1468,3 +1468,12 @@ export interface UpdateApplyResultDto {
   installerPath: string;
   message: string;
 }
+
+export interface UpdateProgressDto {
+  stage: 'Idle' | 'Downloading' | 'Verifying' | 'Downloaded' | 'BackingUp' | 'Installing' | 'Failed' | string;
+  percent: number;
+  bytesDownloaded: number;
+  totalBytes: number;
+  message: string;
+  updatedAtUtc: string;
+}

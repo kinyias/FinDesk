@@ -20,6 +20,13 @@ public sealed class UpdatesController(IAppUpdateService updateService) : Control
         return Ok(updateService.GetCurrentVersionInfo());
     }
 
+    [HttpGet("progress")]
+    [Authorize(Policy = PolicyNames.RequireAdmin)]
+    public ActionResult<UpdateProgressDto> GetProgress()
+    {
+        return Ok(updateService.GetProgress());
+    }
+
     [HttpGet("check")]
     [Authorize(Policy = PolicyNames.RequireAdmin)]
     public async Task<ActionResult<UpdateCheckResultDto>> Check(CancellationToken cancellationToken)

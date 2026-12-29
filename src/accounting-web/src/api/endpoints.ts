@@ -85,6 +85,7 @@ import type {
   UpdateBackupSettingsRequest,
   UpdateCheckResultDto,
   UpdateDownloadResultDto,
+  UpdateProgressDto,
   AppVersionInfoDto,
   UpdatePartnerRequest,
   UpdateProductRequest,
@@ -750,6 +751,9 @@ export const apiEndpoints = {
   // Online Updates
   getAppVersion: async () =>
     (await httpClient.get<AppVersionInfoDto>('/api/updates/version')).data,
+
+  getUpdateProgress: async () =>
+    (await httpClient.get<UpdateProgressDto>('/api/updates/progress', { timeout: 5000 })).data,
 
   checkForUpdates: async () =>
     (await httpClient.get<UpdateCheckResultDto>('/api/updates/check', { timeout: 30000 })).data,

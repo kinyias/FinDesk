@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Accounting.Api.Hubs;
 using Accounting.Application.Features.SystemSettings;
@@ -80,9 +81,18 @@ public sealed record UpdateApplyResultDto(
     string InstallerPath,
     string Message);
 
+public sealed record UpdateProgressDto(
+    string Stage,
+    int Percent,
+    long BytesDownloaded,
+    long TotalBytes,
+    string Message,
+    DateTimeOffset UpdatedAtUtc);
+
 public interface IAppUpdateService
 {
     AppVersionInfoDto GetCurrentVersionInfo();
+    UpdateProgressDto GetProgress();
     Task<UpdateCheckResultDto> CheckForUpdatesAsync(CancellationToken cancellationToken);
     Task<UpdateDownloadResultDto> DownloadUpdateAsync(bool includeClient, CancellationToken cancellationToken);
     Task<UpdateApplyResultDto> ApplyServerUpdateAsync(bool skipBackup, CancellationToken cancellationToken);
@@ -99,8 +109,17 @@ public sealed class AppUpdateService(
     private const string ServerInstallerFileName = "ServerSetup.exe";
     private const string ClientInstallerFileName = "ClientSetup.exe";
     private const string CachedManifestFileName = "cached-manifest.json";
+    private const string ScheduledTaskName = "FinDeskAutoUpdate";
 
     private static readonly SemaphoreSlim OperationLock = new(1, 1);
+    private static readonly Lock ProgressLock = new();
+    private static UpdateProgressDto CurrentProgress = new(
+        "Idle",
+        0,
+        0,
+        0,
+        string.Empty,
+        DateTimeOffset.UtcNow);
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -128,6 +147,14 @@ public sealed class AppUpdateService(
             CachedMinClientVersion: cached?.Client?.MinRequiredVersion,
             CachedServerSha256: cached?.Server.Sha256,
             CachedClientSha256: cached?.Client?.Sha256);
+    }
+
+    public UpdateProgressDto GetProgress()
+    {
+        lock (ProgressLock)
+        {
+            return CurrentProgress;
+        }
     }
 
     public async Task<UpdateCheckResultDto> CheckForUpdatesAsync(CancellationToken cancellationToken)
@@ -168,27 +195,40 @@ public sealed class AppUpdateService(
         await OperationLock.WaitAsync(cancellationToken);
         try
         {
+            SetProgress("Downloading", 0, 0, 0, "Đang kiểm tra thông tin gói cập nhật...");
             UpdateManifestDto manifest = await FetchManifestAsync(cancellationToken);
             string downloadDir = ResolveDownloadDirectory();
             Directory.CreateDirectory(downloadDir);
+
+            bool shouldDownloadClient = includeClient &&
+                                        manifest.Client is not null &&
+                                        !string.IsNullOrWhiteSpace(manifest.Client.Url);
+            long totalExpectedBytes = manifest.Server.SizeBytes +
+                                      (shouldDownloadClient ? manifest.Client!.SizeBytes : 0);
 
             string serverDest = Path.Combine(downloadDir, ServerInstallerFileName);
             long serverBytes = await DownloadAndVerifyAsync(
                 manifest.Server.Url,
                 serverDest,
                 manifest.Server.Sha256,
+                label: "gói máy chủ",
+                previousCompletedBytes: 0,
+                overallTotalBytes: totalExpectedBytes,
                 cancellationToken);
 
             bool clientDownloaded = false;
             string? clientHash = null;
             long? clientBytes = null;
-            if (includeClient && manifest.Client is not null && !string.IsNullOrWhiteSpace(manifest.Client.Url))
+            if (shouldDownloadClient)
             {
                 string clientDest = Path.Combine(downloadDir, ClientInstallerFileName);
                 clientBytes = await DownloadAndVerifyAsync(
-                    manifest.Client.Url,
+                    manifest.Client!.Url,
                     clientDest,
                     manifest.Client.Sha256,
+                    label: "gói máy trạm",
+                    previousCompletedBytes: serverBytes,
+                    overallTotalBytes: totalExpectedBytes,
                     cancellationToken);
                 clientHash = manifest.Client.Sha256;
                 clientDownloaded = true;
@@ -197,6 +237,9 @@ public sealed class AppUpdateService(
             string manifestPath = Path.Combine(downloadDir, CachedManifestFileName);
             string manifestJson = JsonSerializer.Serialize(manifest, JsonOptions);
             await File.WriteAllTextAsync(manifestPath, manifestJson, cancellationToken);
+
+            long downloadedSum = serverBytes + (clientBytes ?? 0);
+            SetProgress("Downloaded", 100, downloadedSum, Math.Max(downloadedSum, totalExpectedBytes), $"Đã tải xong FinDesk v{manifest.Version}.");
 
             if (logger.IsEnabled(LogLevel.Information))
             {
@@ -217,6 +260,11 @@ public sealed class AppUpdateService(
                 clientHash,
                 clientBytes,
                 $"Đã tải và kiểm tra toàn vẹn SHA-256 cho FinDesk v{manifest.Version}.");
+        }
+        catch (Exception ex)
+        {
+            SetProgress("Failed", 0, 0, 0, ex.Message);
+            throw;
         }
         finally
         {
@@ -241,6 +289,7 @@ public sealed class AppUpdateService(
                     "Chưa có gói cập nhật ServerSetup.exe trong bộ nhớ đệm. Vui lòng bấm \"Tải bản cập nhật\" trước.");
             }
 
+            SetProgress("Verifying", 10, 0, 0, "Đang kiểm tra toàn vẹn tệp cài đặt...");
             string actualHash = await ComputeSha256Async(serverInstallerPath, cancellationToken);
             if (!string.Equals(actualHash, cached.Server.Sha256, StringComparison.OrdinalIgnoreCase))
             {
@@ -251,6 +300,7 @@ public sealed class AppUpdateService(
             string? backupFileName = null;
             if (!skipBackup)
             {
+                SetProgress("BackingUp", 35, 0, 0, "Đang sao lưu cơ sở dữ liệu PostgreSQL...");
                 if (logger.IsEnabled(LogLevel.Information))
                 {
                     logger.LogInformation("Tự động sao lưu cơ sở dữ liệu trước khi cập nhật lên v{Version}...", cached.Version);
@@ -262,6 +312,8 @@ public sealed class AppUpdateService(
                 backupFileName = backupResult.Backup.FileName;
             }
 
+            SetProgress("Installing", 70, 0, 0, $"Đang khởi chạy cài đặt FinDesk v{cached.Version}...");
+
             await hubContext.Clients.All.SendAsync(
                 "SystemMaintenance",
                 new
@@ -272,13 +324,18 @@ public sealed class AppUpdateService(
                 },
                 cancellationToken);
 
-            LaunchDetachedSilentInstaller(serverInstallerPath);
+            LaunchDetachedSilentInstaller(downloadDir, serverInstallerPath);
 
             return new UpdateApplyResultDto(
                 Scheduled: true,
                 BackupFileName: backupFileName,
                 InstallerPath: serverInstallerPath,
-                Message: $"Đã lên lịch cập nhật FinDesk Server lên v{cached.Version}. Máy chủ sẽ tự dừng và khởi động lại sau vài giây.");
+                Message: $"Đang cập nhật FinDesk Server lên v{cached.Version}. Vui lòng chờ máy chủ khởi động lại.");
+        }
+        catch (Exception ex)
+        {
+            SetProgress("Failed", 0, 0, 0, ex.Message);
+            throw;
         }
         finally
         {
@@ -319,7 +376,7 @@ public sealed class AppUpdateService(
         if (!response.IsSuccessStatusCode)
         {
             throw new InvalidOperationException(
-                $"Không thể kiểm tra bản cập nhật từ GitHub (HTTP {(int)response.StatusCode}). Hãy đảm bảo release có đính kèm tệp latest.json.");
+                $"Không thể kiểm tra bản cập nhật (HTTP {(int)response.StatusCode}).");
         }
 
         string json = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -327,7 +384,7 @@ public sealed class AppUpdateService(
         if (manifest is null || string.IsNullOrWhiteSpace(manifest.Version) || manifest.Server is null ||
             string.IsNullOrWhiteSpace(manifest.Server.Url) || string.IsNullOrWhiteSpace(manifest.Server.Sha256))
         {
-            throw new InvalidOperationException("Tệp latest.json trên máy chủ phát hành không đúng định dạng.");
+            throw new InvalidOperationException("Tệp thông tin cập nhật trên máy chủ phát hành không đúng định dạng.");
         }
 
         return manifest;
@@ -337,6 +394,9 @@ public sealed class AppUpdateService(
         string url,
         string destinationPath,
         string expectedSha256,
+        string label,
+        long previousCompletedBytes,
+        long overallTotalBytes,
         CancellationToken cancellationToken)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? downloadUri) ||
@@ -354,7 +414,20 @@ public sealed class AppUpdateService(
                 downloadUri,
                 HttpCompletionOption.ResponseHeadersRead,
                 cancellationToken);
-            response.EnsureSuccessStatusCode();
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new InvalidOperationException(
+                    $"Không thể tải {label} từ máy chủ phát hành (HTTP {(int)response.StatusCode}).");
+            }
+
+            long contentLength = response.Content.Headers.ContentLength ?? 0;
+            long effectiveTotal = overallTotalBytes > 0
+                ? overallTotalBytes
+                : previousCompletedBytes + contentLength;
+
+            long downloadedForThisFile = 0;
+            byte[] buffer = new byte[81920];
+            long lastReportedBytes = 0;
 
             await using (Stream sourceStream = await response.Content.ReadAsStreamAsync(cancellationToken))
             await using (FileStream targetStream = new(
@@ -365,9 +438,25 @@ public sealed class AppUpdateService(
                 bufferSize: 81920,
                 useAsync: true))
             {
-                await sourceStream.CopyToAsync(targetStream, cancellationToken);
+                int bytesRead;
+                while ((bytesRead = await sourceStream.ReadAsync(buffer, cancellationToken)) > 0)
+                {
+                    await targetStream.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
+                    downloadedForThisFile += bytesRead;
+
+                    if (downloadedForThisFile - lastReportedBytes >= 262144 || bytesRead == 0)
+                    {
+                        lastReportedBytes = downloadedForThisFile;
+                        long totalDone = previousCompletedBytes + downloadedForThisFile;
+                        int pct = effectiveTotal > 0
+                            ? (int)Math.Clamp(Math.Round(totalDone * 95.0 / effectiveTotal), 0, 95)
+                            : 0;
+                        SetProgress("Downloading", pct, totalDone, effectiveTotal, $"Đang tải {label}...");
+                    }
+                }
             }
 
+            SetProgress("Verifying", 97, previousCompletedBytes + downloadedForThisFile, effectiveTotal, $"Đang kiểm tra toàn vẹn {label}...");
             string actualHash = await ComputeSha256Async(tempPath, cancellationToken);
             if (!string.Equals(actualHash, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase))
             {
@@ -396,23 +485,47 @@ public sealed class AppUpdateService(
         }
     }
 
-    private void LaunchDetachedSilentInstaller(string installerPath)
+    private void LaunchDetachedSilentInstaller(string downloadDir, string installerPath)
     {
         string logDir = @"C:\ProgramData\FinDesk\logs";
         Directory.CreateDirectory(logDir);
         string installerLog = Path.Combine(logDir, "auto-update.log");
+        string runnerScriptPath = Path.Combine(downloadDir, "run-server-update.ps1");
+
         string escapedExe = installerPath.Replace("'", "''");
         string escapedLog = installerLog.Replace("'", "''");
 
-        string psCommand =
-            $"Start-Sleep -Seconds 2; Start-Process -FilePath '{escapedExe}' " +
-            $"-ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=\"{escapedLog}\"' " +
-            "-Wait";
+        string scriptContent = $@"
+$ErrorActionPreference = 'Continue'
+Start-Sleep -Seconds 2
+try {{
+    $proc = Start-Process -FilePath '{escapedExe}' -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=""{escapedLog}""' -Wait -PassThru
+}}
+finally {{
+    $svc = Get-Service -Name 'LanAccountingServer' -ErrorAction SilentlyContinue
+    if ($svc -and $svc.Status -ne 'Running') {{
+        Start-Service -Name 'LanAccountingServer' -ErrorAction SilentlyContinue
+    }}
+    & schtasks.exe /Delete /TN '{ScheduledTaskName}' /F 2>$null | Out-Null
+}}
+";
+        File.WriteAllText(runnerScriptPath, scriptContent, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+
+        // Ưu tiên chạy qua Scheduled Task độc lập (SYSTEM) để KHÔNG bị kéo chết khi Windows Service LanAccountingServer dừng lại.
+        if (TryLaunchViaScheduledTask(runnerScriptPath))
+        {
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation("Đã khởi chạy tác vụ cập nhật độc lập ({TaskName}) cho '{InstallerPath}'.", ScheduledTaskName, installerPath);
+            }
+
+            return;
+        }
 
         ProcessStartInfo psi = new()
         {
             FileName = "powershell.exe",
-            Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command \"{psCommand}\"",
+            Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{runnerScriptPath}\"",
             UseShellExecute = false,
             CreateNoWindow = true,
             WindowStyle = ProcessWindowStyle.Hidden
@@ -422,6 +535,70 @@ public sealed class AppUpdateService(
         if (logger.IsEnabled(LogLevel.Information))
         {
             logger.LogInformation("Đã khởi chạy tiến trình cập nhật ngầm cho '{InstallerPath}'.", installerPath);
+        }
+    }
+
+    private static bool TryLaunchViaScheduledTask(string runnerScriptPath)
+    {
+        try
+        {
+            string taskAction = $"powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{runnerScriptPath}\"";
+            using Process? createProc = Process.Start(new ProcessStartInfo
+            {
+                FileName = "schtasks.exe",
+                Arguments = $"/Create /TN \"{ScheduledTaskName}\" /TR \"{taskAction.Replace("\"", "\\\"")}\" /SC ONCE /ST 00:00 /RU SYSTEM /RL HIGHEST /F",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            });
+
+            if (createProc is null)
+            {
+                return false;
+            }
+
+            createProc.WaitForExit(10000);
+            if (createProc.ExitCode != 0)
+            {
+                return false;
+            }
+
+            using Process? runProc = Process.Start(new ProcessStartInfo
+            {
+                FileName = "schtasks.exe",
+                Arguments = $"/Run /TN \"{ScheduledTaskName}\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            });
+
+            if (runProc is null)
+            {
+                return false;
+            }
+
+            runProc.WaitForExit(10000);
+            return runProc.ExitCode == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void SetProgress(string stage, int percent, long bytesDownloaded, long totalBytes, string message)
+    {
+        lock (ProgressLock)
+        {
+            CurrentProgress = new UpdateProgressDto(
+                stage,
+                Math.Clamp(percent, 0, 100),
+                bytesDownloaded,
+                totalBytes,
+                message,
+                DateTimeOffset.UtcNow);
         }
     }
 
